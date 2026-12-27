@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static check (all source files)
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse -Path src,test,scripts -Filter *.js
+          foreach ($f in $files) {
+            node --check $f.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Host "Checked $($files.Count) files"
+
+      - name: Unit tests
+        run: npm test
+
+  build:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Windows installer and portable zip
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Verify build artifacts
+        shell: pwsh
+        run: |
+          $artifacts = Get-ChildItem release -File | Select-Object -ExpandProperty Name
+          $artifacts | ForEach-Object { Write-Host $_ }
+          if (-not ($artifacts -match '^Pane-Setup-.*\.exe$')) { throw "Installer not produced" }
+          if (-not ($artifacts -match '^Pane-.*-portable\.zip$')) { throw "Portable zip not produced" }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pane-windows-build
+          path: |
+            release/Pane-Setup-*.exe
+            release/Pane-*-portable.zip
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 14
