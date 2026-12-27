@@ -1,0 +1,78 @@
+name: Preview Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version label (e.g. P2.32)
+        required: true
+        default: P2.32
+      tag:
+        description: Release tag (e.g. next-p2.32-preview.1)
+        required: true
+        default: next-p2.32-preview.1
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pane-next
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Electron and build helpers
+        working-directory: next
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:helpers
+          npm run check
+          npm test
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}"
+          $stage = "stage/Pane-Next-$version-win-x64"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item -Recurse "next/node_modules/electron/dist/*" $stage
+          Rename-Item "$stage/electron.exe" "Pane-Next.exe"
+          $app = "$stage/resources/app"
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Copy-Item -Recurse "next/desktop" "$app/desktop"
+          Copy-Item "next/shelf.mjs" $app
+          Copy-Item "next/package.json" $app
+          New-Item -ItemType File -Force "$stage/resources/portable.flag" | Out-Null
+          if (Test-Path "$stage/resources/default_app.asar") { Remove-Item "$stage/resources/default_app.asar" }
+          $zip = "Pane-Next-$version-win-x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Set-Content SHA256SUMS.txt
+          Get-Item $zip | Select-Object Name, Length
+          Get-Content SHA256SUMS.txt
+      - name: Create pre-release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ inputs.version }}"
+          $tag = "${{ inputs.tag }}"
+          $notes = @"
+          Pane Next $version 预览版，源码位于 pane-next 分支的 next 目录，由 GitHub Actions 从源码打包。
+
+          本版重点：
+          - 玻璃 Dock 三档快捷设置：无底座、轻透、磨砂；透明度与背景模糊可分别调节
+          - Dock 外观实时预览，保存才写入，取消或 Esc 恢复
+          - 默认清透玻璃，可切换烟灰玻璃
+          - 自动隐藏支持屏幕底边与任务栏上沿中央唤出
+          - 配置 JSON 导入/导出含 Dock 外观与滚动偏好，支持预览与撤销
+          - 应用搜索、分组、失效检查与图标修复等 P2.11-P2.31 的改进
+
+          安装：下载 Pane-Next-$version-win-x64.zip，解压后运行 Pane-Next.exe。便携版，数据保存在程序旁的 PaneData 目录，不含任何个人数据。校验值见 SHA256SUMS.txt。
+          已知问题：实机毛玻璃效果与桌面交互仍在验证中；这是预览版，稳定版仍为 v1.1.0。
+          "@
+          $notes | Set-Content notes.md
+          gh release create $tag "Pane-Next-$version-win-x64.zip" SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target pane-next --prerelease --title "Pane Next $version · Windows x64 便携预览版" --notes-file notes.md
