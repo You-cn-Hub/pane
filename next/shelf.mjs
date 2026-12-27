@@ -1,0 +1,161 @@
+import { DatabaseSync } from 'node:sqlite'
+import { join, dirname, parse, resolve } from 'node:path'
+import { randomUUID, createHash } from 'node:crypto'
+import * as fs from 'node:fs'
+import { homedir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import { createInterface } from 'node:readline/promises'
+
+function digest(path) {
+  const fd=fs.openSync(path,'r')
+  try {
+    const hash=createHash('sha256'), buf=Buffer.allocUnsafe(1024*1024)
+    let n
+    while ((n=fs.readSync(fd,buf,0,buf.length,null))) hash.update(buf.subarray(0,n))
+    return hash.digest('hex')
+  } finally { fs.closeSync(fd) }
+}
+function inspect(path) {
+  const s=fs.lstatSync(path,{bigint:true})
+  if(!s.isFile()) throw Error('仅支持普通文件')
+  return {stamp:[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/'), bytes:Number(s.size)}
+}
+function folder(path) {
+  const dir=fs.realpathSync.native(path)
+  if(!fs.statSync(dir).isDirectory()) throw Error('目标必须是目录')
+  return dir
+}
+function identity(path) {
+  const s=fs.statSync(path,{bigint:true})
+  return s.dev+'/'+s.ino
+}
+function errorText(e) {return e.code || e.message}
+
+export class Shelf {
+  constructor(home=join(homedir(),'.pane-next-preview')) {
+    fs.mkdirSync(home,{recursive:true,mode:0o700})
+    this.db=new DatabaseSync(join(home,'shelf.db'))
+    this.db.exec(`
+      PRAGMA busy_timeout=3000;
+      CREATE TABLE IF NOT EXISTS pins(path TEXT PRIMARY KEY, token TEXT);
+      CREATE TABLE IF NOT EXISTS items(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, stamp TEXT, bytes INTEGER,
+        state TEXT DEFAULT 'ready', reason TEXT DEFAULT '', output TEXT DEFAULT '',
+        batch TEXT DEFAULT '', attempts INTEGER DEFAULT 0);
+    `)
+  }
+  close(){this.db.close()}
+  pins(){return this.db.prepare('SELECT * FROM pins ORDER BY rowid').all()}
+  pin(path){
+    const dir=folder(path)
+    this.db.prepare('INSERT OR REPLACE INTO pins VALUES (?,?)').run(dir,identity(dir))
+    return dir
+  }
+  add(path){
+    if(fs.lstatSync(path).isSymbolicLink()) throw Error('请直接选择源文件')
+    const src=fs.realpathSync.native(path), {stamp,bytes}=inspect(src)
+    this.db.prepare('INSERT OR IGNORE INTO items(path,stamp,bytes) VALUES(?,?,?)').run(src,stamp,bytes)
+    return this.db.prepare('SELECT id FROM items WHERE path=?').get(src).id
+  }
+  remove(id){return this.db.prepare('DELETE FROM items WHERE id=? AND state != ?').run(id,'sending').changes}
+  dismissInterrupted(id){
+    return this.db.prepare("DELETE FROM items WHERE id=? AND state='sending'").run(id).changes
+  }
+  list(){
+    return this.db.prepare('SELECT * FROM items ORDER BY id').all().map(row=>{
+      let availability='可用'
+      try {if(inspect(row.path).stamp!==row.stamp) availability='已变化'}
+      catch {availability='不可用'}
+      return {...row,availability}
+    })
+  }
+  send(dir,ids,signal,skipExisting=false){
+    const pin=this.db.prepare('SELECT * FROM pins WHERE path=?').get(dir)
+    if(!pin) throw Error('请先固定目的地')
+    const batch=randomUUID(), results=[]
+    const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='' WHERE id=? AND state IN ('ready','failed') RETURNING *")
+    for(const id of new Set(ids)){
+      if(signal?.aborted) break
+      const item=claim.get(batch,id)
+      if(!item) continue
+      let out='',reason='',tmp,owned=false,published=false
+      try {
+        if(folder(dir)!==dir || identity(dir)!==pin.token) throw Error('目的地已变化，请重新固定')
+        if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请移除记录后重新添加')
+        if(identity(dirname(item.path))===pin.token) throw Error('源文件已在目标目录')
+        const space=fs.statfsSync(dir)
+        if(space.bavail*space.bsize<item.bytes) throw Error('空间不足')
+        tmp=join(dir,'.pane-'+randomUUID()+'.part')
+        fs.copyFileSync(item.path,tmp,fs.constants.COPYFILE_EXCL)
+        owned=true
+        if(digest(tmp)!==digest(item.path)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
+        const {name,ext}=parse(item.path)
+        for(let i=1;i<=10000;i++){
+          signal?.throwIfAborted()
+          out=join(dir,name+(i===1?'':' ('+i+')')+ext)
+          this.db.prepare('UPDATE items SET output=? WHERE id=?').run(out,id)
+          try {fs.linkSync(tmp,out);published=true;break}
+          catch(e){
+            if(e.code!=='EEXIST')throw e
+            if(skipExisting)throw Error('目标出现同名文件，已停止该项')
+          }
+        }
+        if(!published) throw Error('重名过多')
+      } catch(e){reason=errorText(e)}
+      finally {
+        if(owned) try {fs.unlinkSync(tmp)} catch {reason+=' 请检查临时文件 '+tmp}
+      }
+      const state=published?'done':'failed'
+      this.db.prepare('UPDATE items SET state=?,reason=?,output=? WHERE id=?').run(state,reason,published?out:'',id)
+      results.push({id,state,output:published?out:'',reason})
+    }
+    return results
+  }
+}
+const clean=s=>s.trim().replace(/^"(.*)"$/,'$1')
+async function main(){
+  const shelf=new Shelf(), rl=createInterface({input:process.stdin,output:process.stdout})
+  const ask=async q=>clean(await rl.question(q))
+  try {
+    while(true){
+      const pins=shelf.pins(), rows=shelf.list()
+      console.log('\nPane Next  /  复制投递   ·   '+rows.length+' 个文件   ·   '+new Set(rows.map(r=>dirname(r.path))).size+' 个来源   ·   '+rows.reduce((n,r)=>n+r.bytes,0)+' 字节')
+      pins.forEach((p,i)=>console.log('目标 '+(i+1),p.path))
+      const labels={ready:'待发送',failed:'失败',done:'完成',sending:'进行中或中断，请核对'}
+      for(const r of rows) console.log(r.id,labels[r.state],r.availability,r.path,new Date(Number(r.stamp.split('/')[3])/1e6).toLocaleString(),r.output,r.reason)
+      const op=await ask('1 固定目录  2 添加文件  3 复制  4 移除引用  5 核对中断项  0 退出 > ')
+      try {
+        if(op==='0') break
+        if(op==='1') {const dir=await ask('目标目录 > ');if(dir) shelf.pin(dir)}
+        if(op==='2') {
+          while(true){
+            const path=await ask('文件路径（每次一个，空行结束）> ')
+            if(!path) break
+            try { console.log('架上编号',shelf.add(path)) } catch(e){console.log(errorText(e))}
+          }
+        }
+        if(op==='4') console.log('移除记录数',shelf.remove(Number(await ask('编号 > '))))
+        if(op==='5'){
+          const id=Number(await ask('中断项编号 > '))
+          const item=rows.find(r=>r.id===id && r.state==='sending')
+          if(!item) continue
+          console.log(item.path,'→',item.output||'尚无目标文件名')
+          if(await ask('确认其他实例均已退出、已人工检查目标文件后，输入 clear 仅移除记录 > ')==='clear')
+            shelf.dismissInterrupted(id)
+        }
+        if(op==='3'){
+          const pin=pins[Number(await ask('目标编号 > '))-1]
+          if(!pin) continue
+          const selection=await ask('文件编号用空格分隔，* 选择全部待发送和失败项 > ')
+          const ids=new Set(selection.split(/\s+/).map(Number))
+          const chosen=rows.filter(r=>['ready','failed'].includes(r.state)&&(selection==='*'||ids.has(r.id)))
+          if(!chosen.length) continue
+          for(const r of chosen) console.log(r.path)
+          if(await ask('复制 '+chosen.length+' 项到 '+pin.path+'，重名自动保留两份。输入 y 确认 > ')==='y')
+            console.table(shelf.send(pin.path,chosen.map(r=>r.id)))
+        }
+      }catch(e){console.log('操作失败',errorText(e))}
+    }
+  } finally {rl.close();shelf.close()}
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url) await main()

@@ -1,0 +1,132 @@
+const fs=require('node:fs'),path=require('node:path'),{DatabaseSync}=require('node:sqlite')
+function expand(s=''){return s.replace(/%([^%]+)%/g,(m,k)=>process.env[k]||m)}
+function local(p){return /^[A-Za-z]:[\\/]/.test(p)&&!p.includes('"')}
+function resolveLink(file,shell){
+ const link=shell.readShortcutLink(file)
+ const exe=expand(link.target)
+ if(!local(exe)||!/.+\.exe$/i.test(exe))throw Error('非本地 EXE')
+ if(!fs.existsSync(exe)||!fs.statSync(exe).isFile())throw Error('找不到程序')
+ let cwd=expand(link.cwd)
+ if(!local(cwd)||!fs.existsSync(cwd)||!fs.statSync(cwd).isDirectory())cwd=path.dirname(exe)
+ return {source:file,name:path.parse(file).name,exe,args:link.args||'',cwd}
+}
+function launch(r,spawn=require('node:child_process').spawn){
+ if(!local(r.exe)||!r.exe.toLowerCase().endsWith('.exe')||!fs.statSync(r.exe).isFile())throw Error('找不到程序，请重新导入')
+ return new Promise((resolve,reject)=>{
+  const p=spawn(r.exe,r.args?[r.args]:[],{argv0:'"'+r.exe+'"',windowsVerbatimArguments:true,cwd:r.cwd,detached:true,stdio:'ignore',shell:false})
+  p.once('error',reject)
+  p.once('spawn',()=>{p.unref();resolve()})
+ })
+}
+function library(home,shell){
+ const db=new DatabaseSync(path.join(home,'applications.db'))
+ db.exec('CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT UNIQUE COLLATE NOCASE,name TEXT,exe TEXT,args TEXT,cwd TEXT)')
+ if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='favorite'))db.exec('ALTER TABLE apps ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0')
+ if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='customIcon'))db.exec('ALTER TABLE apps ADD COLUMN customIcon TEXT')
+ if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='sortKey'))db.exec('ALTER TABLE apps ADD COLUMN sortKey INTEGER')
+ const list=()=>db.prepare('SELECT id,name,exe,source,favorite FROM apps ORDER BY favorite DESC,sortKey IS NULL,sortKey,name COLLATE NOCASE,id').all()
+ function move(id,target,after){
+   const rows=list(),source=rows.find(r=>r.id===id),dest=rows.find(r=>r.id===target)
+   if(!source||!dest||id===target||source.favorite!==dest.favorite)throw Error('请在同一星标分组内排序')
+   const others=rows.filter(r=>r.id!==id)
+   others.splice(others.indexOf(dest)+(after?1:0),0,source)
+   const update=db.prepare('UPDATE apps SET sortKey=? WHERE id=?')
+   db.exec('BEGIN IMMEDIATE')
+   try{others.forEach((r,i)=>update.run(i,r.id));db.exec('COMMIT')}
+   catch(e){db.exec('ROLLBACK');throw e}
+ }
+ db.exec("PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE COLLATE NOCASE); CREATE TABLE IF NOT EXISTS membership(g INTEGER REFERENCES collections(id) ON DELETE CASCADE,a INTEGER REFERENCES apps(id) ON DELETE CASCADE,PRIMARY KEY(g,a))")
+ function groups(){
+   const all=db.prepare('SELECT id,name FROM collections ORDER BY id').all()
+   const members=db.prepare('SELECT a FROM membership WHERE g=? ORDER BY a')
+   return all.map(g=>({...g,ids:members.all(g.id).map(r=>r.a)}))
+ }
+ function saveGroup(id,name,ids){
+   if(typeof name!=='string'||!name.trim()||name.trim().length>20||['全部','未分组','星标'].includes(name.trim()))throw Error('请填写 1 至 20 字的自定义组名')
+   if(!Number.isSafeInteger(id)||!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('分组数据无效')
+   name=name.trim()
+   if(db.prepare('SELECT id FROM collections WHERE name=? AND id<>?').get(name,id))throw Error('已存在同名分组')
+   db.exec('BEGIN IMMEDIATE')
+   try{
+     if(!id)id=db.prepare('INSERT INTO collections(name) VALUES(?)').run(name).lastInsertRowid
+     else if(!db.prepare('UPDATE collections SET name=? WHERE id=?').run(name,id).changes)throw Error('该组已不存在')
+     db.prepare('DELETE FROM membership WHERE g=?').run(id)
+     const insert=db.prepare('INSERT INTO membership(g,a) VALUES(?,?)')
+     for(const appId of new Set(ids))insert.run(id,appId)
+     db.exec('COMMIT')
+     return id
+   }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ const put=db.prepare('INSERT INTO apps(source,name,exe,args,cwd) VALUES(?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET name=excluded.name,exe=excluded.exe,args=excluded.args,cwd=excluded.cwd')
+ const find=db.prepare('SELECT * FROM apps WHERE source=?')
+ return {
+ list,move,groups,saveGroup,
+ async inspect(files){
+   const rows=[]
+   for(const source of new Set(files)){
+     try{
+       const r=resolveLink(source,shell),old=find.get(source)
+       const status=!old?'新增':['name','exe','args','cwd'].every(k=>old[k]===r[k])?'已有':'更新'
+       rows.push({...r,status})
+     }catch(e){rows.push({source,name:path.parse(source).name,error:e.message,status:'跳过'})}
+     await new Promise(done=>setImmediate(done))
+   }
+   return rows
+ },
+ commit(rows,indices,group){
+   if(!Array.isArray(indices)||!indices.length||!Number.isSafeInteger(group)||group<0)throw Error('选择无效')
+   const join=db.prepare('INSERT OR IGNORE INTO membership(g,a) VALUES(?,?)')
+   let changed=0,joined=0
+   db.exec('BEGIN IMMEDIATE')
+   try{
+     for(const i of new Set(indices)){
+       const r=rows[i]
+       if(!Number.isSafeInteger(i)||!r||r.error)throw Error('请重新选择有效项')
+       const now=resolveLink(r.source,shell)
+       if(['exe','args','cwd'].some(k=>now[k]!==r[k]))throw Error(r.name+' 已变化，请重新扫描')
+       if(r.status!=='已有'){put.run(r.source,r.name,r.exe,r.args,r.cwd);changed++}
+       const id=find.get(r.source)?.id
+       if(!id)throw Error('应用列表已变化，请重新扫描')
+       if(group)joined+=join.run(group,id).changes
+     }
+     db.exec('COMMIT')
+     return {group,notice:'新增或更新 '+changed+' 项'+(group?' · 新加入分组 '+joined+' 项':'')}
+   }catch(e){db.exec('ROLLBACK');throw e}
+ },
+ dropGroup:id=>db.prepare('DELETE FROM collections WHERE id=?').run(id),
+ get:id=>db.prepare('SELECT * FROM apps WHERE id=?').get(id),
+ setIcon:(id,src)=>db.prepare('UPDATE apps SET customIcon=? WHERE id=?').run(src,id),
+ toggle:id=>db.prepare('UPDATE apps SET favorite=1-favorite WHERE id=?').run(id),
+ remove:id=>db.prepare('DELETE FROM apps WHERE id=?').run(id),
+ close:()=>db.close(),
+ async add(files){
+  let added=0,updated=0,same=0
+  const skipped=[]
+  for(const file of new Set(files)){
+   try{
+    if(!/\.lnk$/i.test(file))throw Error('非快捷方式')
+    const r=resolveLink(file,shell),old=find.get(file)
+    if(old&&['name','exe','args','cwd'].every(k=>old[k]===r[k]))same++
+    else{put.run(file,r.name,r.exe,r.args,r.cwd);old?updated++:added++}
+   }catch(e){skipped.push(path.basename(file)+' · '+e.message)}
+   await new Promise(done=>setImmediate(done))
+  }
+  return {notice:'新增 '+added+' · 更新 '+updated+' · 已有 '+same+' · 跳过 '+skipped.length,skipped}
+ }
+ }
+}
+async function scan(roots,deep){
+ const files=[],errors=[]
+ async function walk(dir){
+  let entries
+  try{entries=await fs.promises.readdir(dir,{withFileTypes:true})}catch(e){errors.push(dir+' · '+e.code);return}
+  for(const e of entries){
+   const f=path.join(dir,e.name)
+   if(e.isFile()&&/\.lnk$/i.test(e.name))files.push(f)
+   else if(deep&&e.isDirectory()&&!e.isSymbolicLink())await walk(f)
+  }
+ }
+ for(const root of new Set(roots))await walk(root)
+ return {files,errors}
+}
+module.exports={library,scan,launch,resolveLink}

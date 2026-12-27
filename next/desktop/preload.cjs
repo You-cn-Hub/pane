@@ -1,0 +1,29 @@
+const {contextBridge,ipcRenderer,webUtils}=require('electron')
+const call=(op,data={})=>ipcRenderer.invoke('pane',{op,...data})
+contextBridge.exposeInMainWorld('pane',{
+ commitScan:(token,ids,groupId)=>call('commitScan',{token,ids,groupId}),
+ cancelScan:token=>call('cancelScan',{token}),
+ saveGroup:(groupId,title,ids)=>call('saveGroup',{groupId,title,ids}),
+ dropGroup:groupId=>call('dropGroup',{groupId}),
+ move:(id,target,after)=>call('moveApp',{ids:[id,target],after}),
+ changeIcon:id=>ipcRenderer.invoke('changeIcon',id),
+ icon:id=>ipcRenderer.invoke('appIcon',id),
+ focusSearch:fn=>ipcRenderer.on('focus-search',()=>fn()),
+ desktop:()=>call('desktop'),folder:()=>call('folder'),quit:()=>call('quitPane'),
+ list:mode=>call('list',{mode}),
+ apply:raw=>call('apply',{raw}),preview:raw=>call('preview',{raw}),
+ restore:()=>call('restore'),export:raw=>call('export',{raw}),
+ resolve:(token,choice)=>call('resolve',{token,choice}),pin:()=>call('pin'),pick:()=>call('pick'),
+ unpin:target=>call('unpin',{target}),
+ access:(id,op)=>call(op,{ids:[id]}),
+ open:target=>call('open',{target}),
+ remove:ids=>call('remove',{ids}),review:ids=>call('review',{ids}),
+ send:(ids,target)=>call('send',{ids,target,interactive:true}),
+ drop:(files,target)=>call('drop',{interactive:true,paths:files.map(file=>webUtils.getPathForFile(file)).filter(Boolean),target}),
+ fold:value=>ipcRenderer.send('fold',value),
+ appearance:(open,auto)=>ipcRenderer.send('appearance',open,auto),
+ sleep:fn=>ipcRenderer.on('sleep',(_,value)=>fn(value)),
+ dock:value=>ipcRenderer.send('dock',value),
+ pass:value=>ipcRenderer.send('pass',value),
+ layout:fn=>ipcRenderer.on('layout',(_,folded,shortcut,bar)=>fn(folded,shortcut,bar))
+})

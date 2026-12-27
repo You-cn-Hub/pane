@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Pane Next</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="dock.css"></head>
+<body><button id="edge" hidden>Pane　‹</button>
+<nav hidden id="dock" aria-label="桌面程序坞">
+<div id="deck">
+<button id="panelKey" aria-label="打开 Pane 面板"><span></span></button>
+<div class="joint"></div>
+<button id="prevPage" aria-label="向左滚动">‹</button>
+<div id="rail"><div id="launchers"></div></div>
+<button id="nextPage" aria-label="向右滚动">›</button>
+<div class="joint"></div>
+<button id="tint" aria-label="切换玻璃主题">◐</button>
+<button id="customize" aria-label="Dock 设置设置">⚙</button><time id="clock"></time>
+<div id="dots"></div>
+</div>
+<section id="studio" hidden aria-label="Dock 设置设置">
+<div class="line"><strong>Dock 设置</strong><button id="defaults">恢复默认</button><button id="doneStyle">完成</button></div>
+<div id="finishes"><button data-skin="onyx">曜石</button><button data-skin="pearl">珍珠</button><button data-skin="jade">青玉</button><button data-skin="violet">暮紫</button></div>
+<label>图标大小<input id="pixels" type="range" min="32" max="60" step="2"><output id="px"></output></label>
+<label>底座不透明度<input id="alpha" type="range" min="25" max="100"><output id="pct"></output></label>
+<label>滚动速度<input id="speed" type="range" min="50" max="200" step="10"><output id="rate"></output></label>
+<label>滑行惯性<input id="inertia" type="range" min="0" max="100" step="5"><output id="glide"></output></label>
+<label><input type="checkbox" id="autoDock">自动隐藏，移到屏幕底部中央唤出</label>
+</section>
+<div id="caption" hidden></div>
+</nav>
+<main>
+<header><i></i><strong>Pane 2.10</strong><button id="settings">设置</button><button id="showDock">Dock</button><button id="fold" title="收起至右侧">收起 ›</button></header>
+<div class="line"><button id="apps">应用</button><button id="files">暂存架</button><button id="reload" title="重新检查引用">刷新</button><button id="pick">＋ 添加</button></div>
+<div class="line" id="imports"><button id="desktop">导入桌面</button><button id="folder">选文件夹</button><span id="total"></span></div>
+<div id="groupBar" class="line"><select id="category" aria-label="按分组筛选"></select><button id="editGroup">编辑</button><button id="newGroup">＋ 分组</button></div>
+<input id="search" type="search" placeholder="搜索文件名或路径" aria-label="搜索文件名或路径">
+<div id="selectLine" class="line"><button id="all">全选</button><span id="count"></span></div>
+<section id="basket"><div id="items"></div><button id="hint" type="button">点击添加，或拖入文件和快捷方式</button></section>
+<div id="dest" class="line"><h2>固定目的地</h2><button id="pin">＋ 选目录</button></div>
+<section id="pins"></section>
+<div id="msg" role="status">正在连接文件服务…</div>
+<button id="send" disabled>选择文件后复制</button>
+<footer id="help">仅复制 · 同名先询问</footer>
+</main>
+<dialog id="scanBox" aria-labelledby="scanTitle">
+<div class="line"><h2 id="scanTitle">导入预览</h2><button id="scanCancel">取消</button></div>
+<div id="scanSummary"></div>
+<select id="scanGroup" aria-label="加入分组"></select>
+<div class="line"><select id="scanFilter" aria-label="导入状态"><option>全部</option><option>新增</option><option>更新</option><option>已有</option><option>跳过</option></select><button id="scanAll">全选当前结果</button></div>
+<div id="scanRows"></div>
+<div class="line"><span id="scanCount"></span><button class="solid" id="scanSave">确认导入</button></div>
+</dialog>
+<dialog id="groupDialog" aria-labelledby="groupTitle">
+<div class="line"><h2 id="groupTitle">新建分组</h2><button id="groupCancel">取消</button></div>
+<input id="groupName" placeholder="组名，如设计软件" maxlength="20" aria-label="分组名称">
+<input type="search" id="groupSearch" placeholder="搜索应用，可用拼音首字母" aria-label="搜索分组成员">
+<div class="line"><button id="groupAll">全选当前结果</button><span id="groupCount"></span></div>
+<div id="members"></div><div id="groupError" role="status"></div>
+<div class="line"><button id="groupDelete">解散分组</button><button class="solid" id="groupSave">保存分组</button></div>
+</dialog>
+<dialog id="conflict"><h2>发现同名文件</h2><p id="destination"></p><div id="pairs"></div>
+<p>本次选择对整批生效，原文件不会被替换。</p>
+<button class="solid" id="keep">同时保留</button> <button id="skip">跳过重名</button> <button id="cancel">取消</button></dialog>
+<dialog id="prefs"><div class="line"><h2>设置与备份</h2><button id="exit">退出 Pane</button><button id="close">关闭</button></div>
+<p>拖动文件到边缘栏后，等待多久展开</p>
+<select id="delay"><option value="160">160 毫秒 · 默认</option><option value="320">320 毫秒</option><option value="500">500 毫秒</option></select>
+<button id="save" class="solid">保存</button>
+<hr><h2>导出当前设置</h2><p>默认仅包含外观和展开等待时间。</p>
+<label><input type="checkbox" id="include">包含固定目录（会暴露本机路径）</label>
+<p><button id="export">导出 JSON</button> <button id="import">导入 JSON</button></p>
+<input hidden type="file" accept=".json" id="file">
+<section hidden id="preview"><h2>导入预览</h2><div id="diff"></div><p>合并目录，保留本机冲突项。缺失目录需重新固定。</p><button class="solid" id="apply">确认导入</button></section>
+<hr><button id="mode">经典版</button><button id="undo">恢复上一次设置与目录</button><p id="feedback" role="status"></p></dialog><script src="search.js"></script><script src="renderer.js"></script><script src="motion.js"></script><script src="dock.js"></script></body></html>

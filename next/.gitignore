@@ -1,0 +1,6 @@
+desktop/*.exe
+PaneData/
+*.db*
+*.lnk
+*.zip
+*.log
