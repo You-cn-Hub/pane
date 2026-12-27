@@ -29,6 +29,8 @@ jobs:
         working-directory: next
         run: |
           npm install --no-audit --no-fund
+          node node_modules/electron/install.js
+          npx electron --version
           npm run build:helpers
           npm run check
           npm test
@@ -38,7 +40,9 @@ jobs:
           $version = "${{ inputs.version }}"
           $stage = "stage/Pane-Next-$version-win-x64"
           New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item -Recurse "next/node_modules/electron/dist/*" $stage
+          $electronExe = node -e "console.log(require('./next/node_modules/electron'))"
+          $dist = Split-Path $electronExe
+          Copy-Item -Recurse "$dist/*" $stage
           Rename-Item "$stage/electron.exe" "Pane-Next.exe"
           $app = "$stage/resources/app"
           New-Item -ItemType Directory -Force $app | Out-Null
