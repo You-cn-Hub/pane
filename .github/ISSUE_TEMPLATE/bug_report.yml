@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a problem with Pane
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add program X to Pane
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: pane-version
+    attributes:
+      label: Pane version
+      placeholder: e.g. 1.1.0 (installer or portable)
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: input
+    id: target-app
+    attributes:
+      label: Program Pane was managing (if relevant)
+      placeholder: e.g. Obsidian, VS Code, a local service
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Logs, screenshots, or a short recording. Please remove personal paths before posting.

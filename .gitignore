@@ -37,3 +37,17 @@ npm-debug.log*
 # 临时旧仓库目录
 .git_old/
 release/
+
+# 凭据与本地环境（绝不进仓库）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+
+# 构建与测试副产物
+release-apps/
+coverage/

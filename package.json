@@ -1,7 +1,7 @@
 {
   "name": "pane",
   "version": "1.1.0",
-  "description": "Pane · 通用软件悬浮管理条：把常用的本地程序收在一条贴边的浮条上，一键开关、一键唤到前台",
+  "description": "Pane — a modern Windows desktop productivity launcher with a customizable glass dock and file staging workflow",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -11,7 +11,7 @@
     "check": "node --check src/main.js && node --check src/renderer/app.js",
     "dist": "electron-builder --win --x64",
     "release": "node scripts/release.js",
-    "dist:apps": "electron-builder --win --x64 --config.directories.output=E:/Data/Apps/_build"
+    "dist:apps": "electron-builder --win --x64 --config.directories.output=release-apps"
   },
   "devDependencies": {
     "electron": "^45.3.1",
@@ -48,9 +48,16 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "assets/tray.ico"
+      "icon": "assets/tray.ico",
+      "artifactName": "Pane-${version}-win-${arch}-portable.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -91,11 +98,15 @@
     "url": "https://github.com/You-cn-Hub/pane.git"
   },
   "keywords": [
-    "electron",
-    "launcher",
-    "tray",
+    "pane",
+    "windows",
+    "windows-launcher",
+    "desktop-launcher",
     "productivity",
-    "windows"
+    "desktop-dock",
+    "file-management",
+    "electron",
+    "tray"
   ],
   "dependencies": {
     "electron-updater": "^6.8.11",
