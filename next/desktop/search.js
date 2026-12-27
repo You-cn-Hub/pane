@@ -24,6 +24,34 @@ const paneSearch=(()=>{
    })
    return ranked.filter(r=>r.score<4).sort((a,b)=>a.score-b.score).map(r=>r.a)
  }
- return {initials,filter}
+ function details(apps){
+   const byName=new Map(),result=new Map()
+   for(const a of apps){
+     const key=a.name.toLowerCase()
+     if(!byName.has(key))byName.set(key,[])
+     byName.get(key).push(a)
+   }
+   for(const group of byName.values()){
+     if(group.length<2)continue
+     const targets=new Map()
+     for(const a of group){
+       const key=a.exe.toLowerCase()
+       targets.set(key,(targets.get(key)||0)+1)
+     }
+     const rows=group.map(a=>{
+       const source=targets.get(a.exe.toLowerCase())>1&&a.source
+       const parts=(source||a.exe).split(/[\\/]/)
+       if(source)parts.pop()
+       return {a,parts,origin:source?'来源 ':''}
+     })
+     for(const {a,parts,origin} of rows){
+       let n=1
+       while(n<parts.length&&rows.some(r=>r.a!==a&&r.origin===origin&&r.parts.slice(-n).join('/').toLowerCase()===parts.slice(-n).join('/').toLowerCase()))n++
+       result.set(a.id,origin+parts.slice(-n).join('\\'))
+     }
+   }
+   return result
+ }
+ return {initials,filter,details}
 })()
 if(typeof module!=='undefined')module.exports=paneSearch

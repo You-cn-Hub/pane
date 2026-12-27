@@ -5,9 +5,9 @@ import {plan} from './conflicts.mjs'
 import {settings,preview} from './config.mjs'
 const shelf=new Shelf(workerData.home),prefs=settings(shelf)
 let pending
-function execute({op,paths=[],target,ids=[],mode,raw,token,choice,interactive=false}){
+function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false}){
   const errors=[],added=[]
-  let results=[],prompt=null,skipped=0,notice=''
+  let appliedDock,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
   if(!Array.isArray(paths)||!paths.every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('路径无效')
   prefs.init(mode)
@@ -31,8 +31,8 @@ function execute({op,paths=[],target,ids=[],mode,raw,token,choice,interactive=fa
   switch(op){
     case 'list':break
     case 'preview':return preview(shelf,raw)
-    case 'apply':prefs.update(raw);notice='已保存配置，上一份设置已备份';break
-    case 'restore':prefs.update(null,true);notice='已恢复上一次配置';break
+    case 'apply':appliedDock=prefs.update(raw,false,currentDock);notice='已保存配置，上一份设置已备份';break
+    case 'restore':appliedDock=prefs.update(null,true,currentDock);notice='已恢复上一次配置';break
     case 'pin':shelf.pin(paths[0]);break
     case 'unpin':shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
     case 'remove':for(const id of ids)shelf.remove(id);break
@@ -58,7 +58,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,token,choice,interactive=fa
   }
   const pins=shelf.pins()
   return {pins:pins.map(p=>p.path),disabled:pins.filter(p=>!p.token).map(p=>p.path),rows:shelf.list(),
-    results,added,errors,prompt,skipped,notice,cfg:prefs.current(),hasBackup:prefs.hasBackup()}
+    results,added,errors,prompt,skipped,notice,appliedDock,cfg:prefs.current(),hasBackup:prefs.hasBackup()}
 }
 parentPort.on('message',msg=>{
   try{parentPort.postMessage({value:execute(msg)})}

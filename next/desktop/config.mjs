@@ -1,12 +1,25 @@
 import {isAbsolute,normalize} from 'node:path'
 import {statSync} from 'node:fs'
 const max=65536
+function dockStyle(d){
+ const skins=['onyx','jade','violet','crystal','smoke']
+ const range=(v,min,max,step)=>Number.isInteger(v)&&v>=min&&v<=max&&(v-min)%step===0
+ if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).length!==(Object.hasOwn(d,'blur')?9:8)||
+    (Object.hasOwn(d,'blur')&&!range(d.blur,0,100,1))||
+    ![...skins,'pearl'].includes(d.skin)||!skins.includes(d.dark)||
+    !range(d.size,32,60,2)||!range(d.alpha,['smoke','crystal'].includes(d.skin)?0:25,100,1)||
+    !range(d.speed,50,200,10)||!range(d.inertia,0,100,5)||
+    typeof d.auto!=='boolean'||typeof d.snap!=='boolean')throw Error('Dock 配置无效')
+ return {skin:d.skin,dark:d.skin==='pearl'?d.dark:d.skin,size:d.size,alpha:d.alpha,
+   speed:d.speed,inertia:d.inertia,auto:d.auto,snap:d.snap,...(d.blur===undefined?{}:{blur:d.blur})}
+}
 export function parseConfig(raw){
  if(typeof raw!=='string'||Buffer.byteLength(raw)>max)throw Error('配置超过 64 KB')
  const o=JSON.parse(raw)
  if(o?.schemaVersion!==1)throw Error('不支持此配置版本')
- if(Object.keys(o).some(k=>!['schemaVersion','mode','delay','pins'].includes(k))||
+ if(Object.keys(o).some(k=>!['schemaVersion','mode','delay','pins','dock'].includes(k))||
    !['classic','glass'].includes(o.mode)||![160,320,500].includes(o.delay))throw Error('配置字段无效')
+ if(o.dock!==undefined)o.dock=dockStyle(o.dock)
  if(o.pins!==undefined){
    if(!Array.isArray(o.pins)||o.pins.length>100)throw Error('目录数量无效')
    for(const p of o.pins){
@@ -36,14 +49,17 @@ export function settings(shelf){
  const current=()=>read(1)
  const transaction=fn=>{
    db.exec('BEGIN IMMEDIATE')
-   try{fn();db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+   try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}
  }
- const update=(raw,restore=false)=>transaction(()=>{
+ const update=(raw,restore=false,currentDock)=>transaction(()=>{
    const prior=read(2)
    if(restore&&!prior)throw Error('没有可恢复的快照')
    const cfg=restore?prior.cfg:parseConfig(raw)
    const old={cfg:current(),pins:shelf.pins()}
-   if(restore){
+   const nextDock=cfg.dock===undefined?undefined:dockStyle(cfg.dock)
+   if(nextDock)old.cfg.dock=dockStyle(currentDock)
+   const changed=nextDock&&JSON.stringify(old.cfg.dock)!==JSON.stringify(nextDock)
+   if(restore&&Array.isArray(prior.pins)){
      db.exec('DELETE FROM pins')
      for(const p of prior.pins)db.prepare('INSERT INTO pins VALUES(?,?)').run(p.path,p.token)
    }else if(cfg.pins){
@@ -59,10 +75,13 @@ export function settings(shelf){
        }
      }
    }
-   if(old.cfg.mode===cfg.mode&&old.cfg.delay===cfg.delay&&
-      JSON.stringify(old.pins)===JSON.stringify(shelf.pins()))return
+   const pinsChanged=JSON.stringify(old.pins)!==JSON.stringify(shelf.pins())
+   if(!changed&&old.cfg.mode===cfg.mode&&old.cfg.delay===cfg.delay&&!pinsChanged)return
+   if(!pinsChanged)old.pins=null
+   if(!changed)delete old.cfg.dock
    write(2,old)
    write(1,{schemaVersion:1,mode:cfg.mode,delay:cfg.delay})
+   return nextDock
  })
  return {current,hasBackup:()=>!!read(2),update,
    init:mode=>{if(!current())write(1,{schemaVersion:1,mode:mode==='classic'?'classic':'glass',delay:160})}}

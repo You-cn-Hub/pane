@@ -4,6 +4,91 @@ const app='./desktop/'
 const create=require(app+'bridge.cjs'),access=require(app+'access.cjs')
 let core=create(home)
 async function test(){
+ const position=require(app+'position.cjs')
+ const bounds={x:-1920,y:-1080,width:1920,height:1080}
+ const work={...bounds,height:1032}
+ const rect=position(work,false,true)
+ const near=(x,y,asleep=true)=>position.nearDock({x,y},rect,bounds,asleep)
+ assert(near(-960,-1));assert(near(-960,-50))
+ assert(!near(-960,-25));assert(near(-960,-25,false))
+ assert(!near(-960,0));assert(!near(-960,1,false))
+ assert(!near(-1300,-2));assert(!near(-960,-62))
+ const tiny={x:0,y:0,width:320,height:150}
+ assert.deepEqual(position(tiny,false,true,true),tiny)
+ assert(position.nearDock({x:160,y:149},tiny,tiny,true))
+ assert(!position.nearDock({x:160,y:150},tiny,tiny,true))
+ console.log('PASS screen edge, taskbar crossing, negative coordinates and adjacent displays')
+ const {backdrop,shape}=require(app+'glass.cjs')
+ const rects=shape(740,80)
+ assert(rects.every(r=>r.x>=0&&r.x+r.width<=740&&r.y>=0&&r.y+r.height<=80))
+ assert.equal(rects.reduce((sum,r)=>sum+r.height,0),80)
+ let surface,top=0
+ class Layer{
+   constructor(){surface=this}
+   setBounds(b){this.b=b}
+   setShape(r){this.r=r}
+   setIgnoreMouseEvents(flag){this.pass=flag}
+   setBackgroundMaterial(m){this.mat=m}
+   setOpacity(n){this.strength=n}
+   showInactive(){this.visible=true}
+   isVisible(){return this.visible}
+   hide(){this.visible=false}
+   isDestroyed(){return !!this.dead}
+   destroy(){this.dead=true}
+ }
+ const owner={getBounds:()=>({x:-974,y:300,width:974,height:198}),moveTop(){top++},isVisible:()=>true,isMinimized:()=>false}
+ const bg=backdrop(owner,Layer,true)
+ const glass={width:740,height:80,blur:52}
+ bg.update(glass)
+ assert.deepEqual(surface.b,{x:-857,y:405,width:740,height:80})
+ assert(surface.pass&&surface.visible&&surface.mat==='acrylic'&&surface.strength===.52)
+ bg.update({...glass,blur:85});assert.equal(top,1);assert.equal(surface.strength,.85)
+ bg.update({...glass,blur:0});assert(!surface.visible)
+ bg.update({...glass,width:1100});assert(!surface.visible)
+ bg.update(glass);bg.hide();assert(!surface.visible)
+ bg.close();assert(surface.dead)
+ console.log('PASS glass bounds, shape, click-through, opacity, hide and disposal')
+ const oldDock={skin:'jade',dark:'jade',alpha:85,size:44,speed:110,inertia:35,auto:false,snap:true}
+ const dock={...oldDock,skin:'pearl',speed:140,snap:false,auto:true}
+ const base={schemaVersion:1,mode:'glass',delay:160}
+ const raw=JSON.stringify({...base,dock})
+ const preview=await core.request({op:'preview',raw})
+ assert.deepEqual(preview.cfg.dock,dock)
+ for(const invalid of [{size:61},{size:33},{alpha:101},{inertia:-1},{speed:115},{snap:'yes'},{auto:0},{skin:'bad'},{path:'private'}]){
+   await assert.rejects(core.request({op:'preview',raw:JSON.stringify({...base,dock:{...dock,...invalid}})}),/Dock/)
+ }
+ const crystal={...dock,skin:'crystal',dark:'crystal',alpha:9,blur:31}
+ const glassConfig=await core.request({op:'preview',raw:JSON.stringify({...base,dock:crystal})})
+ assert.deepEqual(glassConfig.cfg.dock,crystal)
+ for(const blur of [-1,101,'30',null])await assert.rejects(core.request({op:'preview',raw:JSON.stringify({...base,dock:{...crystal,blur}})}),/Dock/)
+ const applied=await core.request({op:'apply',raw,currentDock:oldDock})
+ assert.deepEqual(applied.appliedDock,dock)
+ assert.equal(applied.hasBackup,true)
+ assert.equal((await core.request({op:'list'})).appliedDock,undefined)
+ assert.equal((await core.request({op:'apply',raw:JSON.stringify(base)})).appliedDock,undefined)
+ const pin=path.join(home,'pinned')
+ fs.mkdirSync(pin)
+ await core.request({op:'pin',paths:[pin]})
+ const undo=await core.request({op:'restore',currentDock:dock})
+ assert.deepEqual(undo.appliedDock,oldDock)
+ assert.deepEqual(undo.pins,[pin])
+ await core.request({op:'unpin',target:pin})
+ assert.deepEqual((await core.request({op:'restore',currentDock:oldDock})).appliedDock,dock)
+ assert.deepEqual((await core.request({op:'list'})).pins,[])
+ const withPins=await core.request({op:'apply',raw:JSON.stringify({...base,pins:[pin]})})
+ assert.deepEqual(withPins.pins,[pin])
+ assert.deepEqual((await core.request({op:'restore'})).pins,[])
+ const vm=require('node:vm')
+ const src=fs.readFileSync(app+'renderer.js','utf8')
+ const choose=src.slice(src.indexOf('function applyPreview('),src.indexOf("$('apply').onclick"))
+ let body
+ const incoming=JSON.stringify({...base,mode:'classic',delay:500,pins:[pin],dock})
+ const apply=vm.runInNewContext(choose+';applyPreview',{busy:false,state:{cfg:base},importRaw:incoming,importDock:dock,
+   run:f=>f(),$:()=>({close(){}}),window:{dockPreferences:()=>oldDock},api:{apply:r=>body=JSON.parse(r)}})
+ apply(true);assert.deepEqual(body,{...base,dock})
+ apply(false);assert.deepEqual(body,JSON.parse(incoming))
+ console.log('PASS selective preview, unrelated pin preservation, full import and undo')
+ console.log('PASS Dock-only config, validation, legacy config, undo and redo')
  const files=['记事本.lnk','测试文件.txt','软件.exe'].map(f=>path.join(home,f))
  for(const f of files)fs.writeFileSync(f,'fixture')
  const {rows}=await core.request({op:'drop',paths:files})

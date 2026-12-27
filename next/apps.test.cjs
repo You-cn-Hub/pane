@@ -2,6 +2,45 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {library,scan,launch}=require('./desktop/launcher.cjs')
 const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Test '))
 async function run(){
+ {
+   const {createExtractor,resolve,EXE_ICON,iconMode}=require('./desktop/icons.cjs')
+   const iconFile=path.join(root,'fixture.png')
+   fs.writeFileSync(iconFile,'fake')
+   let target=process.execPath.toUpperCase()
+   const image={isEmpty:()=>false,resize:()=>image,toDataURL:()=>'fixture'}
+   const adapters={shell:{readShortcutLink:()=>({target,icon:iconFile})},nativeImage:{createFromBuffer:()=>image}}
+   const item={source:'x.lnk',exe:process.execPath}
+   assert.equal(await resolve(item,adapters),'fixture')
+   let calls=0
+   const direct={...adapters,shell:{readShortcutLink(){calls++;return {target,icon:iconFile}}}}
+   const preferred=await resolve({...item,customIcon:EXE_ICON},direct)
+   assert.equal(calls,0)
+   assert.notEqual(preferred,'fixture')
+   assert.notEqual(preferred,EXE_ICON)
+   assert.match(iconMode(EXE_ICON),/EXE/)
+   assert.equal(iconMode(null),'自动提取')
+   console.log('PASS per-app EXE icon preference bypasses shortcut icon')
+   target=path.join(root,'another.exe')
+   assert.notEqual(await resolve(item,adapters),'fixture')
+   assert.equal(await resolve({...item,customIcon:'manual'},adapters),'manual')
+   console.log('PASS shortcut target change, case folding and custom icon priority')
+   let active=0,peak=0,total=0
+   const extract=createExtractor((file,args,opts,done)=>({stdin:{on(){},end(input){
+     const count=input.trim().split('\n').length
+     total+=count;peak=Math.max(peak,++active)
+     setTimeout(()=>{active--;done(null,'iVBORok\r\n'.repeat(count))},5)
+   }}}))
+   const first=extract('A.exe')
+   assert.equal(first,extract('a.EXE'))
+   const results=await Promise.all([first,extract('a.exe',1),...Array.from({length:152},(_,i)=>extract(i+'.exe'))])
+   assert(results.every(r=>r==='data:image/png;base64,iVBORok'))
+   assert.equal(total,154);assert.equal(peak,2)
+   await extract('A.exe');assert.equal(total,155)
+   const broken=createExtractor((f,args,opts,done)=>({stdin:{on(){},end(){done(Error('timeout'),'iVBORok\niVBORtruncated')}}}))
+   assert.deepEqual(await Promise.all([broken('1'),broken('2')]),['data:image/png;base64,iVBORok',null])
+   assert.equal(await createExtractor(()=>{throw Error('missing')})('1'),null)
+   console.log('PASS icon batching, dedup, bounded workers, partial output and retry')
+ }
  const cwd=fs.realpathSync.native(root)
  const probe=path.join(cwd,'测试 程序.cjs')
  fs.writeFileSync(probe,"require('fs').writeFileSync('result.json',JSON.stringify([process.cwd(),...process.argv.slice(2)]))")
@@ -9,6 +48,68 @@ async function run(){
  for(const f of links)fs.writeFileSync(f,'fixture')
  const shell={readShortcutLink:f=>({target:f===links[2]?path.join(root,'missing.exe'):f===links[3]?probe:process.execPath,cwd,args:'"'+probe+'" "中文 参数" "A&B" '+links.indexOf(f)})}
  let db=library(root,shell)
+ {
+   const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Repair '))
+   let args='v1',target=process.execPath
+   const test=library(home,{readShortcutLink:()=>({target,args,cwd})})
+   await test.add([links[0]])
+   const id=test.list()[0].id
+   test.toggle(id);test.setIcon(id,'custom');test.saveGroup(0,'工作',[id])
+   assert.equal(await test.repair(id,()=>assert.fail('不应提示修复')),false)
+   const raw=new (require('node:sqlite').DatabaseSync)(path.join(home,'applications.db'))
+   raw.prepare('UPDATE apps SET exe=?,sortKey=9').run(path.join(home,'gone.exe'))
+   raw.close()
+   const saved=test.get(id)
+   args='v2'
+   assert.equal(await test.repair(id,()=>false),false)
+   await assert.rejects(test.repair(id,()=>{args='v3';return true}),/变化/)
+   target='bad.txt'
+   await assert.rejects(test.repair(id,()=>true),/不可用/)
+   assert.deepEqual(test.get(id),saved)
+   target=process.execPath
+   assert.equal(await test.repair(id,(old,next)=>old.exe===saved.exe&&next.args==='v3'),true)
+   assert.deepEqual({...test.get(id)},{...saved,exe:process.execPath,args:'v3'})
+   assert.deepEqual(test.groups()[0].ids,[id])
+   assert.deepEqual(await test.audit(),[])
+   await test.add(links.slice(1,3))
+   const raw2=new (require('node:sqlite').DatabaseSync)(path.join(home,'applications.db'))
+   raw2.prepare('UPDATE apps SET exe=?').run(path.join(home,'gone-again.exe'))
+   raw2.close()
+   target='bad.txt'
+   const failed=await test.audit()
+   assert.equal(failed.filter(r=>r.error).length,3)
+   assert.throws(()=>test.repairBatch(failed,[0]),/可修复/)
+   target=process.execPath
+   const audit=await test.audit()
+   const before=test.list()
+   assert.equal(audit.length,3)
+   assert.throws(()=>test.repairBatch(audit,[]),/请选择/)
+   assert.throws(()=>test.repairBatch(audit,[0,5]),/可修复/)
+   assert.deepEqual(test.list(),before)
+   args='swapped'
+   await test.add([audit[1].old.source])
+   args='v3'
+   const prior=test.list()
+   assert.throws(()=>test.repairBatch(audit,[0,1]),/变化/)
+   assert.deepEqual(test.list(),prior)
+   const current=await test.audit()
+   assert.equal(current.length,2)
+   assert.match(test.repairBatch(current,[0,0]).notice,/修复 1 项/)
+   assert.equal((await test.audit()).length,1)
+   test.repairBatch(current,[1])
+   assert.deepEqual(await test.audit(),[])
+   assert.deepEqual(test.groups()[0].ids,[id])
+   const mode=require('./desktop/icons.cjs').EXE_ICON
+   test.setIcon(id,mode)
+   test.close()
+   const reopened=library(home,shell)
+   assert.equal(reopened.get(id).customIcon,mode)
+   reopened.setIcon(id,null)
+   assert.equal(reopened.get(id).customIcon,null)
+   reopened.close()
+   console.log('PASS batch audit, invalid links, stale record rollback, partial repair, dedup')
+   console.log('PASS missing-target repair, cancel, changed link, invalid link, preserved metadata')
+ }
  const found=await scan([root,root],true)
  assert.equal(found.files.length,4)
  const preview=await db.inspect(links)
@@ -128,4 +229,69 @@ run().catch(e=>{console.error(e);process.exitCode=1})
  motion.drag(350);motion.move(0,2500,false)
  assert.equal(motion.frame(2516,true).x,380)
  console.log('PASS continuous scroll, small reversal, inertia, drag, snap, bounds, resize')
+}
+
+{
+ const g=require('./desktop/groups.js')
+ const rows=[{id:7,favorite:1},{id:4},{id:2},{id:9}]
+ const groups=[{id:1,name:'办公',ids:[2,7]},{id:2,name:'设计',ids:[4,7]}]
+ const a=g.view(rows,groups,1,{1:2,2:4})
+ assert.deepEqual(a.choices.map(x=>x.rows.map(r=>r.id)),[[7,4,2,9],[7],[9],[7,2],[7,4]])
+ assert.equal(a.index,1)
+ assert.equal(g.view(rows,groups,3,{}).active.id,0)
+ assert.equal(g.view(rows,groups,1,{1:9}).index,0)
+ assert.equal(g.view([],[],-1,{}).active.rows.length,0)
+ console.log('PASS Dock groups, shared order, overlapping groups, anchors, empty and deleted groups')
+}
+
+{
+const vm=require('node:vm'),paneSearch=require('./desktop/search.js')
+const html=fs.readFileSync('./desktop/index.html','utf8')
+const nodes=new Map()
+const element=(tag,textContent='')=>({tag,textContent,children:[],append(...args){this.children.push(...args)},replaceChildren(...args){this.children=args},showModal(){},close(){this.onclose()}})
+for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],element('div'))
+const $=key=>{assert(nodes.has(key),key);return nodes.get(key)}
+const src=fs.readFileSync('./desktop/renderer.js','utf8')
+{
+ let time=0,calls=0
+ const make=tag=>({tag,isConnected:true,classList:{add(){}},replaceChildren(img){this.img=img},set src(v){if(v==='data:image/png;bad')this.onerror();else this.onload()}})
+ const api={icon:async()=>++calls===1?'data:image/png;bad':'data:image/png;ok'}
+ const code=src.slice(src.indexOf('const iconCache='),src.indexOf('const selected=new Set()'))
+ const {appIcon,pruneIcons,iconCache}=vm.runInNewContext(code+'\n;({appIcon,pruneIcons,iconCache})',{Date:{now:()=>time},api,element:make})
+ ;(async()=>{
+   const item={id:7,name:'Test',exe:'example.exe'}
+   const a=appIcon(item)
+   await new Promise(done=>setImmediate(done));assert(!a.img)
+   appIcon(item);assert.equal(calls,1)
+   time=5100
+   const b=appIcon(item)
+   await new Promise(done=>setImmediate(done));assert.equal(b.img.tag,'img')
+   pruneIcons([item]);assert.equal(iconCache.size,1)
+   pruneIcons([]);assert.equal(iconCache.size,0)
+   console.log('PASS damaged image fallback, retry and cache cleanup')
+ })()
+}
+const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.indexOf('async function run('))+';chooseScan',{$,element,paneSearch,document:{createElement:element},state:{groups:[{id:2,name:'test'}]},groupFilter:2,Option:function(t,v){return {t,v}}})
+;(async()=>{
+ const result=scan({audit:true,scan:[{name:'one',status:'可修复',args:'abc',exe:'new',source:'link',previous:'old',cwd:'cwd'},{name:'two',status:'需检查',error:'missing'}]})
+ assert($('scanGroup').hidden&&$('scanSave').disabled)
+ assert($('scanRows').children[1].children[0].disabled)
+ $('scanAll').onclick()
+ assert(!$('scanSave').disabled)
+ $('scanSave').onclick()
+ assert.equal(JSON.stringify(await result),'{"ids":[0],"group":0}')
+ const normal=scan({scan:[{name:'ok',status:'新增',source:'C:/Public/ok.lnk'},{name:'微信',status:'更新',exe:'D:/app.exe'}]})
+ const search=q=>{$('scanQuery').value=q;$('scanQuery').oninput()}
+ search('PUBLIC');assert.equal($('scanRows').children.length,1)
+ assert.match($('scanCount').textContent,/隐藏 1/)
+ search('wx');assert.equal($('scanRows').children.length,1)
+ $('scanOnly').onclick()
+ search('');assert(!$('scanRows').children[0].children[0].checked)
+ assert($('scanRows').children[1].children[0].checked)
+ search('missing');assert($('scanOnly').disabled)
+ search('APP.EXE');assert.equal($('scanRows').children.length,1)
+ assert(!$('scanGroup').hidden&&!$('scanSave').disabled)
+ $('scanCancel').onclick();assert.equal(await normal,null)
+ console.log('PASS repair UI selection, disabled rows, normal import reset')
+})()
 }

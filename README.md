@@ -1,6 +1,6 @@
 # 窗格 · Pane
 
-**[Pane Next P2.10 预览版源码和运行说明](next/README.md)** 位于 next 目录。以下内容介绍原版 Pane。
+**[Pane Next P2.32 预览版源码和运行说明](next/README.md)** 位于 next 目录。以下内容介绍原版 Pane。
 
 > 把常用的本地程序收进一条贴边窗格：一点开关、一点唤到前台、拖动排序、收进托盘。
 

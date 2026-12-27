@@ -6,29 +6,44 @@
 <div id="deck">
 <button id="panelKey" aria-label="打开 Pane 面板"><span></span></button>
 <div class="joint"></div>
+<button id="dockFilter" aria-expanded="false" aria-controls="dockGroups" aria-label="切换分组"><span>全部</span>⌄</button>
 <button id="prevPage" aria-label="向左滚动">‹</button>
 <div id="rail"><div id="launchers"></div></div>
 <button id="nextPage" aria-label="向右滚动">›</button>
 <div class="joint"></div>
 <button id="tint" aria-label="切换玻璃主题">◐</button>
-<button id="customize" aria-label="Dock 设置设置">⚙</button><time id="clock"></time>
+<button id="customize" aria-label="Dock 设置">⚙</button><time id="clock"></time>
 <div id="dots"></div>
 </div>
-<section id="studio" hidden aria-label="Dock 设置设置">
-<div class="line"><strong>Dock 设置</strong><button id="defaults">恢复默认</button><button id="doneStyle">完成</button></div>
-<div id="finishes"><button data-skin="onyx">曜石</button><button data-skin="pearl">珍珠</button><button data-skin="jade">青玉</button><button data-skin="violet">暮紫</button></div>
+<section id="dockGroups" hidden aria-label="切换应用分组">
+<div class="line"><strong>应用分组</strong><button id="manageGroups">管理分组</button></div>
+<input id="dockQuery" type="search" autocomplete="off" aria-label="搜索全部应用" placeholder="名称、拼音首字母或 EXE">
+<div id="dockHits" hidden></div>
+<div id="groupChoices"></div>
+</section>
+<section id="studio" hidden aria-label="Dock 设置">
+<div class="line"><strong>Dock 外观</strong><button id="resetGlass">重置玻璃</button><button id="cancelStyle">取消</button><button id="doneStyle">保存</button></div>
+<div id="finishes"><button data-skin="crystal">清透玻璃</button><button data-skin="smoke">烟灰玻璃</button></div>
+<div id="glassProfiles" role="group" aria-label="玻璃效果">
+<button id="bare">无底座</button><button id="airy">轻透</button><button id="frost">磨砂</button>
+</div>
+<details id="legacy"><summary>旧版配色</summary><div id="oldFinishes"><button data-skin="onyx">曜石</button><button data-skin="pearl">珍珠</button><button data-skin="jade">青玉</button><button data-skin="violet">暮紫</button></div></details>
 <label>图标大小<input id="pixels" type="range" min="32" max="60" step="2"><output id="px"></output></label>
-<label>底座不透明度<input id="alpha" type="range" min="25" max="100"><output id="pct"></output></label>
+<label><span id="alphaLabel">玻璃透明度</span><input id="alpha" type="range" min="0" max="100"><output id="pct"></output></label>
+<label id="blurRow">背景模糊<input id="blur" type="range" min="0" max="100" step="1"><output id="blurPct"></output></label>
+<small id="glassWarning" hidden>系统毛玻璃不可用，已保留透明底座。</small>
 <label>滚动速度<input id="speed" type="range" min="50" max="200" step="10"><output id="rate"></output></label>
 <label>滑行惯性<input id="inertia" type="range" min="0" max="100" step="5"><output id="glide"></output></label>
-<label><input type="checkbox" id="autoDock">自动隐藏，移到屏幕底部中央唤出</label>
+<label><input type="checkbox" id="snapDock" checked>滚动后对齐图标</label>
+<label><input type="checkbox" id="autoDock">自动隐藏，移到屏幕底部或任务栏上沿中央唤出</label>
+<button id="defaults">恢复全部 Dock 默认设置</button>
 </section>
 <div id="caption" hidden></div>
 </nav>
 <main>
-<header><i></i><strong>Pane 2.10</strong><button id="settings">设置</button><button id="showDock">Dock</button><button id="fold" title="收起至右侧">收起 ›</button></header>
+<header><i></i><strong>Pane 2.11</strong><button id="settings">设置</button><button id="showDock">Dock</button><button id="fold" title="收起至右侧">收起 ›</button></header>
 <div class="line"><button id="apps">应用</button><button id="files">暂存架</button><button id="reload" title="重新检查引用">刷新</button><button id="pick">＋ 添加</button></div>
-<div class="line" id="imports"><button id="desktop">导入桌面</button><button id="folder">选文件夹</button><span id="total"></span></div>
+<div class="line" id="imports"><button id="desktop">导入桌面</button><button id="folder">选文件夹</button><button id="auditApps">检查失效</button><span id="total"></span></div>
 <div id="groupBar" class="line"><select id="category" aria-label="按分组筛选"></select><button id="editGroup">编辑</button><button id="newGroup">＋ 分组</button></div>
 <input id="search" type="search" placeholder="搜索文件名或路径" aria-label="搜索文件名或路径">
 <div id="selectLine" class="line"><button id="all">全选</button><span id="count"></span></div>
@@ -44,6 +59,7 @@
 <div id="scanSummary"></div>
 <select id="scanGroup" aria-label="加入分组"></select>
 <div class="line"><select id="scanFilter" aria-label="导入状态"><option>全部</option><option>新增</option><option>更新</option><option>已有</option><option>跳过</option></select><button id="scanAll">全选当前结果</button></div>
+<div class="line"><input type="search" id="scanQuery" aria-label="筛选快捷方式" placeholder="名称、拼音首字母或路径"><button id="scanOnly" title="清除其他勾选，只选择当前显示的可选项">只选当前</button></div>
 <div id="scanRows"></div>
 <div class="line"><span id="scanCount"></span><button class="solid" id="scanSave">确认导入</button></div>
 </dialog>
@@ -62,9 +78,9 @@
 <p>拖动文件到边缘栏后，等待多久展开</p>
 <select id="delay"><option value="160">160 毫秒 · 默认</option><option value="320">320 毫秒</option><option value="500">500 毫秒</option></select>
 <button id="save" class="solid">保存</button>
-<hr><h2>导出当前设置</h2><p>默认仅包含外观和展开等待时间。</p>
+<hr><h2>导出当前设置</h2><p>包含 Dock 外观、滚动偏好和侧栏设置。默认不含路径或应用列表。</p>
 <label><input type="checkbox" id="include">包含固定目录（会暴露本机路径）</label>
 <p><button id="export">导出 JSON</button> <button id="import">导入 JSON</button></p>
 <input hidden type="file" accept=".json" id="file">
-<section hidden id="preview"><h2>导入预览</h2><div id="diff"></div><p>合并目录，保留本机冲突项。缺失目录需重新固定。</p><button class="solid" id="apply">确认导入</button></section>
-<hr><button id="mode">经典版</button><button id="undo">恢复上一次设置与目录</button><p id="feedback" role="status"></p></dialog><script src="search.js"></script><script src="renderer.js"></script><script src="motion.js"></script><script src="dock.js"></script></body></html>
+<section hidden id="preview"><h2>导入预览</h2><div id="diff"></div><p>合并目录，保留本机冲突项。缺失目录需重新固定。</p><button id="dockOnly" hidden>只应用 Dock</button> <button class="solid" id="apply">完整导入</button></section>
+<hr><button id="mode">经典版</button><button id="undo">撤销上次配置变更</button><p id="feedback" role="status"></p></dialog><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="motion.js"></script><script src="dock.js"></script></body></html>

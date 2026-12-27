@@ -58,9 +58,56 @@ function library(home,shell){
    }catch(e){db.exec('ROLLBACK');throw e}
  }
  const put=db.prepare('INSERT INTO apps(source,name,exe,args,cwd) VALUES(?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET name=excluded.name,exe=excluded.exe,args=excluded.args,cwd=excluded.cwd')
+ function applyRepair(old,next){
+   const checked=resolveLink(old.source,shell)
+   if(fs.statSync(old.exe,{throwIfNoEntry:false})?.isFile()||['exe','args','cwd'].some(k=>checked[k]!==next[k]))throw Error('程序或快捷方式已变化，请重新检查')
+   const update=db.prepare('UPDATE apps SET exe=?,args=?,cwd=? WHERE id=? AND source=? AND exe=? AND args=? AND cwd=?')
+   if(!update.run(next.exe,next.args,next.cwd,old.id,old.source,old.exe,old.args,old.cwd).changes)throw Error('应用记录已变化，请重新检查')
+ }
  const find=db.prepare('SELECT * FROM apps WHERE source=?')
  return {
  list,move,groups,saveGroup,
+ async audit(){
+   const rows=[]
+   for(const old of db.prepare('SELECT * FROM apps ORDER BY name COLLATE NOCASE,id').all()){
+     await new Promise(done=>setImmediate(done))
+     try{if((await fs.promises.stat(old.exe)).isFile())continue}
+     catch(e){
+       if(!['ENOENT','ENOTDIR'].includes(e.code)){
+         rows.push({old,error:'无法检查程序位置，请检查权限或磁盘连接'})
+         continue
+       }
+     }
+     try{rows.push({old,next:resolveLink(old.source,shell)})}
+     catch{rows.push({old,error:'原快捷方式无法解析，请检查安装位置后重新导入'})}
+   }
+   return rows
+ },
+ repairBatch(rows,indices){
+   if(!Array.isArray(indices)||!indices.length)throw Error('请选择要修复的应用')
+   const chosen=new Set(indices)
+   db.exec('BEGIN IMMEDIATE')
+   try{
+     for(const i of chosen){
+       if(!Number.isSafeInteger(i)||!rows[i]?.next)throw Error('请选择可修复的应用')
+       applyRepair(rows[i].old,rows[i].next)
+     }
+     db.exec('COMMIT')
+     return {notice:'已修复 '+chosen.size+' 项，未启动程序'}
+   }catch(e){db.exec('ROLLBACK');throw e}
+ },
+ async repair(id,confirm){
+   const old=this.get(id)
+   if(!old)throw Error('应用已移除')
+   const usable=()=>fs.statSync(old.exe,{throwIfNoEntry:false})?.isFile()
+   if(usable())return false
+   let next
+   try{next=resolveLink(old.source,shell)}
+   catch{throw Error('原程序和快捷方式均不可用，请检查安装位置并重新导入快捷方式。')}
+   if(!await confirm(old,next))return false
+   applyRepair(old,next)
+   return true
+ },
  async inspect(files){
    const rows=[]
    for(const source of new Set(files)){

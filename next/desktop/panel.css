@@ -27,7 +27,7 @@ dialog::backdrop{background:#0d203563}dialog hr{border:0;border-top:1px solid #d
 #feedback,#destination{color:#385da0}select{padding:6px;border-radius:7px;border:1px solid #bdd0e4;color:inherit}
 header{gap:6px}header button{padding:6px 8px}
 
-#reload{margin-left:auto}#total{margin-left:auto;color:#526987}#imports button{flex:1}#apps,#files{font-weight:600}.target:hover{background:#e4edff}
+#reload{margin-left:auto}#total{margin-left:auto;color:#526987}#imports{flex-wrap:wrap}#imports button{flex:1;white-space:nowrap;padding-inline:5px}#apps,#files{font-weight:600}.target:hover{background:#e4edff}
 
 .application:before{display:none}
 .application{border:1px solid transparent;background:transparent;padding:6px 4px;gap:9px}
@@ -68,7 +68,7 @@ header{gap:6px}header button{padding:6px 8px}
 #scanRows label:has(:disabled){color:#993934}
 #scanRows input{width:16px;flex:none}
 #scanRows small{display:block;color:#576884;overflow-wrap:anywhere}
-#scanFilter{flex:1}
+#scanFilter,#scanQuery{flex:1}#scanCount{font-size:12px;overflow-wrap:anywhere}#scanOnly,#scanSave{flex:none}
 #scanSave{margin-left:auto}
 
 #scanRows label>div{min-width:0;white-space:normal;overflow-wrap:anywhere}

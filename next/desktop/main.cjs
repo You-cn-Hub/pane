@@ -1,25 +1,26 @@
-const {app,BrowserWindow,ipcMain,dialog,screen,Tray,Menu,nativeImage,globalShortcut,shell}=require('electron')
+const {app,BaseWindow,BrowserWindow,ipcMain,dialog,screen,Tray,Menu,nativeImage,globalShortcut,shell}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs')
 const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
-let apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+let glass,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let dock=false,transparent=false,studio=false,watch=null,asleep=false
 function watchDock(enabled){
  clearInterval(watch)
  asleep=false
  if(!dock||studio||!enabled)return
+ const bounds=screen.getDisplayMatching(win.getBounds()).bounds
  let outside=Date.now()
  watch=setInterval(()=>{
    if(!win||win.isDestroyed()){clearInterval(watch);return}
    const p=screen.getCursorScreenPoint(),r=win.getBounds()
-   const dx=Math.abs(p.x-r.x-r.width/2),dy=r.y+r.height-p.y
-   const near=dy>=0&&dy<=(asleep?12:148)&&dx<=(asleep?115:r.width/2)
+   const near=position.nearDock(p,r,bounds,asleep)
    if(near||picking)outside=Date.now()
    const hide=Date.now()-outside>1050
    if(asleep!==hide){
      asleep=hide
+     if(hide)glass?.hide()
      passThrough(hide)
      win.webContents.send('sleep',hide)
    }
@@ -32,7 +33,8 @@ function passThrough(value){
 }
 function layout(value,display,bar=false){
  dock=!!bar&&!value
- if(!dock){studio=false;watchDock(false)}
+ glass?.hide()
+ studio=false;watchDock(false)
  if(!win||win.isDestroyed())return
  folded=!!value
  const monitor=display||screen.getDisplayMatching(win.getBounds())
@@ -60,9 +62,21 @@ async function handle(event,msg){
  if(picking||core.busy())throw Error('请等待当前操作完成')
  const {op,target,ids,paths,mode,raw,token,choice}=msg
  let request,report
- if(op==='commitScan'){
+ if(op==='auditApps'){
+   picking=true
+   try{
+     const rows=await apps.audit()
+     pendingScan={audit:rows}
+     return {audit:true,token:++scanId,scan:rows.map(({old,next,error})=>({
+       name:old.name,source:old.source,previous:old.exe,exe:next?.exe,args:next?.args,cwd:next?.cwd,error,status:error?'需检查':'可修复'
+     }))}
+   }finally{picking=false}
+ }else if(op==='commitScan'){
    if(!pendingScan||token!==scanId)throw Error('预览已过期，请重新扫描')
-   report=apps.commit(pendingScan,ids,msg.groupId)
+   if(pendingScan.audit){
+     report=apps.repairBatch(pendingScan.audit,ids)
+     report.repaired=true
+   }else report=apps.commit(pendingScan,ids,msg.groupId)
    pendingScan=null
    request={op:'list'}
  }else if(op==='cancelScan'){
@@ -106,7 +120,24 @@ async function handle(event,msg){
      if(op==='moveApp'){apps.move(id,ids[1],msg.after===true);request={op:'list'}}
      else if(op==='favoriteApp'){apps.toggle(id);request={op:'list'}}
      else if(op==='removeApp'){apps.remove(id);request={op:'list'}}
-     else if(op==='showApp'){if(!fs.existsSync(r.exe))throw Error('找不到程序');shell.showItemInFolder(r.exe);return null}
+     else if(!fs.statSync(r.exe,{throwIfNoEntry:false})?.isFile()){
+       picking=true
+       try{
+         const fixed=await apps.repair(id,async(old,next)=>{
+           const answer=await dialog.showMessageBox(win,{
+             type:'question',message:'找不到 '+old.name+'，是否更新启动位置？',
+             detail:['原程序：'+old.exe,'快捷方式：'+old.source,'新程序：'+next.exe,'参数：'+(next.args||'无'),'工作目录：'+next.cwd,'只更新记录，再次点击才会启动。'].join('\n'),
+             buttons:['取消','更新位置'],defaultId:0,cancelId:0})
+           return answer.response===1
+         })
+         if(!fixed)return null
+         request={op:'list'}
+       }catch(e){
+         await dialog.showMessageBox(win,{type:'warning',message:'未更新 '+r.name,detail:e.message})
+         return null
+       }finally{picking=false}
+     }
+     else if(op==='showApp'){shell.showItemInFolder(r.exe);return null}
      else{
        picking=true
        try{
@@ -154,7 +185,7 @@ async function handle(event,msg){
    if(err)throw Error(err)
    return null
  }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
-   request={op,ids,target,paths,mode,raw,token,choice,interactive:true}
+   request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
  if(request.op==='drop'&&!request.target&&Array.isArray(request.paths)){
    const links=request.paths.filter(f=>typeof f==='string'&&/\.lnk$/i.test(f)&&path.isAbsolute(f))
@@ -170,7 +201,7 @@ async function handle(event,msg){
  const state=await core.request(request)
  state.apps=apps.list()
  state.groups=apps.groups()
- if(report){state.notice=report.notice;state.imported=true;state.group=report.group||0}
+ if(report){state.notice=report.notice;state.imported=!report.repaired;state.group=report.group||0}
  if(state.pins)pins=state.pins.filter(p=>!state.disabled.includes(p))
  return state
 }
@@ -204,13 +235,19 @@ else{
      if(event.senderFrame!==win.webContents.mainFrame||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
      picking=true
      try{
-       const choice=await dialog.showMessageBox(win,{message:'设置图标 · '+apps.get(id).name,buttons:['选择图片或程序','恢复自动提取','取消'],cancelId:2})
-       if(choice.response===2)return false
-       let src=null
+       const icons=require('./icons.cjs')
+       const item=apps.get(id)
+       const choice=await dialog.showMessageBox(win,{
+         message:'设置图标 · '+item.name,
+         detail:'当前：'+icons.iconMode(item.customIcon)+'\n如果快捷方式显示了通用图标，可以改用 EXE 图标。选择新来源会替换当前设置。',
+         buttons:['选择图片或程序','优先使用 EXE 图标','恢复自动提取','取消'],cancelId:3,defaultId:3
+       })
+       if(![0,1,2].includes(choice.response))return false
+       let src=choice.response===1?icons.EXE_ICON:null
        if(choice.response===0){
          const result=await dialog.showOpenDialog(win,{title:'仅提取图标，不会启动程序',properties:['openFile'],filters:[{name:'图标、图片或程序',extensions:['png','ico','jpg','jpeg','exe']}]})
          if(result.canceled)return false
-         src=await require('./icons.cjs').read(result.filePaths[0],0,nativeImage)
+         src=await icons.read(result.filePaths[0],0,nativeImage)
          if(!src)throw Error('未读取到图标，原图标已保留')
        }
        apps.setIcon(id,src)
@@ -222,6 +259,17 @@ else{
      const r=apps.get(id)
      if(!r)return null
      return require('./icons.cjs').resolve(r,{app,shell,nativeImage})
+   })
+   const canBlur=process.platform==='win32'&&Number(require('node:os').release().split('.')[2])>=22621
+   glass=require('./glass.cjs').backdrop(win,BaseWindow,canBlur)
+   win.on('hide',glass.hide)
+   win.on('minimize',glass.hide)
+   win.on('closed',glass.close)
+   win.webContents.on('render-process-gone',glass.hide)
+   ipcMain.on('glass',(e,rect)=>{
+     if(e.senderFrame!==win.webContents.mainFrame||!dock||asleep||quitting)return
+     if(!canBlur&&rect?.blur)e.sender.send('glass-unavailable')
+     glass.update(rect)
    })
    ipcMain.on('dock',(e,value)=>{
      if(e.senderFrame===win.webContents.mainFrame&&!picking)layout(false,null,value===true)
@@ -247,7 +295,7 @@ else{
    for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
-   for(const e of ['display-removed','display-metrics-changed'])screen.on(e,()=>layout(folded,null,dock))
+   for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>layout(folded,null,dock))
    await win.loadFile(path.join(__dirname,'index.html'))
    if(process.argv.includes('--pane-self-test')){
      try{
@@ -278,6 +326,7 @@ else{
  app.on('before-quit',e=>{
    if(core?.busy()||picking){e.preventDefault();dialog.showErrorBox('Pane','当前操作结束后再退出');return}
    quitting=true
+   glass?.close()
    clearInterval(watch)
    globalShortcut.unregisterAll()
    core?.close()

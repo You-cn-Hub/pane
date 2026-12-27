@@ -11,19 +11,46 @@ function section(value){
  $('search').value=''
 }
 const iconCache=new Map()
+function pruneIcons(apps){
+ const live=new Set(apps.map(a=>a.id+'|'+a.exe))
+ for(const key of iconCache.keys())if(!live.has(key))iconCache.delete(key)
+}
+async function changeAppIcon(a){
+ if(busy)return
+ busy=true
+ try{
+   if(await api.changeIcon(a.id)){
+     iconCache.delete(a.id+'|'+a.exe)
+     note('图标已更新')
+   }
+ }catch(err){note(err.message)}
+ finally{busy=false;paint()}
+}
 function appIcon(a){
  const tile=element('span',a.name.slice(0,1).toUpperCase(),'appIcon')
  const key=a.id+'|'+a.exe
- if(!iconCache.has(key))iconCache.set(key,api.icon(a.id).catch(()=>null))
- iconCache.get(key).then(src=>{
-   if(!src||!src.startsWith('data:image/png'))return
-   const img=element('img');img.draggable=false;img.alt='';img.src=src
-   tile.replaceChildren(img);tile.classList.add('loaded')
+ let entry=iconCache.get(key)
+ if(!entry||entry.retryAt<=Date.now()){
+   entry={request:api.icon(a.id).catch(()=>null),retryAt:Infinity}
+   iconCache.set(key,entry)
+ }
+ entry.request.then(src=>{
+   if(iconCache.get(key)!==entry||!tile.isConnected)return
+   const failed=()=>{if(entry.retryAt===Infinity)entry.retryAt=Date.now()+5000}
+   if(!src?.startsWith('data:image/png'))return failed()
+   const img=element('img');img.draggable=false;img.alt=''
+   img.onerror=failed
+   img.onload=()=>{
+     if(tile.isConnected&&iconCache.get(key)===entry){
+       tile.replaceChildren(img);tile.classList.add('loaded')
+     }
+   }
+   img.src=src
  })
  return tile
 }
 const selected=new Set()
-let delay=160,importRaw=''
+let delay=160,importRaw='',importDock=null,previewId=0
 const writable=r=>r.state==='ready'||r.state==='failed'
 const filtered=()=>state.rows.filter(r=>r.path.toLowerCase().includes($('search').value.trim().toLowerCase()))
 const note=text=>$('msg').textContent=text
@@ -44,6 +71,7 @@ function summary(){
  const rows=state.rows.filter(r=>selected.has(r.id))
  $('count').textContent=rows.length+' / '+state.rows.length+' 项 · '+size(rows.reduce((n,r)=>n+r.bytes,0))
  $('send').disabled=busy||!target||!rows.length
+ $('auditApps').disabled=busy
  $('hint').disabled=$('pick').disabled=busy;$('settings').disabled=busy;$('mode').disabled=busy
  $('send').textContent=busy?'正在处理…':!target?'先固定目的地':rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
  const visible=filtered().filter(writable)
@@ -104,9 +132,7 @@ function sortable(row,b,a){
 let groupFilter=Number(localStorage.getItem('paneGroup'))||0,editingGroup=0
 const chosenMembers=new Set()
 function groupView(){
- const groups=state.groups||[],all=state.apps||[]
- const used=new Set(groups.flatMap(g=>g.ids))
- const filters=[{id:0,name:'全部',rows:all},{id:-1,name:'星标',rows:all.filter(a=>a.favorite)},{id:-2,name:'未分组',rows:all.filter(a=>!used.has(a.id))},...groups.map(g=>({...g,rows:all.filter(a=>g.ids.includes(a.id))}))]
+ const filters=paneGroups.filters(state.apps,state.groups)
  const current=filters.find(g=>g.id===groupFilter)||filters[0]
  $('category').replaceChildren(...filters.map(g=>new Option(g.name+' · '+g.rows.length,String(g.id))))
  $('category').value=String(current.id)
@@ -185,23 +211,16 @@ function paint(){
  if(applications){
    const query=$('search').value.trim().toLowerCase()
    const entries=paneSearch.filter(groupView(),query)
+   const details=paneSearch.details(state.apps)
    $('total').textContent=entries.length+' 个应用'
    for(const a of entries){
      const row=element('div',undefined,'row')
      const start=()=>run(()=>api.access(a.id,'launchApp'))
      const b=button('',a.name+'\n'+a.exe+'\n来源：'+a.source,start)
      b.className='target application'
-     b.title+='\n右键更换或恢复图标'
-     b.oncontextmenu=async e=>{
-       e.preventDefault()
-       if(busy)return
-       try{
-         if(await api.changeIcon(a.id)){
-           iconCache.delete(a.id+'|'+a.exe);paint();note('图标已更新')
-         }
-       }catch(err){note(err.message)}
-     }
-     b.append(appIcon(a),info(a.name,name(a.exe),b.title))
+     b.title+='\n右键选择 EXE 图标、自定义图片或恢复自动提取'
+     b.oncontextmenu=e=>{e.preventDefault();changeAppIcon(a)}
+     b.append(appIcon(a),info(a.name,details.get(a.id)||name(a.exe),b.title))
      if(!query&&!groupFilter)sortable(row,b,a)
      const star=button(a.favorite?'★':'☆',a.favorite?'取消置顶':'置顶',()=>run(()=>api.access(a.id,'favoriteApp')))
      star.className='star'
@@ -247,23 +266,34 @@ function paint(){
  }
  summary()
 }
-function chooseScan({scan}){
+function chooseScan({scan,audit=false}){
  const box=$('scanBox'),filter=$('scanFilter'),dest=$('scanGroup'),all=$('scanAll')
- const chosen=new Set(),rows=scan.map((r,i)=>({...r,i}))
+ const query=$('scanQuery'),only=$('scanOnly')
+ query.value=''
+ const chosen=new Set(),rows=scan.map((r,i)=>({...r,i,keywords:[r.name,paneSearch.initials(r.name),r.source,r.exe,r.previous].join('\n').toLowerCase()}))
  dest.replaceChildren(new Option('不加入分组','0'),...(state.groups||[]).map(g=>new Option('加入 · '+g.name,g.id)))
- dest.value=String(groupFilter>0?groupFilter:0)
+ dest.hidden=audit
+ dest.value=String(!audit&&groupFilter>0?groupFilter:0)
+ $('scanTitle').textContent=audit?'失效应用检查':'导入预览'
+ $('scanSave').textContent=audit?'修复所选':'确认导入'
+ $('scanCancel').textContent=audit?'关闭':'取消'
+ const statuses=audit?['可修复','需检查']:['新增','更新','已有','跳过']
+ filter.replaceChildren(...['全部',...statuses].map(k=>new Option(k,k)))
  filter.value='全部'
- $('scanSummary').textContent=['新增','更新','已有','跳过'].map(k=>k+' '+rows.filter(r=>r.status===k).length).join(' · ')
- for(const r of rows)if(!r.error&&r.status!=='已有')chosen.add(r.i)
+ $('scanSummary').textContent=statuses.map(k=>k+' '+rows.filter(r=>r.status===k).length).join(' · ')
+ if(!audit)for(const r of rows)if(!r.error&&r.status!=='已有')chosen.add(r.i)
  function draw(){
-   const visible=rows.filter(r=>filter.value==='全部'||r.status===filter.value)
+   const q=query.value.trim().toLowerCase()
+   const visible=rows.filter(r=>(filter.value==='全部'||r.status===filter.value)&&r.keywords.includes(q))
    const valid=visible.filter(r=>!r.error)
    function update(){
-     all.disabled=!valid.length
+     only.disabled=all.disabled=!valid.length
      all.textContent=valid.length&&valid.every(r=>chosen.has(r.i))?'取消全选当前结果':'全选当前结果'
-     $('scanCount').textContent='共选中 '+chosen.size+' 项'
+     const hidden=chosen.size-valid.filter(r=>chosen.has(r.i)).length
+     $('scanCount').textContent='已选 '+chosen.size+' 项'+(hidden?'（隐藏 '+hidden+' 项）':'')
      $('scanSave').disabled=!chosen.size
    }
+   only.onclick=()=>{chosen.clear();for(const r of valid)chosen.add(r.i);draw()}
    all.onclick=()=>{
      const clear=valid.every(r=>chosen.has(r.i))
      for(const r of valid)clear?chosen.delete(r.i):chosen.add(r.i)
@@ -271,19 +301,21 @@ function chooseScan({scan}){
    }
    const list=$('scanRows')
    list.replaceChildren()
-   if(!visible.length)list.textContent='没有符合条件的快捷方式'
+   if(!visible.length)list.textContent=audit&&!rows.length?'检查完成，未发现失效程序。':'没有符合条件的快捷方式'
    for(const r of visible){
      const label=document.createElement('label'),check=document.createElement('input')
      check.type='checkbox';check.checked=chosen.has(r.i);check.disabled=!!r.error
      check.onchange=()=>{check.checked?chosen.add(r.i):chosen.delete(r.i);update()}
      const info=document.createElement('div')
      info.textContent=r.status+' · '+r.name
-     info.append(element('small',r.error||r.exe))
+     if(audit)info.append(element('small','原位置：'+r.previous),element('small','来源：'+r.source))
+     info.append(element('small',r.error||(audit?'新目标：':'')+r.exe))
+     if(audit&&!r.error)info.append(element('small','参数：'+(r.args||'无')),element('small','工作目录：'+r.cwd))
      label.title=r.source;label.append(check,info);list.append(label)
    }
    update()
  }
- filter.onchange=()=>{draw();$('scanRows').scrollTop=0}
+ query.oninput=filter.onchange=()=>{draw();$('scanRows').scrollTop=0}
  return new Promise(resolve=>{
    let result=null
    box.onclose=()=>resolve(result)
@@ -311,9 +343,11 @@ async function run(fn){
    if(!next){note('就绪');return}
    const valid=next.pins.filter(p=>!next.disabled?.includes(p))
    const newPin=valid.find(p=>!state.pins.includes(p))
+   if(next.appliedDock)window.applyDockPreferences(next.appliedDock)
    if(next.cfg){classic=next.cfg.mode==='classic';delay=next.cfg.delay}
    if(next.imported){iconCache.clear();groupFilter=next.group||0;localStorage.setItem('paneGroup',String(groupFilter));section(true)}
    else if(next.added.length||next.pins.length>state.pins.length)section(false)
+   pruneIcons(next.apps||[])
    state=next
    if(!valid.includes(target)||(newPin&&!next.notice))target=newPin||valid[0]
    if(target)localStorage.setItem('target',target)
@@ -347,6 +381,7 @@ dropZone($('basket'))
 $('hint').onclick=$('pick').onclick=()=>run(api.pick)
 $('apps').onclick=()=>{section(true);paint();note('按原名显示，启动时直接运行 EXE。')}
 $('files').onclick=()=>{section(false);paint();note('拖到目录直接复制，拖到暂存架稍后发送。')}
+$('auditApps').onclick=()=>run(api.auditApps)
 $('desktop').onclick=()=>run(api.desktop)
 $('folder').onclick=()=>run(api.folder)
 $('exit').onclick=()=>api.quit()
@@ -406,19 +441,23 @@ $('settings').onclick=()=>{
  $('prefs').showModal()
 }
 $('close').onclick=()=>$('prefs').close()
+$('prefs').onclose=()=>{previewId++;importDock=null;importRaw='';$('preview').hidden=true}
 $('save').onclick=()=>{
  $('prefs').close()
  run(()=>api.apply(JSON.stringify({...state.cfg,delay:Number($('delay').value)})))
 }
 $('export').onclick=async()=>{
  try{
-   const cfg={...state.cfg}
+   const cfg={...state.cfg,dock:window.dockPreferences()}
    if($('include').checked)cfg.pins=state.pins
    $('feedback').textContent=await api.export(JSON.stringify(cfg))?'已导出配置':'已取消'
  }catch(e){$('feedback').textContent=e.message.includes('EEXIST')?'文件已存在，请使用新名称':e.message}
 }
 $('import').onclick=()=>{$('file').value='';$('file').click()}
 $('file').onchange=async()=>{
+ const id=++previewId
+ importDock=null
+ importRaw=''
  $('preview').hidden=true
  const file=$('file').files[0]
  if(!file)return
@@ -426,16 +465,31 @@ $('file').onchange=async()=>{
    if(file.size>65536)throw Error('配置超过 64 KB')
    const raw=await file.text()
    const {cfg,paths}=await api.preview(raw)
+   if(id!==previewId)return
    importRaw=raw
-   $('diff').textContent=[cfg.mode==='classic'?'经典版':'玻璃版',cfg.delay+' 毫秒',...paths.map(p=>p.status+' · '+p.path)].join('\n')
+   importDock=cfg.dock||null
+   $('dockOnly').hidden=!importDock
+   const d=cfg.dock
+   const theme={crystal:'清透玻璃',smoke:'烟灰玻璃',onyx:'曜石',pearl:'珍珠',jade:'青玉',violet:'暮紫'}
+   const summary=d?['Dock · '+theme[d.skin]+' · '+d.size+' px · '+(['crystal','smoke'].includes(d.skin)?'透明度 '+(100-d.alpha)+'% · 模糊 '+(d.blur??52)+'%':'不透明度 '+d.alpha+'%'),
+     '滚动 '+d.speed/100+'× · 惯性 '+d.inertia+'% · '+(d.snap?'自动对齐':'自由滚动'),
+     d.auto?'自动隐藏':'常驻显示']:['保留本机 Dock 设置']
+   $('diff').textContent=[cfg.mode==='classic'?'经典版':'玻璃版',cfg.delay+' 毫秒',...summary,...paths.map(p=>p.status+' · '+p.path)].join('\n')
    $('preview').hidden=false
    $('feedback').textContent=''
- }catch(e){$('feedback').textContent='未导入 · '+e.message}
+ }catch(e){if(id===previewId)$('feedback').textContent='未导入 · '+e.message}
 }
-$('apply').onclick=()=>{$('prefs').close();run(()=>api.apply(importRaw))}
+function applyPreview(onlyDock){
+ if(busy||!importRaw||(onlyDock&&!importDock))return
+ const raw=onlyDock?JSON.stringify({schemaVersion:1,mode:state.cfg.mode,delay:state.cfg.delay,dock:importDock}):importRaw
+ $('prefs').close()
+ run(()=>api.apply(raw,window.dockPreferences()))
+}
+$('apply').onclick=()=>applyPreview(false)
+$('dockOnly').onclick=()=>applyPreview(true)
 $('undo').onclick=()=>{
- if(confirm('恢复上一次设置和固定目录列表？文件及暂存引用不受影响。')){
-   $('prefs').close();run(api.restore)
+ if(confirm('撤销上次配置变更？仅在上次导入改变了固定目录时恢复目录列表。文件及暂存引用不受影响。')){
+   $('prefs').close();run(()=>api.restore(window.dockPreferences()))
  }
 }
 run(()=>api.list(classic?'classic':'glass'))

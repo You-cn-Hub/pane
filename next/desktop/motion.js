@@ -9,17 +9,17 @@ function dockMotion(){
      last=settle=0
      return x
    },
-   size(step,extra){
-     const index=Math.round(goal/pitch)
+   size(step,extra,align=true){
+     const index=align?Math.round(goal/pitch):goal/pitch
      pitch=step;end=extra*pitch
      x=goal=clamp(index*pitch);settle=last=0
    },
-   move(amount,now,snap=true){
+   move(amount,now,snap=true,align=true){
      // Discard unfinished travel when the user reverses direction.
      if((goal-x)*amount<0)goal=x
      goal=clamp(goal+amount)
-     settle=snap?now+Math.min(85,tau):0
-     if(!snap)goal=clamp(Math.round(goal/pitch)*pitch)
+     settle=align&&snap?now+Math.min(85,tau):0
+     if(align&&!snap)goal=clamp(Math.round(goal/pitch)*pitch)
    },
    frame(now,reduced=false){
      if(settle&&now>=settle){

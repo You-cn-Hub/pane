@@ -1,20 +1,43 @@
 const path=require('node:path'),fs=require('node:fs'),{execFile}=require('node:child_process')
-let queue=[],timer
-function extract(file,index=0){
- return new Promise(done=>{
-  queue.push({file,index,done})
-  if(!timer)timer=setTimeout(flush,20)
- })
+function createExtractor(run=execFile){
+ const queue=[],pending=new Map()
+ let running=0,timer
+ function flush(){
+   timer=null
+   while(queue.length&&running<2){
+     const batch=queue.splice(0,48)
+     running++
+     let closed=false
+     function finish(err,out=''){
+       if(closed)return
+       closed=true
+       const lines=String(out).split(/\r?\n/)
+       // The helper terminates every complete record with a newline.
+       lines.pop()
+       batch.forEach(({key,done},i)=>{
+         pending.delete(key)
+         done(lines[i]?.startsWith('iVBOR')?'data:image/png;base64,'+lines[i]:null)
+       })
+       running--
+       if(queue.length&&!timer)timer=setTimeout(flush,0)
+     }
+     try{
+       const child=run(path.join(__dirname,'IconReader.exe'),[],{windowsHide:true,timeout:12000,maxBuffer:8*1024*1024},finish)
+       child.stdin.on('error',()=>{})
+       child.stdin.end(batch.map(x=>x.index+':'+Buffer.from(x.file).toString('base64')+'\n').join(''))
+     }catch(e){finish(e)}
+   }
+ }
+ return (file,index=0)=>{
+   const key=file.toLowerCase()+'|'+index
+   if(!pending.has(key)){
+     pending.set(key,new Promise(done=>queue.push({key,file,index,done})))
+     if(!timer)timer=setTimeout(flush,20)
+   }
+   return pending.get(key)
+ }
 }
-function flush(){
- const batch=queue;queue=[];timer=null
- const child=execFile(path.join(__dirname,'IconReader.exe'),[],{windowsHide:true,timeout:12000,maxBuffer:8*1024*1024},(err,out)=>{
-  const lines=out.split(/\r?\n/)
-  batch.forEach(({done},i)=>done(lines[i]?.startsWith('iVBOR')?'data:image/png;base64,'+lines[i]:null))
- })
- child.stdin.on('error',()=>{})
- child.stdin.end(batch.map(x=>x.index+':'+Buffer.from(x.file).toString('base64')+'\n').join(''))
-}
+const extract=createExtractor()
 function local(file){return typeof file==='string'&&/^[a-z]:[\\/]/i.test(file)&&!file.includes('"')}
 async function read(file,index,nativeImage){
  if(!local(file))return null
@@ -28,16 +51,24 @@ async function read(file,index,nativeImage){
  }catch{}
  return null
 }
+const EXE_ICON='prefer-exe'
+function iconMode(value){
+ return value===EXE_ICON?'优先使用 EXE 图标':value?'自定义图片':'自动提取'
+}
 async function resolve(r,{app,shell,nativeImage}){
- if(r.customIcon)return r.customIcon
+ const preferExe=r.customIcon===EXE_ICON
+ if(r.customIcon&&!preferExe)return r.customIcon
  const choices=new Map()
  function add(file,index=0){
    if(local(file))choices.set(file.toLowerCase()+'|'+index,[file,index])
  }
- try{
+ if(!preferExe)try{
   const link=shell.readShortcutLink(r.source)
   const file=(link.icon||'').replace(/%([^%]+)%/g,(m,k)=>process.env[k]||m).replace(/^"|"$/g,'')
-  add(file,Number.isInteger(link.iconIndex)?link.iconIndex:0)
+  const target=(link.target||'').replace(/%([^%]+)%/g,(m,k)=>process.env[k]||m)
+  if(local(target)&&path.normalize(target).toLowerCase()===path.normalize(r.exe).toLowerCase()){
+    add(file,Number.isInteger(link.iconIndex)?link.iconIndex:0)
+  }
  }catch{}
  add(r.exe)
  const dir=path.dirname(r.exe)
@@ -52,4 +83,4 @@ async function resolve(r,{app,shell,nativeImage}){
    return img.isEmpty()?null:img.toDataURL()
  }catch{return null}
 }
-module.exports={resolve,read,extract}
+module.exports={resolve,read,extract,createExtractor,EXE_ICON,iconMode}

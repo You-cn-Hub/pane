@@ -51,3 +51,90 @@
 #finishes [data-skin=violet]:before{background:linear-gradient(#a881cd,#452760)}
 #finishes [aria-pressed=true]{border-color:#91d4ff;box-shadow:0 0 0 1px #91d4ff}
 @media(prefers-reduced-motion:reduce){#deck{transition:none}}
+
+#deck #dockFilter{display:flex;justify-content:center;gap:5px;width:80px;height:34px;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink);font:600 13px "Microsoft YaHei"}
+#dockFilter span,#groupChoices span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dockGroups{position:absolute;bottom:126px;width:min(282px,94vw);left:50%;transform:translateX(-50%);border:1px solid var(--stroke);background:var(--face);box-shadow:0 6px 15px #0004;border-radius:17px;padding:13px}
+#dockGroups .line{justify-content:space-between;padding:0 5px 9px}
+#dockGroups button{color:var(--ink);background:transparent;border:1px solid transparent}
+#dockGroups #manageGroups{border-color:var(--stroke);font-size:12px}
+#dockQuery{width:100%;box-sizing:border-box;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);border:1px solid var(--stroke);border-radius:10px;padding:8px 10px;margin-bottom:7px}
+#dockQuery::placeholder{color:var(--muted)}
+#groupChoices,#dockHits{max-height:min(265px,100vh - 253px);overflow:auto}
+#dockHits{color:var(--muted);font-size:13px}
+#dockHits button{display:block;text-align:left;padding:7px 9px;width:100%}
+#dockHits span,#dockHits small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dockHits small{color:var(--muted)}
+#dockHits button[aria-current=true]{background:color-mix(in srgb,var(--ink) 13%,transparent);border-color:var(--stroke)}
+#groupChoices button{display:flex;align-items:center;width:100%;padding:9px 10px;gap:8px}
+#groupChoices small{margin-left:auto;color:var(--muted);font-size:12px;flex:none}
+#dockGroups button:hover,#groupChoices button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 11%,transparent)}
+#groupChoices button[aria-pressed=true]{color:var(--glow);border-color:var(--stroke)}
+@media(max-width:619px){#deck #dockFilter{width:58px}}
+
+#launchers button:focus-visible{outline:2px solid var(--glow);outline-offset:-3px;border-radius:14px}
+
+/* A separate native surface behind the rail supplies the desktop backdrop. */
+#dock:is([data-skin=crystal],[data-skin=smoke]){
+ --ink:#f9fcff;--muted:#f4f8ff;--glow:#fff;--stroke:#ffffff52;
+ --face:linear-gradient(150deg,#35424eea,#1b232feb);
+ --glass-tint:240,248,255;
+}
+#dock[data-skin=smoke]{--glass-tint:9,15,24;--stroke:#e8f3ff47}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck{
+ border-radius:25px;text-shadow:0 1px 3px #08101b99,0 0 10px #16202e55;
+}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck:after{
+ opacity:var(--glass-edge);border:1px solid var(--stroke);
+ background:
+  radial-gradient(ellipse 68% 105% at 15% -36%,#ffffff4d,transparent 87%),
+  linear-gradient(116deg,#ffffff12,transparent 31%,transparent 73%,#ffffff0c),
+  rgba(var(--glass-tint),var(--glass-fill));
+ box-shadow:inset 0 1px 0 #ffffff80,inset 0 -1px 0 #ffffff30,inset 1px 0 2px #fff3,
+   inset -1px 0 2px #fff2,0 5px 12px #0d18242e,0 1px 3px #121d301a;
+ backdrop-filter:blur(var(--glass-softness,0px)) saturate(120%);
+}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck:before{
+ opacity:var(--glass-edge);inset:0 24px auto;background:linear-gradient(90deg,transparent,#ffffff9c 11%,transparent 47%,#ffffff60 88%,transparent);
+}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck button{text-shadow:inherit}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck .joint{width:1px;background:linear-gradient(transparent,#ffffff80,transparent);box-shadow:1px 0 #1017261c}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #panelKey span{background:linear-gradient(140deg,#ffffff65,#ffffff14);border-radius:14px;box-shadow:inset 0 1px 1px #fffd,inset 0 0 0 1px #fff4,0 2px 6px #08132426}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #panelKey span:before{border-radius:3px;box-shadow:13px 0 white,0 13px white,13px 13px #ffffffb8;filter:drop-shadow(0 1px 2px #14223159)}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #dockFilter{border-radius:12px;box-shadow:inset 0 0 0 1px #fff4;background:#14203122}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #launchers .appIcon{-webkit-box-reflect:none;filter:drop-shadow(0 3px 3px #08152342)}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #launchers .pinned:after{width:5px;height:5px;bottom:4px;box-shadow:0 1px 3px #0a152366}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #clock{font-weight:500;font-size:20px;letter-spacing:.3px}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #dots{height:2px;background:#ffffff38}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #dots:after{height:2px;box-shadow:none}
+#studio{bottom:120px;max-height:calc(100vh - 132px);width:min(366px,96vw);gap:10px;padding:16px 18px;
+ background:linear-gradient(145deg,#313c49f7,#18212df5);border:1px solid #ffffff4d;
+ box-shadow:inset 0 1px #fff2,0 5px 16px #09101b42}
+#studio button{background:#ffffff0c;border-color:#ffffff2b;border-radius:10px}
+#studio #doneStyle{background:#f0f5fc;color:#1c2735}
+#studio input{accent-color:#cde7ff}
+#studio #finishes button{display:flex;align-items:center;gap:9px;padding:8px 9px}
+#studio #finishes button:before{width:30px;height:25px;margin:0;border-radius:8px;background:linear-gradient(135deg,#fffe,#ffffff4d 48%,#d5ebff7a);box-shadow:inset 0 1px #fffe,inset 0 0 0 1px #fff5}
+#studio #finishes [data-skin=smoke]:before{background:linear-gradient(135deg,#79838f,#202733 60%,#343d48)}
+#studio button[aria-pressed=true]{border-color:#d6eaffb3;box-shadow:inset 0 0 0 1px #ffffff26;background:#d6eaff1c}
+#oldFinishes{display:flex;gap:6px;margin-top:6px}
+#oldFinishes button{flex:1}
+#legacy summary{color:#d5deea;cursor:pointer;font-size:12px}
+#glassWarning{color:#ffdeac}
+#studio [hidden]{display:none}
+
+#studio .line{gap:5px}
+#studio .line button{padding:6px 9px}
+#studio #resetGlass,#studio #defaults{border-color:transparent;background:transparent;color:#d2e1ed;font-size:12px}
+#studio #defaults{justify-self:center;padding:3px 8px}
+#studio #resetGlass:hover,#studio #defaults:hover{background:#ffffff18;color:white}
+#studio .line{position:sticky;top:-16px;z-index:1;background:#303b48;margin:-16px -18px 0;padding:12px 14px;border-bottom:1px solid #ffffff16}
+
+#glassProfiles{display:flex;gap:3px;padding:3px;background:#080d163d;border-radius:11px}
+#studio #glassProfiles button{flex:1;padding:5px 0;color:#dae5f3;border:0;background:transparent;border-radius:8px}
+#studio #glassProfiles button:hover{background:#ffffff12}
+#studio #glassProfiles button[aria-pressed=true]{background:#f1f7ff;color:#162331;box-shadow:0 1px 4px #0b16273d}
+#dock:is([data-skin=crystal],[data-skin=smoke]) #deck .joint{opacity:var(--glass-edge)}
+#studio label{font-size:13px}
+#studio input[type=range]{margin:0}
+#studio #legacy{font-size:12px}
