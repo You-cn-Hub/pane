@@ -34,7 +34,7 @@ async function test(){
      insert.run(32,'Network','exe','\\\\server\\a.exe','\\\\server\\a.exe','')
      insert.run(33,'Mismatch','exe',win('bad.exe'),exe,'')
      insert.run(34,'Same target','lnk',win('alias.lnk'),win('existing.exe'),'')
-     data.exec("INSERT INTO collections VALUES(55,'Tools'); INSERT INTO membership VALUES(55,21),(55,22),(55,23)")
+     data.exec("UPDATE apps SET sortKey=id; INSERT INTO collections VALUES(55,'Tools'); INSERT INTO membership VALUES(55,21),(55,22),(55,23)")
    }finally{data.close()}
    db(current,"INSERT INTO apps(id,name,kind,source) VALUES(100,'conflict','shell','shell:RecycleBinFolder')")
    const localDB=new DatabaseSync(file(current))

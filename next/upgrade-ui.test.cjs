@@ -35,6 +35,7 @@ async function test(){
          assert(!options.detail.includes('other.txt'))
        }else if(options.title==='确认导入应用'){
          assert.match(options.message,/检查所选 1 个入口/)
+         assert.match(options.detail,/按下列顺序追加/)
          assert.match(options.detail,/shell:MyComputerFolder/)
          assert(!options.detail.includes('RecycleBinFolder'))
        }else if(options.title==='确认补齐收藏'){
@@ -75,6 +76,7 @@ async function test(){
    await page.press('#query','Enter')
    const button=page.locator('#inspectUpgrade'),report=page.locator('#upgradeReport')
    await button.waitFor()
+   assert.match(await page.locator('#backup').textContent(),/选择旧版 PaneData.*导入应用.*重新预览.*分组、收藏和暂存引用/)
    assert.equal(picks.length,4)
    for(const expected of ['同名不同来源 1','已取消检查','同路径 1','无法检查']){
      await button.click()
@@ -106,7 +108,7 @@ async function test(){
    assert(await apply.isHidden())
    assert(!await page.locator('#save').isDisabled())
    assert.deepEqual(answers,[])
-   db(old,"ALTER TABLE apps ADD COLUMN kind TEXT; INSERT INTO apps(id,name,source,kind) VALUES(8,'Computer','shell:MyComputerFolder','shell'),(9,'Trash','shell:RecycleBinFolder','shell')")
+   db(old,"ALTER TABLE apps ADD COLUMN kind TEXT; INSERT INTO apps(id,name,source,kind) VALUES(8,'Computer','shell:MyComputerFolder','shell'),(9,'Trash','shell:RecycleBinFolder','shell'); UPDATE apps SET sortKey=10-id WHERE id IN (8,9)")
    db(current,"ALTER TABLE apps ADD COLUMN kind TEXT; ALTER TABLE apps ADD COLUMN exe TEXT; ALTER TABLE apps ADD COLUMN args TEXT; ALTER TABLE apps ADD COLUMN cwd TEXT; ALTER TABLE apps ADD COLUMN review INTEGER DEFAULT 0; ALTER TABLE apps ADD COLUMN customIcon TEXT")
    answers.push(0,1)
    picks.push(old,old,old)
@@ -114,6 +116,8 @@ async function test(){
    for(const expected of ['已取消导入','已新增 1 个应用']){
      await button.click()
      await chosen.waitFor()
+     assert.equal(await page.locator('#upgradeChoices input').first().inputValue(),'9')
+     assert.match(await page.locator('#upgradeApps').textContent(),/旧版列表顺序/)
      assert(await add.isDisabled())
      assert.equal(await page.locator('#upgradeChoices :checked').count(),0)
      await chosen.check()

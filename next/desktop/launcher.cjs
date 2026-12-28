@@ -23,6 +23,15 @@ function launch(r,spawn=require('node:child_process').spawn){
   p.once('spawn',()=>{p.unref();resolve()})
  })
 }
+// One ordering rule for the live library and older upgrade sources. A user's
+// explicit drag order always takes precedence over an imported batch.
+function appOrder(columns){
+ const keys=[]
+ if(columns.has('favorite'))keys.push('favorite DESC')
+ if(columns.has('sortKey'))keys.push('sortKey IS NULL','sortKey')
+ if(columns.has('importOrder'))keys.push(columns.has('sortKey')?'CASE WHEN sortKey IS NULL THEN importOrder END':'importOrder')
+ return [...keys,'name COLLATE NOCASE','id'].join(',')
+}
 function library(home,shell){
  const guide=require('./guide.cjs')
  const isNew=guide.fresh(home)
@@ -44,7 +53,11 @@ function library(home,shell){
      db.exec('COMMIT')
    }catch(e){db.exec('ROLLBACK');throw e}
  }
- const list=()=>db.prepare('SELECT id,name,exe,source,favorite,kind FROM apps ORDER BY favorite DESC,sortKey IS NULL,sortKey,name COLLATE NOCASE,id').all()
+ const list=()=>{
+   // An upgrade worker may add importOrder while this connection is open.
+   const fields=new Set(db.prepare('PRAGMA table_info(apps)').all().map(c=>c.name))
+   return db.prepare('SELECT id,name,exe,source,favorite,kind FROM apps ORDER BY '+appOrder(fields)).all()
+ }
  function move(id,target,after){
    const rows=list(),source=rows.find(r=>r.id===id),dest=rows.find(r=>r.id===target)
    if(!source||!dest||id===target||source.favorite!==dest.favorite)throw Error('请在同一星标分组内排序')
@@ -214,4 +227,4 @@ async function scan(roots,deep){
  for(const root of new Set(roots))await walk(root)
  return {files,errors}
 }
-module.exports={library,scan,launch,resolveLink}
+module.exports={library,scan,launch,resolveLink,appOrder}

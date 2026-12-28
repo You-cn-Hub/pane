@@ -86,7 +86,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
            if(chosen.length!==ids.length)throw Error('应用选择无效，请重新预览')
            const confirm=await dialog.showMessageBox(panel,{type:'question',title:stars?'确认补齐收藏':'确认导入应用',
              message:stars?'备份后将所选 '+chosen.length+' 个应用移入星标区？':'检查所选 '+chosen.length+' 个入口，备份后仅新增有效记录？',
-             detail:['来源：'+source,stars?'保留已有收藏和排序值。只添加星标，不修改应用目标。':'不会启动应用。旧路径可能失效，将跳过检查失败的记录。商店应用是否安装仍待核对。',
+             detail:['来源：'+source,stars?'保留已有收藏和排序值。只添加星标，不修改应用目标。':'按下列顺序追加，不改变已有顺序或星标。不会启动应用，跳过失效路径。商店应用是否安装仍待核对。',
                ...chosen.map(r=>r.name+' · '+r.source+(r.exe&&r.exe!==r.source?' → '+r.exe:''))].join('\n'),
              buttons:['取消',stars?'仅补齐所选收藏':'检查并导入所选应用'],defaultId:0,cancelId:0})
            if(confirm.response!==1||panel!==ownerPanel)return {canceled:true}

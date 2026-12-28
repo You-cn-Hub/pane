@@ -46,7 +46,8 @@ function read(file,fn,lock){
      check(columns.every(key=>cols?.has(key)))
      const result=[]
      let chars=0
-     for(const row of db.prepare('SELECT '+columns.join(',')+' FROM main.'+name+' NOT INDEXED LIMIT 10001').iterate()){
+     const order=name==='apps'?' ORDER BY '+require('./launcher.cjs').appOrder(cols):''
+     for(const row of db.prepare('SELECT '+columns.join(',')+' FROM main.'+name+' NOT INDEXED'+order+' LIMIT 10001').iterate()){
        for(const value of Object.values(row)){
          check(value===null||typeof value==='string'||Number.isSafeInteger(value))
          if(typeof value==='string')chars+=value.length
@@ -64,12 +65,12 @@ function read(file,fn,lock){
 function inventory(root,lock){
  const apps=read(path.join(root,'applications.db'),(fields,rows)=>{
    const cols=fields('apps')
-   const options=['favorite','sortKey','kind','exe','args','cwd'].filter(k=>cols?.has(k))
+   const options=['favorite','sortKey','importOrder','kind','exe','args','cwd'].filter(k=>cols?.has(k))
    const items=rows('apps',['id','name','source',...options])
    const groups=fields('collections')?rows('collections',['id','name']):[]
    const links=fields('membership')?rows('membership',['g','a']):[]
    check(items.every(r=>Number.isSafeInteger(r.id)&&[undefined,0,1].includes(r.favorite)&&
-     (r.sortKey==null||Number.isSafeInteger(r.sortKey))))
+     (r.sortKey==null||Number.isSafeInteger(r.sortKey))&&(r.importOrder==null||Number.isSafeInteger(r.importOrder))))
    check(groups.every(r=>Number.isSafeInteger(r.id)))
    check(links.every(r=>Number.isSafeInteger(r.g)&&Number.isSafeInteger(r.a)))
    const ids=new Set(items.map(r=>r.id)),gids=new Set(groups.map(r=>r.id))
@@ -285,18 +286,22 @@ function available(r,shell){
  }catch{return false}
 }
 function commitApps(current,target,plan,selected){
- const byId=new Map(plan.entries.map(r=>[r.id,r]))
- check(selected.length>0&&new Set(selected.map(r=>r.id)).size===selected.length)
- const rows=selected.map(r=>{
-   const actual=byId.get(r.id)
-   check(actual&&['name','source','kind','exe'].every(k=>actual[k]===r[k]))
-   return actual
- })
+ const wanted=new Map(selected.map(r=>[r.id,r]))
+ const rows=plan.entries.filter(r=>wanted.has(r.id))
+ check(rows.length>0&&rows.length===selected.length)
+ for(const r of rows)check(['name','source','kind','exe'].every(k=>r[k]===wanted.get(r.id)[k]))
  const backup=backupLibrary(current,target,'apps')
- const insert=target.db.prepare('INSERT INTO apps(name,source,kind,exe,args,cwd,review,customIcon) VALUES(?,?,?,?,?,?,?,?)')
+ const db=target.db
+ // Only the new records receive an append position. Adding the nullable
+ // column in this transaction keeps the previous schema on rollback.
+ if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='importOrder'))
+   db.exec('ALTER TABLE apps ADD COLUMN importOrder INTEGER')
+ let position=db.prepare('SELECT coalesce(max(importOrder),0) AS last FROM apps').get().last
+ check(Number.isSafeInteger(position+rows.length))
+ const insert=db.prepare('INSERT INTO apps(name,source,kind,exe,args,cwd,review,customIcon,importOrder) VALUES(?,?,?,?,?,?,?,?,?)')
  for(const r of rows){
    const result=insert.run(r.name,r.source,r.kind,r.exe,r.exe?'':null,r.exe?path.win32.dirname(r.exe):null,
-     r.exe?1:0,r.kind==='lnk'?require('./icons.cjs').EXE_ICON:null)
+     r.exe?1:0,r.kind==='lnk'?require('./icons.cjs').EXE_ICON:null,++position)
    check(result.changes===1)
  }
  target.db.exec('COMMIT')
