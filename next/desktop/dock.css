@@ -155,6 +155,10 @@ body[data-side=right] #edge:after{left:auto;right:1px}
 #deck #dockAdd{font-size:1.55em;width:1.48em;height:1.48em;border-radius:.45em;background:color-mix(in srgb,var(--ink) 12%,transparent);line-height:1}
 #deck #dockAdd:hover{background:color-mix(in srgb,var(--ink) 25%,transparent)}
 #dockNotice{position:absolute;bottom:calc(var(--size) + 4.6em);left:50%;transform:translateX(-50%);background:var(--face);color:var(--ink);border:thin solid var(--stroke);border-radius:.8em;padding:.55em 1em;max-width:85%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#dockNotice:not([hidden]){display:flex;align-items:center;gap:.85em;pointer-events:auto;z-index:4;background:linear-gradient(125deg,#283442f5,#142031f5);color:#f5f9ff;border-color:#ffffff40;box-shadow:0 2px 6px #00112330}
+#dockNotice span{overflow:hidden;text-overflow:ellipsis}
+#dockNotice button{flex:none;color:#e8f3ff;background:#ffffff19;border:1px solid #ffffff38;padding:.3em .7em;border-radius:.55em;cursor:pointer}
+#dockNotice button:hover{background:#ffffff32}
 #dock.asleep #dockNotice{display:none}
 
 /* Keep notifications within reach when the work area narrows. */

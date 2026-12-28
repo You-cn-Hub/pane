@@ -6,6 +6,7 @@ const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
 let services,controls,inbox,inboxTimer,quota,glass,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+let noticeUntil=0
 let dock=false,transparent=false,studio=false,watch=null,asleep=false
 const sidebar=require('./sidebar.cjs')
 let placement,dragWindow,sideWatch,sideDisplay
@@ -77,7 +78,7 @@ function watchDock(enabled,delay=1050){
    const p=screen.getCursorScreenPoint(),r=win.getBounds()
    const near=position.nearDock(p,r,bounds,asleep)
    if(near||picking)outside=Date.now()
-   const hide=Date.now()-outside>delay
+   const hide=Date.now()>noticeUntil&&Date.now()-outside>delay
    if(hide)delay=1050
    if(asleep!==hide){
      asleep=hide
@@ -102,6 +103,7 @@ function displayChanged(){
  win.webContents.send('dock-reflow')
 }
 function layout(value,display,bar=false){
+ noticeUntil=0
  dock=!!bar&&!value
  glass?.hide()
  studio=false;watchDock(false)
@@ -487,6 +489,15 @@ else{
      watchDock(auto===true,delay===2500?2500:1050)
    })
    // Use the native window region. Full-screen windows can suppress forwarded mousemove.
+   ipcMain.on('dock-notice',(e,shelf)=>{
+     if(!dock||quitting||e.senderFrame!==win.webContents.mainFrame)return
+     noticeUntil=Date.now()+(shelf===true?4400:2400)
+     if(asleep){
+       asleep=false
+       passThrough(false)
+       win.webContents.send('sleep',false)
+     }
+   })
    ipcMain.on('dock-region',(e,geometry)=>{
      if(!dock||studio===true||asleep||quitting||e.senderFrame!==win.webContents.mainFrame)return
      const rows=position.dockRegion(win.getBounds(),geometry)

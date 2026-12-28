@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('pane',{
  glass:rect=>ipcRenderer.send('glass',rect),
  glassUnavailable:fn=>ipcRenderer.on('glass-unavailable',()=>fn()),
  dock:value=>ipcRenderer.send('dock',value),
+ holdNotice:shelf=>ipcRenderer.send('dock-notice',shelf),
  dockRegion:value=>ipcRenderer.send('dock-region',value),
  layout:fn=>ipcRenderer.on('layout',(_,folded,shortcut,bar,placement)=>fn(folded,shortcut,bar,placement))
 })

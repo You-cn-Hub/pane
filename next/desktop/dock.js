@@ -8,12 +8,28 @@
  const importTarget=()=>activeId>0&&(picker.hidden||!$('dockQuery').value.trim())?activeId:0
  dropZone(bar,null,importTarget)
  let noticeTimer
- function notifyImport(message){
+ window.dockFeedback=notifyImport
+ function notifyImport(message,shelf=false){
+   if(bar.hidden)return
    const out=$('dockNotice')
    clearTimeout(noticeTimer)
-   out.textContent=message
+   reset()
+   const label=element('span',message)
+   label.title=message
+   out.replaceChildren(label)
+   if(shelf){
+     const open=element('button','查看暂存架')
+     open.onclick=()=>{
+       if(busy)return
+       out.hidden=true
+       $('files').click()
+       switchView(false)
+     }
+     out.append(open)
+   }
    out.hidden=false
-   noticeTimer=setTimeout(()=>{out.hidden=true},2400)
+   api.holdNotice?.(shelf)
+   noticeTimer=setTimeout(()=>{out.hidden=true},shelf?4400:2400)
  }
  function addApps(){
    if(busy||drag?.moved)return
@@ -254,6 +270,7 @@
    reset()
  })
  window.dockLayout=visible=>{
+   $('dockNotice').hidden=true
    closeDraft()
    bar.classList.remove('asleep');studio.hidden=true;picker.hidden=true;filter.setAttribute("aria-expanded","false")
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
@@ -285,7 +302,7 @@
    zoomed.clear()
  }
  function showTip(b){
-   if(popup()||frame)return
+   if(popup()||frame||!$('dockNotice').hidden)return
    const r=b.getBoundingClientRect()
    tip.textContent=b.getAttribute('aria-label')
    tip.hidden=false

@@ -326,3 +326,14 @@ for(const count of [0,1]){
  }
 }
 console.log('PASS centred single icon and empty-group add button across all 15 sizes')
+
+{
+ const src=fs.readFileSync(dir+'renderer.js','utf8')
+ const describe=vm.runInNewContext('('+src.slice(src.indexOf('function describeDockDrop'),src.indexOf('function dropZone'))+')')
+ const result=describe([{id:1}],{added:[1,2,2],errors:['missing'],notice:'应用已导入'})
+ assert.equal(result.message,'已暂存 1 项 · 已在架上 1 项 · 失败 1 项 · 应用已导入')
+ assert(result.shelf)
+ assert(!describe([],{added:[],errors:['missing']}).shelf)
+ assert(!describe([],{added:[],errors:[],notice:'应用已导入'}).shelf)
+ console.log('PASS Dock drop feedback for new, existing, mixed and rejected files')
+}

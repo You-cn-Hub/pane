@@ -413,6 +413,15 @@ async function run(fn){
  }catch(e){note(e.message.split("Error: ").pop())}
  finally{busy=false;paint()}
 }
+function describeDockDrop(previous,next){
+ const known=new Set(previous.map(r=>r.id)),ids=new Set(next.added)
+ let added=0
+ for(const id of ids)if(!known.has(id))added++
+ const duplicate=ids.size-added,errors=next.errors.length
+ const message=[added?'已暂存 '+added+' 项':'',duplicate?'已在架上 '+duplicate+' 项':'',
+   errors?'失败 '+errors+' 项':'',next.notice].filter(Boolean).join(' · ')
+ return {message:message||'未添加新项目',shelf:ids.size>0}
+}
 function dropZone(el,dir,dockGroup){
  el.ondragover=e=>{
    if(dragApp){e.preventDefault();e.dataTransfer.dropEffect='none';return}
@@ -425,7 +434,19 @@ function dropZone(el,dir,dockGroup){
    const files=Array.from(e.dataTransfer.files)
    if(!files.length||dragApp||busy)return
    const group=dir?0:dockGroup?dockGroup():importGroup()
-   run(()=>api.drop(files,dir,group,!dir&&(applications||!!dockGroup)))
+   run(async()=>{
+     try{
+       const next=await api.drop(files,dir,group,!dir&&(applications||!!dockGroup))
+       if(dockGroup&&next?.added){
+         const result=describeDockDrop(state.rows,next)
+         window.dockFeedback(result.message,result.shelf)
+       }
+       return next
+     }catch(e){
+       if(dockGroup)window.dockFeedback('拖放失败，请检查文件是否仍可访问',false)
+       throw e
+     }
+   })
  }
 }
 document.ondragover=e=>e.preventDefault()
