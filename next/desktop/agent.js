@@ -6,7 +6,7 @@
  const slots=['A','B'],cards={},replies=new Map()
  const url=k=>$(k==='A'?'agentUrl':'agentUrlB'),find=k=>$(k==='A'?'agentFind':'agentFindB')
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
- let token=0,busy=false,serial=0
+ let token=0,busy=false,serial=0,actionInFlight=''
  function controls(){
    const pair=!!(cards.A&&cards.B),selected=replies.get(source.value)
    const multi=Number(rounds.value)>1
@@ -23,6 +23,7 @@
    $('agentShareLine').hidden=!multi
    share.disabled=busy
    stop.hidden=!busy
+   stop.textContent=actionInFlight==='discover'?'停止发现':'停止后续发送'
    $('agentReset').disabled=busy
    $('agentPreview').textContent=(selected?.source||'我')+' → '+target.value+' · '+(cards[target.value]?.endpoint||'请先发现接收方')+
      (multi||selected?'\n另一个端点 · '+cards[target.value==='A'?'B':'A']?.endpoint:'')+
@@ -69,10 +70,16 @@
      }
      return
    }
+   if(item.kind==='发送'){
+     const remaining=Number(rounds.value)-item.round
+     status.textContent=$('agentPreview').textContent=item.from+' → '+item.to+' · 第 '+item.round+' / '+rounds.value+
+       ' 次 · 后续最多剩余 '+remaining+' 次'
+   }
    line('第 '+item.round+' 次 · '+item.from+' → '+item.to+' · '+item.kind,item.value)
  })
  async function run(action,value){
    const id=++token
+   if(action!=='stop')actionInFlight=action
    busy=true
    changed()
    try{
@@ -86,7 +93,7 @@
          'A2A 1.0 · JSON-RPC · SSE',...c.skills].filter(Boolean).join('\n')
        if(!cards[target.value])target.value=k
      }
-     status.textContent=result.status
+     status.textContent=(action==='stop'&&actionInFlight==='send'?'已停止后续发送 · ':'')+result.status
    }catch{
      if(id===token)status.textContent='连接中断，未确认任务结果'
    }finally{
@@ -94,7 +101,7 @@
    }
  }
  $('openAgent').onclick=()=>{
-   
+
    box.showModal()
    controls()
    url('A').focus()
@@ -121,15 +128,16 @@
    const request={target:target.value,source:selected?.source||'我',replyId:source.value,text:text.value,
      rounds:Number(rounds.value),confirmed:trust.checked,share:share.checked,
      endpoints:{A:cards.A?.endpoint,B:cards.B?.endpoint}}
-   source.value=''
+
    text.value=''
    status.textContent='正在接收…'
    run('send',request)
+   source.value=''
  }
  stop.onclick=()=>{
    if(!busy||stop.disabled)return
    stop.disabled=true
-   status.textContent='正在停止…'
+   status.textContent=actionInFlight==='discover'?'正在停止发现…':'正在停止后续发送，尚未确认远端取消…'
    run('stop',null).finally(()=>{stop.disabled=false})
  }
  $('agentReset').onclick=reset

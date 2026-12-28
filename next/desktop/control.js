@@ -4,7 +4,7 @@ const pages=[
  ['look','外观','调整 Pane 与 Dock 的主题和玻璃效果。','M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 3v18 M15 7v10 M18 10v4','玻璃 透明 模糊 主题 颜色'],
  ['dock','Dock','调整程序坞的图标、滚动和自动隐藏。','M3 6h18v12H3z M7 10v4 M12 10v4 M17 10v4','程序坞 图标 大小 惯性 滚动 自动隐藏'],
  ['pane','Pane','调整侧栏收起后的线段与唤起方式。','M3 4h18v16H3z M14 4v16 M17 9v6','侧栏 线段 悬浮 吸附 快捷键 收起 延迟'],
- ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI A2A Codex'],
+ ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI Codex'],
  ['tune','AI 调校','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','提示词 复制 问答 个性化 配置 偏好'],
  ['access','AI 接口','管理本机 MCP 连接。此页更改立即生效。','M9 3v5M15 3v5M5 8h14v3a7 7 0 0 1-14 0z M12 18v3','MCP 权限 密钥 调用记录 客户端'],
  ['quick','快捷操作','选择操作，或在左上角输入命令。','M4 6l6 6-6 6 M12 18h8','命令'],
@@ -14,7 +14,7 @@ const shortcuts=[
  ['应用列表','apps','apps'],['暂存架','files','files'],['信息中心','inbox','openInbox'],['通知与邮箱','mail','sourceSettings'],
  ['添加应用','add','add'],['添加文件','file','file'],['新建分组','group','newGroup'],['导入桌面','desktop','desktop'],
  ['导入文件夹','folder','folder'],['系统入口','system','systemEntries'],['商店应用','store','storeEntries'],['检查失效','audit','auditApps'],
- ['固定目的地','pin','pin'],['刷新列表','reload','reload'],['Codex 额度','quota','openQuota'],['本机 A2A','a2a','openAgent'],
+ ['固定目的地','pin','pin'],['刷新列表','reload','reload'],['Codex 额度','quota','openQuota'],['AI 互联中心','a2a','openAgent','本机 A2A 智能体 转发 交替'],
  ['打开 Dock','dock','showDock'],['收起 Pane','fold','fold']
 ]
 let state,dirty=false,waiting=false,current='look',raw='',preview
@@ -70,8 +70,8 @@ $('query').oninput=()=>{
  if(!text.startsWith('/'))for(const [id,label,,,keywords] of pages){
    if((label+keywords).toLowerCase().includes(text))root.append(entry(label,'设置',()=>navigate(id)))
  }
- for(const [label,key,action] of shortcuts){
-   if((label+' /'+key).toLowerCase().includes(text))root.append(entry(label,'/'+key,()=>go(action)))
+ for(const [label,key,action,keywords=''] of shortcuts){
+   if((label+' /'+key+' '+keywords).toLowerCase().includes(text))root.append(entry(label,'/'+key,()=>go(action)))
  }
  if(!root.children.length)root.textContent='没有匹配的项目'
  show('results')

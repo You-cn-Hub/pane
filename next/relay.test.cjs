@@ -111,4 +111,5 @@ async function run(){
    for(const s of servers){s.close();s.closeAllConnections()}
  }
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1})
+module.exports={mock,servers,endpoints,messages,errors,use,setMode:value=>{mode=value}}

@@ -95,8 +95,8 @@
 <div class="line"><button id="guideSkip">跳过</button><button id="guideBack">上一步</button><button class="solid" id="guideNext">下一步</button></div>
 </dialog>
 <dialog id="agentBox" aria-labelledby="agentHeading">
-<div class="line"><h2 id="agentHeading">本机 A2A</h2><button id="agentClose">关闭</button></div>
-<p>仅连接可信本机服务，代理可能联网或计费。请勿发送秘密。关闭只断开，取消任务请先点停止。</p>
+<div class="line"><h2 id="agentHeading">AI 互联中心</h2><button id="agentClose">关闭</button></div>
+<p>仅连接可信本机 A2A，代理可能联网或计费。请勿发送秘密。停止会阻止后续发送，远端取消以代理确认为准。关闭仅断开并清空本地记录。</p>
 <div class="line"><label>A<input id="agentUrl" placeholder="http://127.0.0.1:端口" maxlength="512" autocomplete="off"></label><button id="agentFind">确认发现 A</button></div>
 <section id="agentCard" hidden></section>
 <div class="line"><label>B<input id="agentUrlB" placeholder="第二个本机地址（可选）" maxlength="512" autocomplete="off"></label><button id="agentFindB">确认发现 B</button></div>
@@ -105,12 +105,12 @@
 <div id="agentLog" role="log"></div>
 <label>来源<select id="agentSource"><option value="">我输入的内容</option></select></label>
 <div class="line"><label>接收<select id="agentTarget"><option>A</option><option>B</option></select></label>
-<select id="agentRounds" aria-label="最大发送次数"><option value="1">手动单次</option><option value="2">交替 2 次</option><option value="3">交替 3 次</option><option value="4">交替 4 次</option></select></div>
+<select id="agentRounds" aria-label="最大发送次数"><option value="1">手动单次（默认）</option><option value="2">交替 2 次</option><option value="3">交替 3 次</option><option value="4">交替 4 次</option></select></div>
 <textarea id="agentText" aria-label="发送内容" placeholder="输入文本或选择上方回复" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
 <div id="agentPreview"></div>
 <label><input id="agentTrust" type="checkbox">已核对接收地址和正文，同意发送</label>
 <label id="agentShareLine" hidden><input id="agentShare" type="checkbox">信任两个端点，同意按上限自动共享后续纯文本回复</label>
-<p class="line"><button id="agentSend" class="solid">发送</button><button id="agentStop">停止</button><button id="agentReset">断开并清空</button></p>
+<p class="line"><button id="agentSend" class="solid">发送</button><button id="agentStop">停止后续发送</button><button id="agentReset">断开并清空</button></p>
 </dialog>
 <dialog id="quotaBox" aria-labelledby="quotaHeading">
 <div class="line"><h2 id="quotaHeading">Codex 订阅额度</h2><button id="quotaClose">关闭</button></div>
