@@ -203,7 +203,11 @@
    for(const b of [...$('finishes').children,...$('oldFinishes').children])b.setAttribute('aria-pressed',String(b.dataset.skin===prefs.skin))
    if(!draft)localStorage.setItem('dockStyle',JSON.stringify(prefs))
  }
- window.dockPreferences=()=>Object.fromEntries(Object.keys(defaults).map(k=>[k,prefs[k]]))
+ window.dockPreferences=(saved=false)=>{
+   const source=saved&&draft?draft.prefs:prefs
+   return Object.fromEntries(Object.keys(defaults).map(k=>[k,source[k]]))
+ }
+ window.hasDockDraft=()=>!!draft
  window.applyDockPreferences=value=>{
    prefs={...defaults,...value}
    style()

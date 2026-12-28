@@ -123,6 +123,8 @@ function create({home,apps,launch,shelf,unread,mode,preferences,port=37849}){
      }
      if(!settings||(!['crystal','smoke'].includes(settings.dock.skin)&&settings.dock.alpha<25))return ['拒绝','缺少设置或不透明度无效']
      if(closed||!server?.listening||!available(get(c.id),'pane_preferences'))return ['拒绝','授权已失效']
+     // Preserve the last useful undo when a client reapplies identical values.
+     if(action==='apply'&&require('node:util').isDeepStrictEqual(before.settings,settings))return ['未变化',before]
      await preferences(settings)
      const after=await read()
      undo=action==='apply'?{client:c.id,before:before.settings,after:after.revision}:null
@@ -174,7 +176,12 @@ function create({home,apps,launch,shelf,unread,mode,preferences,port=37849}){
    const name=m.params?.name
    let result
    try{result=await call(c,name,m.params?.arguments??{})}
-   catch{result=['失败','操作未完成，请检查 Pane 状态']}
+   catch(e){
+     if(name==='pane_preferences'&&['CONTROL_DRAFT','DOCK_DRAFT'].includes(e?.code)){
+       const place=e.code==='DOCK_DRAFT'?'Dock 外观预览':'设置终端'
+       result=['拒绝',place+'有未保存的更改。请等待用户保存或取消后重新读取设置。']
+     }else result=['失败','操作未完成，请检查 Pane 状态']
+   }
    if(closed||!server?.listening)return error(-32000,'已停用')
    const current=get(c.id)
    if(!current||c.grants!==current.grants||c.targets!==current.targets)result=['拒绝','权限已变更']

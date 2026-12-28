@@ -99,7 +99,7 @@ function update(){
  buttons()
 }
 function populate(s,msg){
- state=s;dirty=false
+ state=s;dirty=false;window.control.editing(false)
  const d=s.dock
  $('skin').value=d.skin;$('mode').value=s.mode
  for(const [k,v] of Object.entries({...d,blur:d.blur??52,alpha:theme()?100-d.alpha:d.alpha,delay:s.delay,length:s.edge.size,edgeAuto:s.edge.auto,edgeSnap:s.edge.snap})){
@@ -120,6 +120,7 @@ function draft(){
 }
 for(const id of [...numeric,...toggles,'skin','mode'])$(id).oninput=()=>{
  if(id==='skin'&&theme()!==($('alpha').min==='0'))$('alpha').value=theme()?78:100
+ if(!dirty)window.control.editing(true)
  dirty=true;update();status('有未保存的更改')
 }
 async function load(op='read',value,msg){
@@ -202,7 +203,7 @@ $('applyTune').onclick=async()=>{
      throw Error('字段不匹配，请让 AI 严格按照提示词的格式重新生成。')
    const previous=draft()
    const s=await send('save',v)
-   if(!s)throw Error('未应用。请让 AI 核对参数范围和步长。')
+   if(!s)throw Error('未应用。'+$('status').textContent)
    populate(s,'AI 调校已应用')
    $('tuneText').value=''
    $('undoTune').hidden=false

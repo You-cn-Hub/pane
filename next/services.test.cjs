@@ -6,9 +6,9 @@ async function test(){
  const row={id:1,name:'A',source:'private',kind:'exe',args:''}
  let prefs={mode:'glass',delay:160,edge:{auto:false,snap:true,size:40},
    dock:{skin:'smoke',dark:'smoke',size:44,alpha:20,blur:45,auto:true,snap:false,speed:100,inertia:45}}
- let launches=0
+ let launches=0,block=null
  const opts={home,port:0,apps:{list:()=>[row,{...row,id:2}],get:id=>id===1?row:id===2?{...row,id}:null},
-   preferences:async v=>v?(prefs=v):prefs,mode:()=>'Pane',launch:()=>launches++,unread:()=>[{title:'x',body:'private'},{title:'private',read:true}],
+   preferences:async v=>{if(v&&block)throw Object.assign(Error('hidden'),{code:block});return v?(prefs=v):prefs},mode:()=>'Pane',launch:()=>launches++,unread:()=>[{title:'x',body:'private'},{title:'private',read:true}],
    shelf:()=>[{path:'C:\\private\\a.txt',bytes:12}]}
  let service=create(opts)
  try{
@@ -57,7 +57,16 @@ async function test(){
    const change={action:'apply',revision:before.revision,settings}
    assert((await tune({...change,settings:{...settings,pins:[]}})).isError)
    assert((await tune({...change,settings:{...settings,edge:{...settings.edge,size:99}}})).isError)
+   for(block of ['DOCK_DRAFT','CONTROL_DRAFT']){
+     const refused=await tune(change)
+     assert(refused.isError)
+     assert.match(refused.content[0].text,/未保存/)
+     assert.deepEqual(await unpack({action:'read'}),before)
+   }
+   block=null
    const after=await unpack(change)
+   assert.deepEqual(await unpack({action:'apply',...after}),after)
+   console.log('PASS AI respects draft locks and no-op reapply keeps undo')
    assert.deepEqual(after.settings,settings)
    assert((await tune(change)).isError)
    assert.deepEqual(await unpack({action:'undo',revision:after.revision}),before)

@@ -2,7 +2,10 @@
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure){
- let panel,seq=0
+ let panel,seq=0,editing=false
+ ipcMain.on('control-editing',(e,value)=>{
+   if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
+ })
  const pending=new Map()
  function request(op,value){
    if(owner.isDestroyed())throw Error('Pane 已退出')
@@ -32,7 +35,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
    current.webContents.setWindowOpenHandler(()=>({action:'deny'}))
    current.webContents.on('will-navigate',e=>e.preventDefault())
    current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
-   current.on('closed',()=>{if(panel===current)panel=null})
+   current.on('closed',()=>{if(panel===current){panel=null;editing=false}})
    current.loadFile(path.join(__dirname,'control.html'))
  }
  ipcMain.on('control-open',e=>{if(e.senderFrame===owner.webContents.mainFrame)open()})
@@ -56,8 +59,9 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
    }catch(err){return {error:err.message}}
  })
  async function preferences(value){
+   if(value&&editing)throw Object.assign(Error('设置终端有未保存的更改'),{code:'CONTROL_DRAFT'})
    const result=await request(value?'save':'read',value)
-   if(result?.error)throw Error(result.error)
+   if(result?.error)throw Object.assign(Error(result.error),{code:result.code})
    if(value){
      configure(value.edge)
      if(panel&&!panel.isDestroyed())panel.webContents.send('preferences-changed')
