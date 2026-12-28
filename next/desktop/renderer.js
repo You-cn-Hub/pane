@@ -393,11 +393,11 @@ async function run(fn){
    }
    if(!next){note('就绪');return}
    const valid=next.pins.filter(p=>!next.disabled?.includes(p))
-   const newPin=valid.find(p=>!state.pins.includes(p))
+   const newPin=fn===api.list||!state.pins.length?undefined:valid.find(p=>!state.pins.includes(p))
    if(next.appliedDock)window.applyDockPreferences(next.appliedDock)
    if(next.cfg){classic=next.cfg.mode==='classic';delay=next.cfg.delay}
    if(next.imported){iconCache.clear();groupFilter=next.group||0;localStorage.setItem('paneGroup',String(groupFilter));section(true)}
-   else if(next.added.length||next.pins.length>state.pins.length)section(false)
+   else if(next.added.length||(fn!==api.list&&next.pins.length>state.pins.length))section(false)
    pruneIcons(next.apps||[])
    state=next
    if(!valid.includes(target)||(newPin&&!next.notice))target=newPin||valid[0]

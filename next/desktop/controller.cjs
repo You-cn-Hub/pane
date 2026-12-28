@@ -42,7 +42,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
-     if(['inspectUpgrade','importGroups','importApps','importFavorites'].includes(op)){
+     if(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
        upgrade=null
@@ -54,8 +54,25 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
            if(choice.canceled||!choice.filePaths.length||panel!==ownerPanel)return {canceled:true}
            const source=choice.filePaths[0]
            const result=await inspect(source,current)
-           if((result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
-             upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan,entries:result.appPlan.entries,favorites:result.favorites.entries}
+           if((result.refs?.entries.length||result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
+             upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
+           return result
+         }
+         if(op==='importShelf'){
+           if(!pending?.refs||pending.ownerPanel!==panel||pending.current!==current||
+              !value||value.revision!==pending.refs.revision)throw Error('请重新预览暂存库')
+           const {ids,revision}=value
+           if(!Array.isArray(ids)||!ids.length||ids.length>pending.refs.entries.length)throw Error('请选择引用')
+           const wanted=new Set(ids),chosen=pending.refs.entries.filter(r=>wanted.has(r.id))
+           if(chosen.length!==ids.length)throw Error('引用选择无效，请重新预览')
+           const confirm=await dialog.showMessageBox(panel,{type:'question',title:'确认导入暂存引用',
+             message:'检查所选 '+chosen.length+' 条路径，备份后仅追加有效引用？',
+             detail:['来源：'+pending.source,'不复制或移动文件。跳过失效或已变化的路径。',
+               ...chosen.map(r=>(r.pin?'固定目录 · ':'暂存文件 · ')+r.path)].join('\n'),
+             buttons:['取消','检查并导入引用'],defaultId:0,cancelId:0})
+           if(confirm.response!==1||panel!==ownerPanel)return {canceled:true}
+           const result=await inspect.importShelf(pending.source,current,revision,ids)
+           if(result.backup&&!owner.isDestroyed())request('go','reload').catch(()=>{})
            return result
          }
          if(!pending||pending.ownerPanel!==panel||pending.current!==current||(op==='importGroups'?value:value?.revision)!==pending.revision)throw Error('请重新预览旧版目录')
@@ -78,7 +95,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
            if(!owner.isDestroyed())request('go','reload').catch(()=>{})
            return result
          }
-         if(!plan.count)throw Error('没有可导入的分组')
+         if(!plan?.count)throw Error('没有可导入的分组')
          const choice=await dialog.showMessageBox(panel,{type:'question',title:'确认导入新分组',
            message:'备份本机应用库后，新增 '+plan.count+' 个分组和 '+plan.links+' 条成员关系？',
            detail:'来源：'+source+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',

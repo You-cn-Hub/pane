@@ -4,7 +4,7 @@ const {chromium}=require('playwright-core')
 const fixture=require('./upgrade.test.cjs')
 async function test(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'})
- const {old,current,empty,db,close}=fixture()
+ const {home,dir,old,current,empty,db,close}=fixture()
  try{
    const page=await browser.newPage()
    page.setDefaultTimeout(4000)
@@ -28,7 +28,12 @@ async function test(){
      dialog:{showMessageBox:async(_,options)=>{
        assert.equal(options.defaultId,0)
        assert.equal(options.cancelId,0)
-       if(options.title==='确认导入应用'){
+       if(options.title==='确认导入暂存引用'){
+         assert.match(options.message,/检查所选 2 条路径/)
+         assert.match(options.detail,/selected.txt/)
+         assert.match(options.detail,/destination/)
+         assert(!options.detail.includes('other.txt'))
+       }else if(options.title==='确认导入应用'){
          assert.match(options.message,/检查所选 1 个入口/)
          assert.match(options.detail,/shell:MyComputerFolder/)
          assert(!options.detail.includes('RecycleBinFolder'))
@@ -55,7 +60,7 @@ async function test(){
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
      if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{}}
-     assert(['inspectUpgrade','importGroups','importApps','importFavorites'].includes(op))
+     assert(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op))
      return action(event,op,value)
    })
    await page.addInitScript(()=>{window.control={invoke:window.invoke,changed(){},editing(){}}})
@@ -141,6 +146,42 @@ async function test(){
    assert(await stars.isHidden())
    assert.deepEqual(answers,[])
    console.log('PASS Chromium favorite opt-in, isolated selection, native confirmation stub, cancel, apply and re-preview')
+   const {Shelf}=await import('./shelf.mjs')
+   const path=require('node:path'),legacy=dir('old-shelf')
+   const source=new Shelf(path.join(legacy,'p2-shelf'))
+   const pin=path.join(home,'destination')
+   fs.mkdirSync(pin)
+   try{
+     for(const name of ['selected.txt','other.txt']){
+       const f=path.join(home,name)
+       fs.writeFileSync(f,'test')
+       source.add(f)
+     }
+     source.pin(pin)
+   }finally{source.close()}
+   db(current,"ALTER TABLE items ADD COLUMN stamp TEXT; ALTER TABLE items ADD COLUMN bytes INTEGER; ALTER TABLE pins ADD COLUMN token TEXT",'p2-shelf/shelf.db')
+   answers.push(0,1)
+   picks.push(legacy,legacy,legacy)
+   const addRefs=page.locator('#importShelf')
+   const refs=page.locator('#shelfChoices input')
+   for(const expected of ['已取消导入','已追加暂存文件 1 个，固定目录 1 个']){
+     await button.click()
+     await refs.first().waitFor()
+     assert.equal(await refs.count(),3)
+     assert(await addRefs.isDisabled())
+     await refs.nth(0).check()
+     await refs.nth(2).check()
+     await addRefs.click()
+     await page.locator(expected==='已取消导入'?'#status':'#upgradeReport').filter({hasText:expected}).waitFor()
+     assert.equal(reloads,expected==='已取消导入'?3:4)
+   }
+   await button.click()
+   await report.filter({hasText:'引用候选 1'}).waitFor()
+   assert.equal(await refs.count(),1)
+   assert.deepEqual(fs.readdirSync(pin),[])
+   assert.deepEqual(answers,[])
+   assert.deepEqual(picks,[])
+   console.log('PASS Chromium shelf-only profile, unchecked references, native confirmation stub, cancel, selected file and pin, re-preview')
    assert.deepEqual(errors,[])
    console.log('PASS Chromium unchecked app selection, cancel, explicit one-item import and duplicate exclusion')
    console.log('PASS Chromium settings search, controller sender guard, picker, report, cancel, error, draft preservation, explicit group consent and refresh')

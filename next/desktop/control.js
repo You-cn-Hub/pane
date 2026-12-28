@@ -28,6 +28,7 @@ function buttons(){
  $('reload').disabled=waiting
  $('inspectUpgrade').disabled=waiting
  $('importGroups').disabled=waiting
+ $('importShelf').disabled=waiting||!$('shelfChoices').querySelector(':checked')
  $('importFavorites').disabled=waiting||!$('favoriteChoices').querySelector(':checked')
  $('importApps').disabled=waiting||!$('upgradeChoices').querySelector(':checked')
 }
@@ -134,10 +135,12 @@ async function load(op='read',value,msg){
 $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
-let upgradeRevision
+let upgradeRevision,shelfRevision
 function clearUpgrade(){
- upgradeRevision=null
+ shelfRevision=upgradeRevision=null
  $('importGroups').hidden=$('upgradeApps').hidden=$('upgradeFavorites').hidden=true
+ $('upgradeShelf').hidden=true
+ $('shelfChoices').replaceChildren()
  $('upgradeChoices').replaceChildren()
  $('favoriteChoices').replaceChildren()
 }
@@ -147,26 +150,33 @@ function showChoices(entries,root,section){
    box.type='checkbox'
    box.value=r.id
    const text=document.createElement('span')
-   text.textContent=r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
+   text.textContent=r.path?(r.pin?'固定目录 · ':'暂存文件 · ')+r.path:r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
    label.append(text,box)
    $(root).append(label)
  }
  $(section).hidden=false
  buttons()
 }
-$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
-for(const op of ['importApps','importGroups','importFavorites'])$(op).onclick=()=>applyUpgrade(op)
+$('shelfChoices').onchange=$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
+for(const op of ['importApps','importGroups','importFavorites','importShelf'])$(op).onclick=()=>applyUpgrade(op)
 async function applyUpgrade(op){
- if(!upgradeRevision||waiting)return
- const revision=upgradeRevision,apps=op==='importApps',stars=op==='importFavorites'
- const root=$(stars?'favoriteChoices':'upgradeChoices')
+ const refs=op==='importShelf',revision=refs?shelfRevision:upgradeRevision
+ if(!revision||waiting)return
+ const apps=op==='importApps',stars=op==='importFavorites'
+ const root=$(refs?'shelfChoices':stars?'favoriteChoices':'upgradeChoices')
  const ids=Array.from(root.querySelectorAll(':checked'),el=>Number(el.value))
- if((apps||stars)&&!ids.length)return
+ if((apps||stars||refs)&&!ids.length)return
  clearUpgrade()
- const result=await send(op,apps||stars?{revision,ids}:revision)
+ const result=await send(op,apps||stars||refs?{revision,ids}:revision)
  const out=$('upgradeReport')
  if(!result){out.hidden=true;return}
- if(result.canceled){out.hidden=true;return status('已取消导入，未更改应用库')}
+ if(result.canceled){out.hidden=true;return status('已取消导入，未更改数据')}
+ if(refs){
+   out.textContent=['已追加暂存文件 '+result.files+' 个，固定目录 '+result.pins+' 个。跳过 '+result.skipped.length+' 条。',
+     ...(result.backup?['备份位于当前 PaneData 下的 '+result.backup]:[]),...result.skipped].join('\n')
+   status(result.backup?'暂存引用导入完成，请核对投递目标':'没有可导入的有效引用')
+   return
+ }
  const changes=stars?' 个星标。已保留原有收藏和排序值。':apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'请重新预览后再导入收藏或分组。':' 个分组。'
  out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
  status(stars?'收藏补齐完成':apps?'应用导入完成':'分组导入完成')
@@ -193,6 +203,14 @@ $('inspectUpgrade').onclick=async()=>{
      summary('固定目录',pins,'同路径'))
  }else lines.push('未找到暂存库')
  lines.push('冲突统计包含旧库内部重复。未检查目标文件是否存在。')
+ if(result.refs){
+   const {entries,invalid,conflict,revision}=result.refs
+   lines.push('引用候选 '+entries.length+'，同路径冲突 '+conflict+'，非就绪、路径或身份信息不支持 '+invalid)
+   if(entries.length){
+     shelfRevision=revision
+     showChoices(entries,'shelfChoices','upgradeShelf')
+   }
+ }
  if(result.appPlan){
    const {entries,invalid,conflict}=result.appPlan
    lines.push('应用候选 '+entries.length+'，跳过同名、同来源或同目标 '+conflict+'，类型、路径或参数不支持 '+invalid)

@@ -79,12 +79,93 @@ function inventory(root,lock){
      sorted:items.filter(r=>Number.isSafeInteger(r.sortKey)).length,favorites:items.filter(r=>r.favorite===1).length}
  },lock)
  if(lock.groupsOnly)return {apps}
- const dir=path.join(root,'p2-shelf')
- const shelf=entry(dir,true)?read(path.join(dir,'shelf.db'),(fields,rows)=>({
-   items:rows('items',['path','state']),pins:fields('pins')?rows('pins',['path']):[]
- })):null
+ lock.shelf={locks:lock.locks}
+ const shelf=shelfInventory(root,lock.shelf)
  check(apps||shelf)
  return {apps,shelf}
+}
+function shelfInventory(root,lock){
+ const dir=path.join(root,'p2-shelf')
+ if(!entry(dir,true))return null
+ return read(path.join(dir,'shelf.db'),(fields,rows)=>{
+   const items=fields('items'),pins=fields('pins')
+   return {
+     items:rows('items',['path','state',...['stamp','bytes'].filter(k=>items?.has(k))]),
+     pins:pins?rows('pins',pins.has('token')?['path','token']:['path']):[]
+   }
+ },lock)
+}
+function localReference(file,roots){
+ if(typeof file!=='string'||!path.isAbsolute(file)||file.length>2048||unsafe.test(file)||
+   file!==path.normalize(file)||file.trim()!==file||/^[/\\]{2}/.test(file))return false
+ if(process.platform==='win32'&&(!/^[a-z]:\\/i.test(file)||file.slice(3).split('\\').some(
+   p=>/[<>:"|?*]|[. ]$/.test(p)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])([ .]|$)/i.test(p))))return false
+ return roots.every(root=>{
+   const relative=path.relative(root,file)
+   return path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep)
+ })
+}
+function shelfPlan(old,local,roots){
+ const key=r=>path.normalize(r.path).toLowerCase()
+ const counts=new Map()
+ for(const r of [...old.items,...old.pins,...local.items,...local.pins])counts.set(key(r),(counts.get(key(r))||0)+1)
+ const entries=[]
+ let conflict=0,invalid=0
+ for(const pin of [false,true]){
+   for(const r of pin?old.pins:old.items){
+     if(counts.get(key(r))!==1){conflict++;continue}
+     const eligible=pin?typeof r.token==='string'&&!!r.token:
+       r.state==='ready'&&typeof r.stamp==='string'&&!!r.stamp&&Number.isSafeInteger(r.bytes)&&r.bytes>=0
+     if(!eligible||!localReference(r.path,roots)){invalid++;continue}
+     entries.push({...r,id:entries.length+1,pin})
+   }
+ }
+ return {entries,conflict,invalid}
+}
+function verifyReference(r,helpers){
+ const file=r.path
+ // Reject symlink and junction ancestors before accessing the selected leaf.
+ let part=path.parse(file).root
+ for(const name of file.slice(part.length).split(path.sep)){
+   part=path.join(part,name)
+   if(fs.lstatSync(part).isSymbolicLink())throw Error('链接路径')
+ }
+ const stat=fs.lstatSync(file)
+ if(path.relative(file,fs.realpathSync.native(file))!=='')throw Error('路径已变化')
+ if(r.pin){
+   if(!stat.isDirectory()||helpers.identity(file)!==r.token)throw Error('目录已变化')
+   fs.accessSync(file,fs.constants.R_OK|fs.constants.W_OK)
+ }else{
+   if(!stat.isFile()||stat.nlink!==1)throw Error('文件类型不支持')
+   fs.accessSync(file,fs.constants.R_OK)
+   const now=helpers.inspect(file)
+   if(now.stamp!==r.stamp||now.bytes!==r.bytes)throw Error('文件已变化')
+ }
+}
+function commitShelf(source,current,revision,locks,ids,helpers){
+ const origin={locks},target={locks,write:true}
+ const old=shelfInventory(source,origin),local=shelfInventory(current,target)
+ check(old&&local&&revision===origin.hash+':'+target.hash)
+ const wanted=new Set(ids)
+ const rows=shelfPlan(old,local,[source,current]).entries.filter(r=>wanted.has(r.id))
+ check(rows.length&&ids.length===rows.length)
+ const good=[],skipped=[]
+ for(const r of rows){
+   try{verifyReference(r,helpers);good.push(r)}
+   catch(e){skipped.push(r.path+' · '+(e.code?'缺失或不可访问':e.message))}
+ }
+ const pins=good.filter(r=>r.pin).length,files=good.length-pins
+ if(!good.length)return {files,pins,skipped}
+ check(local.items.length+files<=10000&&local.pins.length+pins<=10000)
+ const backup=backupLibrary(current,target,'shelf')
+ const add=target.db.prepare("INSERT INTO items(path,stamp,bytes,state) VALUES(?,?,?,'ready')")
+ const pin=target.db.prepare('INSERT INTO pins(path,token) VALUES(?,?)')
+ for(const r of good){
+   verifyReference(r,helpers)
+   check((r.pin?pin.run(r.path,r.token):add.run(r.path,r.stamp,r.bytes)).changes===1)
+ }
+ target.db.exec('COMMIT')
+ return {files,pins,skipped,backup}
 }
 function groupPlan(old,local){
  const names=new Set(local.groups.map(g=>g.name.trim().toLowerCase()))
@@ -224,7 +305,7 @@ function commitApps(current,target,plan,selected){
 function backupLibrary(current,target,scope){
  const {db,bytes}=target
  check(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' LIMIT 1").get()===undefined)
- const backup='applications.before-'+scope+'-'+randomUUID()+'.db'
+ const backup=(scope==='shelf'?'shelf.before-import':'applications.before-'+scope)+'-'+randomUUID()+'.db'
  const file=path.join(current,backup)
  fs.writeFileSync(file,bytes,{flag:'wx',mode:0o600,flush:true})
  check(fs.readFileSync(file).equals(bytes))
@@ -243,9 +324,9 @@ function commitGroups(current,target,add){
  db.exec('COMMIT')
  return {added:add.length,backup}
 }
-function execute({source,current,revision,selected}){
+function execute({source,current,revision,selected},helpers){
  const locks=[]
- try{return compare(source,current,revision,locks,selected)}
+ try{return compare(source,current,revision,locks,selected,helpers)}
  finally{
    // Closing SQLite rolls back an uncommitted target transaction. Keep the
    // raw descriptors open through COMMIT to preserve POSIX advisory locks.
@@ -254,12 +335,13 @@ function execute({source,current,revision,selected}){
    }
  }
 }
-function compare(source,current,revision,locks,selected){
+function compare(source,current,revision,locks,selected,helpers){
  for(const root of [source,current]){
    check(path.isAbsolute(root)&&!/^[/\\]{2}/.test(root)&&entry(root,true))
    check(path.relative(root,fs.realpathSync.native(root))==='')
  }
  check(path.relative(current,source)!=='')
+ if(selected?.shelf)return commitShelf(source,current,revision,locks,selected.shelf,helpers)
  const groupsOnly=revision!==undefined
  const origin={locks,groupsOnly},target={locks,groupsOnly,write:groupsOnly}
  const old=inventory(source,origin),local=inventory(current,target)
@@ -296,8 +378,13 @@ function compare(source,current,revision,locks,selected){
      local.apps.links+plan.summary.links<=10000)
    return commitGroups(current,target,plan.add)
  }
+ const refs=s&&local.shelf?shelfPlan(s,local.shelf,[source,current]):null
+ if(refs){
+   refs.revision=origin.shelf.hash+':'+target.shelf.hash
+   refs.entries=refs.entries.map(({id,pin,path})=>({id,pin,path}))
+ }
  return {
-   revision:fingerprint,appPlan,favorites,plan:plan?.summary,
+   refs,revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
    shelf:s&&{...conflicts(s.items,local.shelf?.items||[],'path'),review:s.items.filter(r=>r.state!=='ready').length},
@@ -305,14 +392,14 @@ function compare(source,current,revision,locks,selected){
  }
 }
 if(!isMainThread&&workerData?.paneUpgrade){
- try{parentPort.postMessage(execute(workerData))}
- catch{parentPort.postMessage(null)}
+ const helpers=workerData.selected?.shelf?import('../shelf.mjs'):Promise.resolve()
+ helpers.then(api=>parentPort.postMessage(execute(workerData,api))).catch(()=>parentPort.postMessage(null))
 }
 function dispatch(source,current,revision,selected){
  return new Promise((resolve,reject)=>{
    const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision,selected},resourceLimits:{maxOldGenerationSizeMb:96}})
    const timer=revision===undefined&&setTimeout(()=>worker.terminate(),8000)
-   const fail=()=>reject(Error(selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
+   const fail=()=>reject(Error(selected?.shelf?'未导入引用。请检查暂存库、路径与备份权限后重新预览。':selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
    let replied=false
    worker.once('message',value=>{replied=true;value?resolve(value):fail()})
    worker.once('error',fail)
@@ -341,4 +428,9 @@ module.exports.importApps=async(source,current,revision,chosen,shell)=>{
 module.exports.importFavorites=async(source,current,revision,ids)=>{
  if(typeof revision!=='string'||!Array.isArray(ids)||!ids.length)throw Error('请重新预览并选择收藏')
  return dispatch(source,current,revision,{favorites:ids})
+}
+
+module.exports.importShelf=async(source,current,revision,ids)=>{
+ if(typeof revision!=='string'||!Array.isArray(ids)||!ids.length)throw Error('请重新预览并选择引用')
+ return dispatch(source,current,revision,{shelf:ids})
 }

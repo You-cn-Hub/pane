@@ -15,7 +15,7 @@ function digest(path) {
     return hash.digest('hex')
   } finally { fs.closeSync(fd) }
 }
-function inspect(path) {
+export function inspect(path) {
   const s=fs.lstatSync(path,{bigint:true})
   if(!s.isFile()) throw Error('仅支持普通文件')
   return {stamp:[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/'), bytes:Number(s.size)}
@@ -25,7 +25,7 @@ function folder(path) {
   if(!fs.statSync(dir).isDirectory()) throw Error('目标必须是目录')
   return dir
 }
-function identity(path) {
+export function identity(path) {
   const s=fs.statSync(path,{bigint:true})
   return s.dev+'/'+s.ino
 }
