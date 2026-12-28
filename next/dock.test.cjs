@@ -13,7 +13,7 @@ $('dockFilter').append(element('span'))
 const state={apps:Array.from({length:35},(_,i)=>({id:i+1,exe:'C:/apps/tool'+i+'.exe',name:'app'+i,favorite:i===0})),groups:[{id:1,name:'A',ids:[1,4,8]},{id:2,name:'B',ids:[]}]}
 let now=1000,seq=0,frames=new Map(),storage=new Map(),managed=null
 const ctx={changeAppIcon:a=>managed=[a.id,"icon"],state,element,$,appIcon:a=>element('span',a.name),busy:false,section(){},applyGroup:id=>managed=id,
- run:fn=>fn(),api:{dockRegion:r=>ctx.region=r,access(id,action){managed=[id,action]},sleep(){},appearance(){},dock(){}},document:{addEventListener(k,fn){this[k]=fn},querySelector(){return null},elementFromPoint(){return null}},
+ run:fn=>fn(),api:{dockRegion:r=>ctx.region=r,access(id,action){managed=[id,action]},sleep(){},dockReflow(fn){ctx.reflow=fn},appearance(){},dock(){}},document:{addEventListener(k,fn){this[k]=fn},querySelector(){return null},elementFromPoint(){return null}},
  window:{addEventListener(k,fn){this[k]=fn}},matchMedia:()=>({matches:false}),setInterval(){},innerWidth:974,
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance:{now:()=>now},
  requestAnimationFrame:f=>{frames.set(++seq,f);return seq},cancelAnimationFrame:id=>frames.delete(id)}
@@ -226,6 +226,26 @@ $('blur').oninput({target:{value:'63'}})
 $('doneStyle').onclick();settle()
 boot();assert.equal($('blur').value,63)
 $('customize').onclick()
+$('blur').oninput({target:{value:'37'}});settle()
+{
+ const main=fs.readFileSync(dir+'main.cjs','utf8')
+ const code=main.slice(main.indexOf('function displayChanged()'),main.indexOf('function layout(value,'))
+ const workArea={x:-1280,y:-260,width:1280,height:940}
+ let bounds,relayout=0
+ const sandbox={dock:true,studio:true,folded:false,position:require('./desktop/position.cjs'),
+   screen:{getDisplayMatching:()=>({workArea})},layout(){relayout++},
+   win:{isDestroyed:()=>false,getBounds:()=>({}),setBounds(v){bounds=v},
+     webContents:{send(event){assert.equal(event,'dock-reflow');ctx.reflow()}}}}
+ vm.runInNewContext(code,sandbox)
+ sandbox.displayChanged();settle()
+ assert.equal(relayout,0)
+ assert.deepEqual(bounds,{x:-1127,y:90,width:974,height:590})
+ assert.equal($('studio').hidden,false)
+ assert.equal(Number($('blur').value),37)
+ sandbox.studio=false;sandbox.displayChanged()
+ assert.equal(relayout,1)
+ console.log('PASS display changes preserve open Dock editor and unsaved blur on negative coordinates')
+}
 $('defaults').onclick();ctx.window.dockLayout(false);ctx.window.dockLayout(true);settle()
 assert.equal($('blur').value,63)
 console.log('PASS live preview, cancel, Escape, selective glass reset, save and layout change')

@@ -93,6 +93,14 @@ function passThrough(value){
  transparent=value
  win.setIgnoreMouseEvents(value)
 }
+function displayChanged(){
+ if(!win||win.isDestroyed())return
+ if(!dock||!studio)return layout(folded,null,dock)
+ // Re-entering layout cancels the open editor and discards unsaved preferences.
+ const area=screen.getDisplayMatching(win.getBounds()).workArea
+ win.setBounds(position(area,false,true,studio))
+ win.webContents.send('dock-reflow')
+}
 function layout(value,display,bar=false){
  dock=!!bar&&!value
  glass?.hide()
@@ -502,7 +510,7 @@ else{
    for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
-   for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>layout(folded,null,dock))
+   for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,displayChanged)
    await win.loadFile(path.join(__dirname,'index.html'))
    if(process.argv.includes('--pane-self-test')){
      try{

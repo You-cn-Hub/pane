@@ -246,6 +246,7 @@
  for(const key of ['speed','inertia'])$(key).oninput=e=>{prefs[key]=Number(e.target.value);style()}
  $('snapDock').onchange=e=>{prefs.snap=e.target.checked;style();measure();remember()}
  $('autoDock').onchange=e=>{prefs.auto=e.target.checked;style()}
+ api.dockReflow?.(()=>{pointer=null;reset();measure()})
  api.sleep(value=>{
    bar.classList.toggle('asleep',value)
    if(!value)updateRegion()
