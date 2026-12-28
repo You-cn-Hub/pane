@@ -61,6 +61,14 @@ async function test(){
  const glassConfig=await core.request({op:'preview',raw:JSON.stringify({...base,dock:crystal})})
  assert.deepEqual(glassConfig.cfg.dock,crystal)
  for(const blur of [-1,101,'30',null])await assert.rejects(core.request({op:'preview',raw:JSON.stringify({...base,dock:{...crystal,blur}})}),/Dock/)
+ const local={...oldDock,blur:0}
+ const inherited={...dock,blur:0}
+ assert.deepEqual((await core.request({op:'apply',raw,currentDock:local})).appliedDock,inherited)
+ assert.equal((await core.request({op:'apply',raw,currentDock:inherited})).appliedDock,undefined)
+ assert.deepEqual((await core.request({op:'restore',currentDock:inherited})).appliedDock,local)
+ assert.deepEqual((await core.request({op:'apply',raw:JSON.stringify({...base,dock:crystal}),currentDock:local})).appliedDock,crystal)
+ assert.deepEqual((await core.request({op:'restore',currentDock:crystal})).appliedDock,local)
+ console.log('PASS legacy JSON inherits zero blur, repeat import preserves undo and explicit blur wins')
  const applied=await core.request({op:'apply',raw,currentDock:oldDock})
  assert.deepEqual(applied.appliedDock,dock)
  assert.equal(applied.hasBackup,true)

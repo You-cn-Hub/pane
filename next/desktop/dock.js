@@ -125,11 +125,28 @@
  let pitch=62,frame=0,offset=0,pointer=null
  const defaults={skin:'crystal',dark:'crystal',size:46,alpha:22,blur:52,auto:false,snap:true,speed:100,inertia:50}
  let draft=null,prefs={...defaults}
- let savedStyle={}
- try{savedStyle=JSON.parse(localStorage.getItem('dockStyle'))||{};Object.assign(prefs,savedStyle)}catch{}
- // Upgrade only once. Keep size, scrolling and auto-hide from older builds.
- if(!Object.hasOwn(savedStyle,'blur')){
-   Object.assign(prefs,{skin:'crystal',dark:'crystal',alpha:22,blur:52})
+ // Loading a pre-blur profile is read-only. Fill missing fields in memory.
+ let legacyRaw=null
+ try{
+   const raw=localStorage.getItem('dockStyle')
+   if(raw!=null){
+     legacyRaw=raw
+     const saved=JSON.parse(raw)
+     if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
+       for(const key of Object.keys(defaults)){
+         if(typeof saved[key]===typeof defaults[key])prefs[key]=saved[key]
+       }
+       if(typeof saved.blur==='number')legacyRaw=null
+     }
+   }
+ }catch{}
+ function persistStyle(){
+   if(legacyRaw!==null){
+     const key='dockStyle.beforeBlur'
+     if(localStorage.getItem(key)==null)localStorage.setItem(key,legacyRaw)
+     legacyRaw=null
+   }
+   localStorage.setItem('dockStyle',JSON.stringify(prefs))
  }
  const profiles={bare:[0,0],airy:[12,28],frost:[32,78]}
  for(const [id,[alpha,blur]] of Object.entries(profiles)){
@@ -158,7 +175,7 @@
    observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
    new ResizeObserver(updateRegion).observe(deck)
  }
- function style(){
+ function style(persist=true){
    if(!['onyx','pearl','jade','violet','crystal','smoke'].includes(prefs.skin))prefs.skin='onyx'
    if(prefs.skin!=='pearl')prefs.dark=prefs.skin
    if(!['onyx','jade','violet','crystal','smoke'].includes(prefs.dark))prefs.dark='onyx'
@@ -201,7 +218,7 @@
    }
    updateRegion()
    for(const b of [...$('finishes').children,...$('oldFinishes').children])b.setAttribute('aria-pressed',String(b.dataset.skin===prefs.skin))
-   if(!draft)localStorage.setItem('dockStyle',JSON.stringify(prefs))
+   if(persist&&!draft)persistStyle()
  }
  window.dockPreferences=(saved=false)=>{
    const source=saved&&draft?draft.prefs:prefs
@@ -218,7 +235,7 @@
    const snapshot=draft
    draft=null
    if(!save)prefs=snapshot.prefs
-   style()
+   style(save)
    if(!bar.hidden){
      measure(save?undefined:snapshot.position)
      if(save)remember()
@@ -279,7 +296,7 @@
    bar.classList.remove('asleep');studio.hidden=true;picker.hidden=true;filter.setAttribute("aria-expanded","false")
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
  }
- style()
+ style(false)
  function switchView(show){
    if(busy||document.querySelector('dialog[open]'))return
    localStorage.setItem('dock',show?'on':'off')

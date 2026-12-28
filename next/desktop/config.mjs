@@ -58,6 +58,9 @@ export function settings(shelf){
    const old={cfg:current(),pins:shelf.pins()}
    const nextDock=cfg.dock===undefined?undefined:dockStyle(cfg.dock)
    if(nextDock)old.cfg.dock=dockStyle(currentDock)
+   // Older exports did not specify blur. Keep the local value before comparing
+   // so a repeat import cannot consume the previous undo snapshot.
+   if(nextDock&&nextDock.blur===undefined&&old.cfg.dock.blur!==undefined)nextDock.blur=old.cfg.dock.blur
    const changed=nextDock&&JSON.stringify(old.cfg.dock)!==JSON.stringify(nextDock)
    if(restore&&Array.isArray(prior.pins)){
      db.exec('DELETE FROM pins')
