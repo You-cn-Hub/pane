@@ -59,6 +59,10 @@
 <div><span>AI 互联中心<small>本机 A2A · 默认手动单次，可选交替 2–4 次（含首条）</small></span><button data-go="openAgent">打开面板</button></div></div>
 </article>
 <article id="backup" hidden>
+<h2>升级预览</h2>
+<div class="group"><div>检查旧版 PaneData<button id="inspectUpgrade">选择旧版目录</button></div></div>
+<p>请先退出旧版 Pane Next。只读比较应用、分组、排序和暂存记录，不复制文件或修改设置。</p>
+<pre id="upgradeReport" role="status" hidden></pre>
 <h2>配置文件</h2><div class="group">
 <label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>

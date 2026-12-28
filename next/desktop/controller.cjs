@@ -1,6 +1,6 @@
 'use strict'
 const path=require('node:path')
-const {BrowserWindow,ipcMain,screen,app}=require('electron')
+const {BrowserWindow,ipcMain,screen,app,dialog}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure){
  let panel,seq=0,editing=false
  ipcMain.on('control-editing',(e,value)=>{
@@ -42,6 +42,11 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
+     if(op==='inspectUpgrade'){
+       const choice=await dialog.showOpenDialog(panel,{title:'选择已退出的旧版 PaneData',properties:['openDirectory','dontAddToRecent']})
+       if(choice.canceled||!choice.filePaths.length)return {canceled:true}
+       return await require('./upgrade.cjs')(choice.filePaths[0],app.getPath('userData'))
+     }
      if(op==='quit'){app.quit();return {}}
      if(op==='go'){
        if(!['apps','files','desktop','folder','systemEntries','storeEntries','auditApps','newGroup','reload','pin','add','file','openInbox','sourceSettings','openQuota','openAgent','replayGuide','showDock','fold'].includes(value))throw Error('未知操作')

@@ -8,7 +8,7 @@ const pages=[
  ['tune','AI 调校','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','提示词 复制 问答 个性化 配置 偏好'],
  ['access','AI 接口','管理本机 MCP 连接。此页更改立即生效。','M9 3v5M15 3v5M5 8h14v3a7 7 0 0 1-14 0z M12 18v3','MCP 权限 密钥 调用记录 客户端'],
  ['quick','快捷操作','选择操作，或在左上角输入命令。','M4 6l6 6-6 6 M12 18h8','命令'],
- ['backup','备份与恢复','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复']
+ ['backup','备份与恢复','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复 升级预览 迁移 继承 PaneData']
 ]
 const shortcuts=[
  ['应用列表','apps','apps'],['暂存架','files','files'],['信息中心','inbox','openInbox'],['通知与邮箱','mail','sourceSettings'],
@@ -26,6 +26,7 @@ function buttons(){
  for(const id of ['save','cancel'])$(id).disabled=!dirty||waiting
  $('undo').disabled=waiting||!state?.backup
  $('reload').disabled=waiting
+ $('inspectUpgrade').disabled=waiting
 }
 async function send(op,value){
  if(waiting)return
@@ -130,6 +131,31 @@ async function load(op='read',value,msg){
 $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
+$('inspectUpgrade').onclick=async()=>{
+ const out=$('upgradeReport')
+ out.hidden=true
+ out.textContent=''
+ const result=await send('inspectUpgrade')
+ if(!result)return
+ if(result.canceled)return status('已取消检查')
+ const {apps,groups,shelf,pins}=result
+ const summary=(label,item,kind)=>label+' · 旧版 '+item.total+'，本机 '+item.current+'，'+kind+' '+item.duplicate
+ const lines=[]
+ if(apps){
+   lines.push(summary('应用',apps,'同来源')+'，同名不同来源 '+apps.sameName,
+     '自定义排序 '+apps.sorted+'，收藏 '+apps.favorites,
+     summary('分组',groups,'同名')+'，成员关系 '+groups.links+'，失效关联 '+groups.orphans)
+   if(apps.legacy)lines.push('旧格式缺少部分字段，缺失项按 0 统计。')
+ }else lines.push('未找到应用库')
+ if(shelf){
+   lines.push(summary('暂存记录',shelf,'同路径')+'，非就绪 '+shelf.review,
+     summary('固定目录',pins,'同路径'))
+ }else lines.push('未找到暂存库')
+ lines.push('冲突统计包含旧库内部重复。未检查目标文件是否存在。')
+ out.textContent=lines.join('\n')
+ out.hidden=false
+ status('只读检查完成，未导入数据')
+}
 $('export').onclick=async()=>{
  if(dirty)return status('请先保存更改',true)
  const result=await send('export',$('include').checked)
