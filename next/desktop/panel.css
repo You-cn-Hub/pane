@@ -162,3 +162,4 @@ body:not(.classic) main[data-glass]{
 #search{flex:none}
 body main #imports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-height:640px){main{gap:.35em;padding:.7em}#pins{max-height:12vh}}
+#items>.row:focus,#pins>.row:focus{outline:thin solid currentColor;outline-offset:-.15em}

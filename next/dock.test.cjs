@@ -369,3 +369,26 @@ console.log('PASS centred single icon and empty-group add button across all 15 s
  assert(!describe([],{added:[],errors:[],notice:'应用已导入'}).shelf)
  console.log('PASS Dock drop feedback for new, existing, mixed and rejected files')
 }
+
+{
+ const {quick}=require('./desktop/search.js')
+ const saved={apps:[{id:1,name:'音乐',exe:'C:/music.exe'}],
+   rows:[{id:1,path:'D:/first/音乐.txt',availability:'已变化'},
+     {id:2,path:'D:/second/音乐.txt',availability:'可用',state:'sending'},
+     {id:3,path:'D:/second/hidden.txt',hidden:true},
+     {id:4,path:'D:/音乐/readme.md',availability:'可用',state:'done'}],
+   pins:['D:/音乐','D:/other'],disabled:['D:/音乐']}
+ const snapshot=JSON.stringify(saved)
+ assert.deepEqual(quick(saved,' 音乐 ').map(h=>h.type),['app','dir','file','file','file'])
+ assert.deepEqual(quick(saved,'应用：YY').map(h=>h.app.id),[1])
+ assert.deepEqual(quick(saved,'文件: 音乐.txt').map(h=>h.status),['已变化','待核对'])
+ assert.equal(quick(saved,'FILE:second\\音乐')[0].id,2)
+ assert.equal(quick(saved,'dir:音乐')[0].status,'不可用')
+ assert.equal(quick(saved,'文件:readme')[0].status,'已复制')
+ assert.equal(quick(saved,'D:\\second').length,1)
+ assert.deepEqual(quick(saved,'hidden'),[])
+ assert.deepEqual(quick(saved,'missing'),[])
+ assert.deepEqual(quick(saved,' '),[])
+ assert.equal(JSON.stringify(saved),snapshot)
+ console.log('PASS Dock mixed quick search, name and path ranking, same IDs, scope filters, hidden and unavailable references')
+}

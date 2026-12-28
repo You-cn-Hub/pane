@@ -71,9 +71,10 @@ body[data-side=right] #edge:after{left:auto;right:1px}
 #dockQuery::placeholder{color:var(--muted)}
 #groupChoices,#dockHits{max-height:min(265px,100vh - 253px);overflow:auto}
 #dockHits{color:var(--muted);font-size:13px}
-#dockHits button{display:block;text-align:left;padding:7px 9px;width:100%}
+#dockHits button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.5em;text-align:left;padding:7px 9px;width:100%}
 #dockHits span,#dockHits small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dockHits small{color:var(--muted)}
+#dockHits small{grid-column:1/-1;grid-row:2;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+#dockHits em{grid-column:2;grid-row:1;font-size:.86em;font-style:normal;color:var(--muted)}
 #dockHits button[aria-current=true]{background:color-mix(in srgb,var(--ink) 13%,transparent);border-color:var(--stroke)}
 #groupChoices button{display:flex;align-items:center;width:100%;padding:9px 10px;gap:8px}
 #groupChoices small{margin-left:auto;color:var(--muted);font-size:12px;flex:none}

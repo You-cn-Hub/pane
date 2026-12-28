@@ -104,19 +104,34 @@
    hits.hidden=!q
    hits.replaceChildren()
    if(!q)return
-   const details=paneSearch.details(state.apps||[])
-   for(const a of paneSearch.filter(state.apps||[],q)){
+   const results=paneSearch.quick(state,q)
+   const details=results[0]?.app&&paneSearch.details(state.apps||[])
+   for(const hit of results){
      const b=element('button')
-     b.append(element('span',a.name),element('small',details.get(a.id)||a.exe||a.source))
-     b.title=[a.exe,a.source].filter(Boolean).join('\n')
-     b.onclick=()=>{
-       if(busy)return
-       settings(false)
-       run(()=>api.access(a.id,'launchApp'))
+     if(hit.type==='app'){
+       const a=hit.app
+       b.append(element('span',a.name),element('small',details.get(a.id)||a.exe||a.source),element('em','应用 · 启动'))
+       b.title=[a.exe,a.source].filter(Boolean).join('\n')
+       b.onclick=()=>{
+         if(busy)return
+         settings(false)
+         run(()=>api.access(a.id,'launchApp'))
+       }
+     }else{
+       const label=hit.type==='file'?'暂存文件':'固定目录'
+       const action=label+(hit.status?' · '+hit.status:'')+' · 架内查看'
+       b.append(element('span',hit.name),element('small',hit.path),element('em',action))
+       b.title=action+'\n'+hit.path
+       b.onclick=()=>{
+         if(busy||document.querySelector('dialog[open]'))return
+         settings(false)
+         queueShelfHit(hit)
+         switchView(false)
+       }
      }
      hits.append(b)
    }
-   if(!hits.children.length)hits.textContent='没有匹配的应用'
+   if(!hits.children.length)hits.textContent='没有匹配的应用、暂存文件或固定目录'
    else highlightHit(0)
  }
  query.oninput=lookup

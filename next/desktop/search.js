@@ -52,6 +52,40 @@ const paneSearch=(()=>{
    }
    return result
  }
- return {initials,filter,details}
+ function quick(state,input){
+   let q=input.trim().toLowerCase()
+   if(!q)return []
+   const prefix=/^(应用|文件|目录|app|file|dir)[:：]\s*/.exec(q)
+   const scope=prefix?({应用:'app',文件:'file',目录:'dir'})[prefix[1]]||prefix[1]:null
+   if(prefix)q=q.slice(prefix[0].length)
+   const results=[]
+   if(!scope||scope==='app'){
+     for(const app of filter(state.apps||[],q))results.push({type:'app',app})
+   }
+   if(scope==='app')return results
+   const needle=q.replaceAll('\\','/'),refs=[]
+   function match(type,path,id,status){
+     if(typeof path!=='string'||!path)return
+     const normalized=path.replaceAll('\\','/')
+     if(!normalized.toLowerCase().includes(needle))return
+     const name=normalized.split('/').filter(Boolean).pop()||path
+     const label=name.toLowerCase()
+     const rank=!needle||label===needle?0:label.startsWith(needle)?1:label.includes(needle)?2:3
+     refs.push({type,path,id,name,status,rank})
+   }
+   if(!scope||scope==='file'){
+     for(const r of state.rows||[]){
+       if(r.hidden)continue
+       const status=r.availability==='可用'?({done:'已复制',sending:'待核对',failed:'失败'})[r.state]:r.availability
+       match('file',r.path,r.id,status)
+     }
+   }
+   if(!scope||scope==='dir'){
+     const disabled=new Set(state.disabled||[])
+     for(const path of state.pins||[])match('dir',path,null,disabled.has(path)?'不可用':'')
+   }
+   return results.concat(refs.sort((a,b)=>a.rank-b.rank))
+ }
+ return {initials,filter,details,quick}
 })()
 if(typeof module!=='undefined')module.exports=paneSearch

@@ -560,6 +560,25 @@ $('edge').ondrop=e=>{
  api.fold(false)
  if(files.length)run(()=>api.drop(files,null,importGroup(),applications))
 }
+let pendingShelfHit=null
+function queueShelfHit(hit){pendingShelfHit=hit}
+function revealShelfHit(){
+ const hit=pendingShelfHit
+ pendingShelfHit=null
+ const file=hit.type==='file'
+ const found=file?state.rows.some(r=>!r.hidden&&r.id===hit.id&&r.path===hit.path):state.pins.includes(hit.path)
+ section(false)
+ if(found&&file)$('search').value=hit.path
+ paint()
+ if(!found){note('引用已移除，请重新搜索');return}
+ const index=file?filtered().findIndex(r=>r.id===hit.id):state.pins.indexOf(hit.path)
+ const row=$(file?'items':'pins').children[index]
+ if(!row)return
+ row.tabIndex=-1
+ row.focus({preventScroll:true})
+ row.scrollIntoView({block:'nearest'})
+ note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path))
+}
 api.layout((folded,shortcut,bar,settings)=>{
  stopWake()
  clearHover()
@@ -571,6 +590,7 @@ api.layout((folded,shortcut,bar,settings)=>{
  window.dockLayout?.(bar)
  $('edge').hidden=!folded;document.querySelector('main').hidden=folded||bar
  window.panelGlass?.()
+ if(!folded&&!bar&&pendingShelfHit)revealShelfHit()
  $('help').textContent=shortcut||'托盘唤起'
  $('help').title=shortcut?'快捷键唤起 Pane':'快捷键不可用，请使用托盘'
 
