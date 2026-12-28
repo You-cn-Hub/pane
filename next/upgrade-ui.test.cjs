@@ -32,6 +32,10 @@ async function test(){
          assert.match(options.message,/检查所选 1 个入口/)
          assert.match(options.detail,/shell:MyComputerFolder/)
          assert(!options.detail.includes('RecycleBinFolder'))
+       }else if(options.title==='确认补齐收藏'){
+         assert.match(options.message,/所选 1 个应用移入星标区/)
+         assert.match(options.detail,/MyComputerFolder/)
+         assert(!options.detail.includes('RecycleBinFolder'))
        }else assert.match(options.message,/新增 1 个分组和 1 条成员关系/)
        return {response:answers.shift()}
      },showOpenDialog:async(_,options)=>{
@@ -51,7 +55,7 @@ async function test(){
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
      if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{}}
-     assert(['inspectUpgrade','importGroups','importApps'].includes(op))
+     assert(['inspectUpgrade','importGroups','importApps','importFavorites'].includes(op))
      return action(event,op,value)
    })
    await page.addInitScript(()=>{window.control={invoke:window.invoke,changed(){},editing(){}}})
@@ -117,6 +121,26 @@ async function test(){
    assert.equal(await chosen.count(),0)
    assert.equal(await page.locator('#upgradeChoices input[value="9"]').count(),1)
    assert.deepEqual(answers,[])
+   db(old,'UPDATE apps SET favorite=1 WHERE id IN (8,9)')
+   answers.push(0,1)
+   picks.push(old,old,old)
+   const stars=page.locator('#importFavorites'),box=page.locator('#favoriteChoices input')
+   for(const expected of ['已取消导入','已新增 1 个星标']){
+     await button.click()
+     await box.waitFor()
+     assert(await stars.isDisabled())
+     assert(!await box.isChecked())
+     await box.check()
+     assert(await add.isDisabled())
+     await stars.click()
+     await page.locator(expected==='已取消导入'?'#status':'#upgradeReport').filter({hasText:expected}).waitFor()
+     assert.equal(reloads,expected==='已取消导入'?2:3)
+   }
+   await button.click()
+   await report.filter({hasText:'可补齐收藏 0，本机已收藏 1'}).waitFor()
+   assert(await stars.isHidden())
+   assert.deepEqual(answers,[])
+   console.log('PASS Chromium favorite opt-in, isolated selection, native confirmation stub, cancel, apply and re-preview')
    assert.deepEqual(errors,[])
    console.log('PASS Chromium unchecked app selection, cancel, explicit one-item import and duplicate exclusion')
    console.log('PASS Chromium settings search, controller sender guard, picker, report, cancel, error, draft preservation, explicit group consent and refresh')

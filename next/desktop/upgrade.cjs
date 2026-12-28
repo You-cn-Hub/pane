@@ -121,6 +121,49 @@ function canonical(file,ext){
  return file.slice(3).split('\\').every(p=>p&&!/[<>:"|?*%]|[. ]$/.test(p)&&
    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])([ .]|$)/i.test(p))
 }
+function validEntry(r){
+ const {id,name,kind,source}=r
+ if(id<=0||typeof name!=='string'||typeof source!=='string'||!name.trim()||name!==name.trim()||
+   name.length>60||unsafe.test(name)||unsafe.test(source)||(r.args!=null&&r.args!==''))return false
+ if(require('./windows.cjs').valid(kind,source))return (r.exe==null||r.exe==='')&&(r.cwd==null||r.cwd==='')
+ return ['exe','lnk'].includes(kind)&&canonical(source,kind)&&canonical(r.exe,'exe')&&
+   (kind!=='exe'||source===r.exe)&&(r.cwd==null||r.cwd===''||r.cwd===path.win32.dirname(r.exe))
+}
+function favoritePlan(old,local){
+ const key=r=>r.source.trim().replaceAll('/','\\').toLowerCase()
+ function unique(rows){
+   const map=new Map()
+   for(const r of rows)map.set(key(r),map.has(key(r))?null:r)
+   return map
+ }
+ const from=unique(old.items),to=unique(local.items)
+ const entries=[]
+ let existing=0,unmatched=0
+ for(const r of old.items){
+   if(r.favorite!==1)continue
+   const target=to.get(key(r))
+   const incomplete=['exe','lnk'].includes(r.kind)&&[r,target].some(row=>row?.args===undefined||row?.cwd===undefined)
+   if(incomplete||!from.get(key(r))||!target||target.id<=0||target.kind!==r.kind||
+      !validEntry(r)||!validEntry(target)||target.source.toLowerCase()!==r.source.toLowerCase()||
+      (r.exe||'').toLowerCase()!==(target.exe||'').toLowerCase()){
+     unmatched++
+     continue
+   }
+   if(target.favorite===1){existing++;continue}
+   if(target.favorite!==0){unmatched++;continue}
+   entries.push({id:target.id,name:target.name,kind:target.kind,source:target.source,exe:target.exe||null})
+ }
+ return {entries,existing,unmatched}
+}
+function commitFavorites(current,target,plan,ids){
+ const eligible=new Set(plan.entries.map(r=>r.id))
+ check(Array.isArray(ids)&&ids.length&&new Set(ids).size===ids.length&&ids.every(id=>eligible.has(id)))
+ const backup=backupLibrary(current,target,'favorites')
+ const update=target.db.prepare('UPDATE apps SET favorite=1 WHERE id=? AND favorite=0')
+ for(const id of ids)check(update.run(id).changes===1)
+ target.db.exec('COMMIT')
+ return {added:ids.length,backup}
+}
 function candidates(old,local){
  const index=(rows,field)=>{
    const seen=new Map()
@@ -139,13 +182,8 @@ function candidates(old,local){
  for(const r of old.items){
    const {id,name,source,kind}=r
    if(!uniqueName(r)||!uniqueSource(r)||existingTargets.has(targetKey(r))){conflict++;continue}
-   if(id<=0||!name.trim()||name!==name.trim()||name.length>60||unsafe.test(name)||unsafe.test(source)||r.args){invalid++;continue}
-   if(require('./windows.cjs').valid(kind,source)&&!r.exe&&!r.cwd){
-     entries.push({id,name,source,kind,exe:null})
-   }else if(['exe','lnk'].includes(kind)&&canonical(source,kind)&&canonical(r.exe,'exe')&&
-     (kind!=='exe'||source===r.exe)&&(!r.cwd||r.cwd===path.win32.dirname(r.exe))){
-     entries.push({id,name,source,kind,exe:r.exe})
-   }else invalid++
+   if(!validEntry(r)){invalid++;continue}
+   entries.push({id,name,source,kind,exe:r.exe||null})
  }
  const uniqueExe=index(entries.filter(r=>r.exe),'exe')
  const safe=entries.filter(r=>!r.exe||uniqueExe(r))
@@ -245,9 +283,11 @@ function compare(source,current,revision,locks,selected){
  const a=old.apps,s=old.shelf
  const plan=a&&local.apps?groupPlan(a,local.apps):null
  const appPlan=plan?candidates(a,local.apps):null
+ const favorites=plan?favoritePlan(a,local.apps):null
  const fingerprint=origin.hash+':'+target.hash
  if(target.write){
    check(plan&&revision===fingerprint)
+   if(selected?.favorites)return commitFavorites(current,target,favorites,selected.favorites)
    if(selected){
      check(local.apps.items.length+selected.length<=10000)
      return commitApps(current,target,appPlan,selected)
@@ -257,7 +297,7 @@ function compare(source,current,revision,locks,selected){
    return commitGroups(current,target,plan.add)
  }
  return {
-   revision:fingerprint,appPlan,plan:plan?.summary,
+   revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
    shelf:s&&{...conflicts(s.items,local.shelf?.items||[],'path'),review:s.items.filter(r=>r.state!=='ready').length},
@@ -272,7 +312,7 @@ function dispatch(source,current,revision,selected){
  return new Promise((resolve,reject)=>{
    const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision,selected},resourceLimits:{maxOldGenerationSizeMb:96}})
    const timer=revision===undefined&&setTimeout(()=>worker.terminate(),8000)
-   const fail=()=>reject(Error(selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
+   const fail=()=>reject(Error(selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
    let replied=false
    worker.once('message',value=>{replied=true;value?resolve(value):fail()})
    worker.once('error',fail)
@@ -296,4 +336,9 @@ module.exports.importApps=async(source,current,revision,chosen,shell)=>{
  if(!selected.length)throw Error('未导入。所选路径失效、目标已变更或无法检查，请重新添加。')
  const result=await dispatch(source,current,revision,selected)
  return {...result,skipped}
+}
+
+module.exports.importFavorites=async(source,current,revision,ids)=>{
+ if(typeof revision!=='string'||!Array.isArray(ids)||!ids.length)throw Error('请重新预览并选择收藏')
+ return dispatch(source,current,revision,{favorites:ids})
 }

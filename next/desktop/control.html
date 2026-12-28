@@ -61,14 +61,19 @@
 <article id="backup" hidden>
 <h2>升级预览</h2>
 <div class="group"><div>检查旧版 PaneData<button id="inspectUpgrade">选择旧版目录</button></div></div>
-<p>请先退出旧版 Pane Next。选择目录只读预览。可分别确认导入应用或新分组。请先导入应用，再重新预览分组。</p>
+<p>请先退出旧版 Pane Next。选择目录只读预览。应用、收藏与分组分别确认。导入新应用后请重新预览。</p>
 <pre id="upgradeReport" role="status" hidden></pre>
 <section id="upgradeApps" hidden>
 <p>仅勾选可信入口。旧绝对路径可能失效，确认后才检查。程序首次启动需核对，商店应用安装状态待检查。</p>
 <div id="upgradeChoices" class="group"></div>
 <button id="importApps" disabled>仅导入所选应用…</button>
 </section>
-<button id="importGroups"  hidden>仅导入无冲突的新分组…</button>
+<section id="upgradeFavorites" hidden>
+<p>按本机名称显示可补齐的旧版收藏。所选应用会移入星标区，保留原有收藏和自定义排序值。</p>
+<div id="favoriteChoices" class="group"></div>
+<button id="importFavorites" disabled>仅补齐所选收藏…</button>
+</section>
+<button id="importGroups" hidden>仅导入无冲突的新分组…</button>
 <h2>配置文件</h2><div class="group">
 <label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>

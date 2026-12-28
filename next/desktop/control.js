@@ -28,6 +28,7 @@ function buttons(){
  $('reload').disabled=waiting
  $('inspectUpgrade').disabled=waiting
  $('importGroups').disabled=waiting
+ $('importFavorites').disabled=waiting||!$('favoriteChoices').querySelector(':checked')
  $('importApps').disabled=waiting||!$('upgradeChoices').querySelector(':checked')
 }
 async function send(op,value){
@@ -136,25 +137,39 @@ $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新�
 let upgradeRevision
 function clearUpgrade(){
  upgradeRevision=null
- $('importGroups').hidden=$('upgradeApps').hidden=true
+ $('importGroups').hidden=$('upgradeApps').hidden=$('upgradeFavorites').hidden=true
  $('upgradeChoices').replaceChildren()
+ $('favoriteChoices').replaceChildren()
 }
-$('upgradeChoices').onchange=buttons
-$('importApps').onclick=()=>applyUpgrade(true)
-$('importGroups').onclick=()=>applyUpgrade(false)
-async function applyUpgrade(apps){
+function showChoices(entries,root,section){
+ for(const r of entries){
+   const label=document.createElement('label'),box=document.createElement('input')
+   box.type='checkbox'
+   box.value=r.id
+   const text=document.createElement('span')
+   text.textContent=r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
+   label.append(text,box)
+   $(root).append(label)
+ }
+ $(section).hidden=false
+ buttons()
+}
+$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
+for(const op of ['importApps','importGroups','importFavorites'])$(op).onclick=()=>applyUpgrade(op)
+async function applyUpgrade(op){
  if(!upgradeRevision||waiting)return
- const revision=upgradeRevision
- const ids=Array.from($('upgradeChoices').querySelectorAll(':checked'),el=>Number(el.value))
- if(apps&&!ids.length)return
+ const revision=upgradeRevision,apps=op==='importApps',stars=op==='importFavorites'
+ const root=$(stars?'favoriteChoices':'upgradeChoices')
+ const ids=Array.from(root.querySelectorAll(':checked'),el=>Number(el.value))
+ if((apps||stars)&&!ids.length)return
  clearUpgrade()
- const result=await (apps?send('importApps',{revision,ids}):send('importGroups',revision))
+ const result=await send(op,apps||stars?{revision,ids}:revision)
  const out=$('upgradeReport')
  if(!result){out.hidden=true;return}
  if(result.canceled){out.hidden=true;return status('已取消导入，未更改应用库')}
- const changes=apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'请重新预览后再导入分组。':' 个分组。'
+ const changes=stars?' 个星标。已保留原有收藏和排序值。':apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'请重新预览后再导入收藏或分组。':' 个分组。'
  out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
- status(apps?'应用导入完成':'分组导入完成')
+ status(stars?'收藏补齐完成':apps?'应用导入完成':'分组导入完成')
 }
 $('inspectUpgrade').onclick=async()=>{
  clearUpgrade()
@@ -183,17 +198,15 @@ $('inspectUpgrade').onclick=async()=>{
    lines.push('应用候选 '+entries.length+'，跳过同名、同来源或同目标 '+conflict+'，类型、路径或参数不支持 '+invalid)
    if(entries.length){
      upgradeRevision=result.revision
-     for(const r of entries){
-       const label=document.createElement('label'),box=document.createElement('input')
-       box.type='checkbox'
-       box.value=r.id
-       const text=document.createElement('span')
-       text.textContent=r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
-       label.append(text,box)
-       $('upgradeChoices').append(label)
-     }
-     $('upgradeApps').hidden=false
-     buttons()
+     showChoices(entries,'upgradeChoices','upgradeApps')
+   }
+ }
+ if(result.favorites){
+   const {entries,existing,unmatched}=result.favorites
+   lines.push('可补齐收藏 '+entries.length+'，本机已收藏 '+existing+'，未匹配或目标不明确 '+unmatched)
+   if(entries.length){
+     upgradeRevision=result.revision
+     showChoices(entries,'favoriteChoices','upgradeFavorites')
    }
  }
  if(result.plan){

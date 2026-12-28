@@ -67,4 +67,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #tuneMsg{color:var(--blue)}
 [hidden]{display:none!important}
 @media(max-height:580px){header{padding:1em 0}aside{padding-top:1em}#brand{padding-bottom:.8em}aside button{padding-block:.56em}footer{padding-block:.7em}}
-#upgradeChoices{max-height:16em;overflow:auto}#upgradeChoices span{overflow-wrap:anywhere;min-width:0}
+#upgradeChoices,#favoriteChoices{max-height:16em;overflow:auto}#upgradeChoices span,#favoriteChoices span{overflow-wrap:anywhere;min-width:0}
