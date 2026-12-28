@@ -13,7 +13,7 @@ function fixture(){
    try{store.exec(sql)}finally{store.close()}
  }
  const current=dir('current'),old=dir('old'),legacy=dir('legacy'),empty=dir('empty')
- const schema='CREATE TABLE apps(id INTEGER PRIMARY KEY,source TEXT,name TEXT,favorite INTEGER,sortKey INTEGER); CREATE TABLE collections(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE membership(g INTEGER,a INTEGER);'
+ const schema='CREATE TABLE apps(id INTEGER PRIMARY KEY,source TEXT,name TEXT,favorite INTEGER DEFAULT 0,sortKey INTEGER); CREATE TABLE collections(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE membership(g INTEGER,a INTEGER);'
  db(current,schema+"INSERT INTO apps VALUES(1,'c:/private/tool.exe','Editor',0,3); INSERT INTO collections VALUES(1,'Work')")
  db(old,schema+"INSERT INTO apps VALUES(3,'C:/private/tool.exe','Tool',1,2),(4,'d:/private/editor.exe','editor',0,1); INSERT INTO collections VALUES(5,'work'); INSERT INTO membership VALUES(5,3),(5,33)")
  db(legacy,"CREATE TABLE apps(id INTEGER PRIMARY KEY,source TEXT,name TEXT); INSERT INTO apps VALUES(1,'old','one'),(2,'OLD','two')")

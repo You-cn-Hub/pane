@@ -242,7 +242,7 @@ async function handle(event,msg){
          if(r.review){
            picking=true
            try{
-             const answer=await dialog.showMessageBox(win,{type:'question',message:'首次核对旧快捷方式 · '+r.name,
+             const answer=await dialog.showMessageBox(win,{type:'question',message:'首次核对导入的程序 · '+r.name,
                detail:[r.source,r.exe,'参数：'+r.args,'工作目录：'+r.cwd,'仅信任已确认来源的启动方式。以后单击直接启动。'].join('\n'),
                buttons:['取消','信任并启动'],defaultId:0,cancelId:0})
              if(answer.response!==1)return null

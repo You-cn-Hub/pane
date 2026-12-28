@@ -1,6 +1,6 @@
 'use strict'
 const path=require('node:path')
-const {BrowserWindow,ipcMain,screen,app,dialog}=require('electron')
+const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure){
  let panel,seq=0,editing=false,upgrade,inspecting=false
  ipcMain.on('control-editing',(e,value)=>{
@@ -42,7 +42,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
-     if(op==='inspectUpgrade'||op==='importGroups'){
+     if(['inspectUpgrade','importGroups','importApps'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
        upgrade=null
@@ -54,11 +54,28 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
            if(choice.canceled||!choice.filePaths.length||panel!==ownerPanel)return {canceled:true}
            const source=choice.filePaths[0]
            const result=await inspect(source,current)
-           if(result.plan?.count&&panel===ownerPanel)upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan}
+           if((result.plan?.count||result.appPlan?.entries.length)&&panel===ownerPanel)
+             upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan,entries:result.appPlan.entries}
            return result
          }
-         if(!pending||pending.ownerPanel!==panel||pending.current!==current||value!==pending.revision)throw Error('请重新预览旧版目录')
+         if(!pending||pending.ownerPanel!==panel||pending.current!==current||(op==='importApps'?value?.revision:value)!==pending.revision)throw Error('请重新预览旧版目录')
          const {source,plan,revision}=pending
+         if(op==='importApps'){
+           const ids=value.ids
+           if(!Array.isArray(ids)||!ids.length||ids.length>pending.entries.length)throw Error('请选择应用')
+           const selected=new Set(ids),chosen=pending.entries.filter(r=>selected.has(r.id))
+           if(chosen.length!==ids.length)throw Error('应用选择无效，请重新预览')
+           const confirm=await dialog.showMessageBox(panel,{type:'question',title:'确认导入应用',
+             message:'检查所选 '+chosen.length+' 个入口，备份后仅新增有效记录？',
+             detail:['来源：'+source,'不会启动应用。旧路径可能失效，将跳过检查失败的记录。商店应用是否安装仍待核对。',
+               ...chosen.map(r=>r.name+' · '+r.source+(r.exe&&r.exe!==r.source?' → '+r.exe:''))].join('\n'),
+             buttons:['取消','检查并导入所选应用'],defaultId:0,cancelId:0})
+           if(confirm.response!==1||panel!==ownerPanel)return {canceled:true}
+           const result=await inspect.importApps(source,current,revision,chosen,shell)
+           if(!owner.isDestroyed())request('go','reload').catch(()=>{})
+           return result
+         }
+         if(!plan.count)throw Error('没有可导入的分组')
          const choice=await dialog.showMessageBox(panel,{type:'question',title:'确认导入新分组',
            message:'备份本机应用库后，新增 '+plan.count+' 个分组和 '+plan.links+' 条成员关系？',
            detail:'来源：'+source+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',

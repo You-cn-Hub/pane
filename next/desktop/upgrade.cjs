@@ -64,7 +64,7 @@ function read(file,fn,lock){
 function inventory(root,lock){
  const apps=read(path.join(root,'applications.db'),(fields,rows)=>{
    const cols=fields('apps')
-   const options=['favorite','sortKey'].filter(k=>cols?.has(k))
+   const options=['favorite','sortKey','kind','exe','args','cwd'].filter(k=>cols?.has(k))
    const items=rows('apps',['id','name','source',...options])
    const groups=fields('collections')?rows('collections',['id','name']):[]
    const links=fields('membership')?rows('membership',['g','a']):[]
@@ -75,7 +75,7 @@ function inventory(root,lock){
    const ids=new Set(items.map(r=>r.id)),gids=new Set(groups.map(r=>r.id))
    check(ids.size===items.length&&gids.size===groups.length)
    return {items,groups,members:links,links:links.length,orphans:links.filter(r=>!ids.has(r.a)||!gids.has(r.g)).length,
-     legacy:options.length<2||!fields('collections')||!fields('membership'),
+     legacy:!cols.has('favorite')||!cols.has('sortKey')||!fields('collections')||!fields('membership'),
      sorted:items.filter(r=>Number.isSafeInteger(r.sortKey)).length,favorites:items.filter(r=>r.favorite===1).length}
  },lock)
  if(lock.groupsOnly)return {apps}
@@ -114,13 +114,87 @@ function groupPlan(old,local){
  }
  return {add,summary:{names:add.map(g=>g.name),count:add.length,links:add.reduce((n,g)=>n+g.ids.length,0),conflict,invalid,missing}}
 }
-function commitGroups(current,target,add){
+const unsafe=/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/
+function canonical(file,ext){
+ if(typeof file!=='string'||file.length>259||unsafe.test(file)||!/^[a-z]:\\/i.test(file)||
+   !file.toLowerCase().endsWith('.'+ext)||path.win32.normalize(file)!==file)return false
+ return file.slice(3).split('\\').every(p=>p&&!/[<>:"|?*%]|[. ]$/.test(p)&&
+   !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])([ .]|$)/i.test(p))
+}
+function candidates(old,local){
+ const index=(rows,field)=>{
+   const seen=new Map()
+   for(const r of rows){
+     const key=r[field].trim().toLowerCase().replaceAll('/','\\')
+     seen.set(key,(seen.get(key)||0)+1)
+   }
+   return r=>seen.get(r[field].trim().toLowerCase().replaceAll('/','\\'))===1
+ }
+ const all=old.items.concat(local.items)
+ const uniqueName=index(all,'name'),uniqueSource=index(all,'source')
+ const targetKey=r=>typeof r.exe==='string'&&r.exe.trim().toLowerCase().replaceAll('/','\\')
+ const existingTargets=new Set(local.items.map(targetKey).filter(Boolean))
+ const entries=[]
+ let conflict=0,invalid=0
+ for(const r of old.items){
+   const {id,name,source,kind}=r
+   if(!uniqueName(r)||!uniqueSource(r)||existingTargets.has(targetKey(r))){conflict++;continue}
+   if(id<=0||!name.trim()||name!==name.trim()||name.length>60||unsafe.test(name)||unsafe.test(source)||r.args){invalid++;continue}
+   if(require('./windows.cjs').valid(kind,source)&&!r.exe&&!r.cwd){
+     entries.push({id,name,source,kind,exe:null})
+   }else if(['exe','lnk'].includes(kind)&&canonical(source,kind)&&canonical(r.exe,'exe')&&
+     (kind!=='exe'||source===r.exe)&&(!r.cwd||r.cwd===path.win32.dirname(r.exe))){
+     entries.push({id,name,source,kind,exe:r.exe})
+   }else invalid++
+ }
+ const uniqueExe=index(entries.filter(r=>r.exe),'exe')
+ const safe=entries.filter(r=>!r.exe||uniqueExe(r))
+ return {entries:safe,conflict:conflict+entries.length-safe.length,invalid}
+}
+// The main process checks only confirmed paths. Never use launch arguments,
+// working directories or custom icons supplied by the old database.
+function available(r,shell){
+ if(!r.exe)return require('./windows.cjs').valid(r.kind,r.source)
+ try{
+   for(const file of new Set([r.source,r.exe]))if(!fs.lstatSync(file).isFile())return false
+   const resolved=require('./launcher.cjs').resolveLink(r.source,{readShortcutLink:file=>{
+     const link=shell.readShortcutLink(file)
+     check(link.target===r.exe&&!link.args&&(!link.cwd||link.cwd===path.win32.dirname(r.exe)))
+     return {target:r.exe}
+   }})
+   return resolved.exe===r.exe&&!resolved.args
+ }catch{return false}
+}
+function commitApps(current,target,plan,selected){
+ const byId=new Map(plan.entries.map(r=>[r.id,r]))
+ check(selected.length>0&&new Set(selected.map(r=>r.id)).size===selected.length)
+ const rows=selected.map(r=>{
+   const actual=byId.get(r.id)
+   check(actual&&['name','source','kind','exe'].every(k=>actual[k]===r[k]))
+   return actual
+ })
+ const backup=backupLibrary(current,target,'apps')
+ const insert=target.db.prepare('INSERT INTO apps(name,source,kind,exe,args,cwd,review,customIcon) VALUES(?,?,?,?,?,?,?,?)')
+ for(const r of rows){
+   const result=insert.run(r.name,r.source,r.kind,r.exe,r.exe?'':null,r.exe?path.win32.dirname(r.exe):null,
+     r.exe?1:0,r.kind==='lnk'?require('./icons.cjs').EXE_ICON:null)
+   check(result.changes===1)
+ }
+ target.db.exec('COMMIT')
+ return {added:rows.length,backup}
+}
+function backupLibrary(current,target,scope){
  const {db,bytes}=target
- check(add.length&&db.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' LIMIT 1").get()===undefined)
- const backup='applications.before-groups-'+randomUUID()+'.db'
+ check(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' LIMIT 1").get()===undefined)
+ const backup='applications.before-'+scope+'-'+randomUUID()+'.db'
  const file=path.join(current,backup)
  fs.writeFileSync(file,bytes,{flag:'wx',mode:0o600,flush:true})
  check(fs.readFileSync(file).equals(bytes))
+ return backup
+}
+function commitGroups(current,target,add){
+ check(add.length)
+ const {db}=target,backup=backupLibrary(current,target,'groups')
  const insert=db.prepare('INSERT INTO collections(name) VALUES(?)')
  const link=db.prepare('INSERT INTO membership(g,a) VALUES(?,?)')
  for(const group of add){
@@ -131,9 +205,9 @@ function commitGroups(current,target,add){
  db.exec('COMMIT')
  return {added:add.length,backup}
 }
-function execute({source,current,revision}){
+function execute({source,current,revision,selected}){
  const locks=[]
- try{return compare(source,current,revision,locks)}
+ try{return compare(source,current,revision,locks,selected)}
  finally{
    // Closing SQLite rolls back an uncommitted target transaction. Keep the
    // raw descriptors open through COMMIT to preserve POSIX advisory locks.
@@ -142,7 +216,7 @@ function execute({source,current,revision}){
    }
  }
 }
-function compare(source,current,revision,locks){
+function compare(source,current,revision,locks,selected){
  for(const root of [source,current]){
    check(path.isAbsolute(root)&&!/^[/\\]{2}/.test(root)&&entry(root,true))
    check(path.relative(root,fs.realpathSync.native(root))==='')
@@ -170,14 +244,20 @@ function compare(source,current,revision,locks){
  }
  const a=old.apps,s=old.shelf
  const plan=a&&local.apps?groupPlan(a,local.apps):null
+ const appPlan=plan?candidates(a,local.apps):null
  const fingerprint=origin.hash+':'+target.hash
  if(target.write){
-   check(plan&&revision===fingerprint&&local.apps.groups.length+plan.add.length<=10000&&
+   check(plan&&revision===fingerprint)
+   if(selected){
+     check(local.apps.items.length+selected.length<=10000)
+     return commitApps(current,target,appPlan,selected)
+   }
+   check(local.apps.groups.length+plan.add.length<=10000&&
      local.apps.links+plan.summary.links<=10000)
    return commitGroups(current,target,plan.add)
  }
  return {
-   revision:fingerprint,plan:plan?.summary,
+   revision:fingerprint,appPlan,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
    shelf:s&&{...conflicts(s.items,local.shelf?.items||[],'path'),review:s.items.filter(r=>r.state!=='ready').length},
@@ -188,11 +268,11 @@ if(!isMainThread&&workerData?.paneUpgrade){
  try{parentPort.postMessage(execute(workerData))}
  catch{parentPort.postMessage(null)}
 }
-function dispatch(source,current,revision){
+function dispatch(source,current,revision,selected){
  return new Promise((resolve,reject)=>{
-   const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision},resourceLimits:{maxOldGenerationSizeMb:96}})
+   const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision,selected},resourceLimits:{maxOldGenerationSizeMb:96}})
    const timer=revision===undefined&&setTimeout(()=>worker.terminate(),8000)
-   const fail=()=>reject(Error(revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
+   const fail=()=>reject(Error(selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
    let replied=false
    worker.once('message',value=>{replied=true;value?resolve(value):fail()})
    worker.once('error',fail)
@@ -204,4 +284,16 @@ module.exports=(source,current)=>dispatch(source,current)
 module.exports.importGroups=async(source,current,revision)=>{
  if(typeof revision!=='string'||!/^([0-9a-f]{64}):([0-9a-f]{64})$/.test(revision))throw Error('请重新预览旧版目录')
  return dispatch(source,current,revision)
+}
+
+module.exports.importApps=async(source,current,revision,chosen,shell)=>{
+ if(typeof revision!=='string'||!chosen.length)throw Error('请重新预览并选择应用')
+ const selected=[],skipped=[]
+ for(const r of chosen){
+   if(available(r,shell))selected.push(r)
+   else skipped.push(r.name)
+ }
+ if(!selected.length)throw Error('未导入。所选路径失效、目标已变更或无法检查，请重新添加。')
+ const result=await dispatch(source,current,revision,selected)
+ return {...result,skipped}
 }

@@ -28,6 +28,7 @@ function buttons(){
  $('reload').disabled=waiting
  $('inspectUpgrade').disabled=waiting
  $('importGroups').disabled=waiting
+ $('importApps').disabled=waiting||!$('upgradeChoices').querySelector(':checked')
 }
 async function send(op,value){
  if(waiting)return
@@ -133,21 +134,30 @@ $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
 let upgradeRevision
-$('importGroups').onclick=async()=>{
+function clearUpgrade(){
+ upgradeRevision=null
+ $('importGroups').hidden=$('upgradeApps').hidden=true
+ $('upgradeChoices').replaceChildren()
+}
+$('upgradeChoices').onchange=buttons
+$('importApps').onclick=()=>applyUpgrade(true)
+$('importGroups').onclick=()=>applyUpgrade(false)
+async function applyUpgrade(apps){
  if(!upgradeRevision||waiting)return
  const revision=upgradeRevision
- upgradeRevision=null
- $('importGroups').hidden=true
- const result=await send('importGroups',revision)
+ const ids=Array.from($('upgradeChoices').querySelectorAll(':checked'),el=>Number(el.value))
+ if(apps&&!ids.length)return
+ clearUpgrade()
+ const result=await (apps?send('importApps',{revision,ids}):send('importGroups',revision))
  const out=$('upgradeReport')
  if(!result){out.hidden=true;return}
- if(result.canceled){out.hidden=true;return status('已取消导入，未更改分组')}
- out.textContent='已新增 '+result.added+' 个分组。备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
- status('分组导入完成')
+ if(result.canceled){out.hidden=true;return status('已取消导入，未更改应用库')}
+ const changes=apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'请重新预览后再导入分组。':' 个分组。'
+ out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
+ status(apps?'应用导入完成':'分组导入完成')
 }
 $('inspectUpgrade').onclick=async()=>{
- upgradeRevision=null
- $('importGroups').hidden=true
+ clearUpgrade()
  const out=$('upgradeReport')
  out.hidden=true
  out.textContent=''
@@ -168,6 +178,24 @@ $('inspectUpgrade').onclick=async()=>{
      summary('固定目录',pins,'同路径'))
  }else lines.push('未找到暂存库')
  lines.push('冲突统计包含旧库内部重复。未检查目标文件是否存在。')
+ if(result.appPlan){
+   const {entries,invalid,conflict}=result.appPlan
+   lines.push('应用候选 '+entries.length+'，跳过同名、同来源或同目标 '+conflict+'，类型、路径或参数不支持 '+invalid)
+   if(entries.length){
+     upgradeRevision=result.revision
+     for(const r of entries){
+       const label=document.createElement('label'),box=document.createElement('input')
+       box.type='checkbox'
+       box.value=r.id
+       const text=document.createElement('span')
+       text.textContent=r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
+       label.append(text,box)
+       $('upgradeChoices').append(label)
+     }
+     $('upgradeApps').hidden=false
+     buttons()
+   }
+ }
  if(result.plan){
    const {names,count,links,conflict,invalid,missing}=result.plan
    lines.push('可新增 '+count+' 个分组，关联 '+links+' 条本机成员。',

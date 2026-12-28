@@ -28,7 +28,11 @@ async function test(){
      dialog:{showMessageBox:async(_,options)=>{
        assert.equal(options.defaultId,0)
        assert.equal(options.cancelId,0)
-       assert.match(options.message,/新增 1 个分组和 1 条成员关系/)
+       if(options.title==='确认导入应用'){
+         assert.match(options.message,/检查所选 1 个入口/)
+         assert.match(options.detail,/shell:MyComputerFolder/)
+         assert(!options.detail.includes('RecycleBinFolder'))
+       }else assert.match(options.message,/新增 1 个分组和 1 条成员关系/)
        return {response:answers.shift()}
      },showOpenDialog:async(_,options)=>{
        assert.deepEqual([...options.properties],['openDirectory','dontAddToRecent'])
@@ -47,7 +51,7 @@ async function test(){
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
      if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{}}
-     assert(['inspectUpgrade','importGroups'].includes(op))
+     assert(['inspectUpgrade','importGroups','importApps'].includes(op))
      return action(event,op,value)
    })
    await page.addInitScript(()=>{window.control={invoke:window.invoke,changed(){},editing(){}}})
@@ -93,7 +97,28 @@ async function test(){
    assert(await apply.isHidden())
    assert(!await page.locator('#save').isDisabled())
    assert.deepEqual(answers,[])
+   db(old,"ALTER TABLE apps ADD COLUMN kind TEXT; INSERT INTO apps(id,name,source,kind) VALUES(8,'Computer','shell:MyComputerFolder','shell'),(9,'Trash','shell:RecycleBinFolder','shell')")
+   db(current,"ALTER TABLE apps ADD COLUMN kind TEXT; ALTER TABLE apps ADD COLUMN exe TEXT; ALTER TABLE apps ADD COLUMN args TEXT; ALTER TABLE apps ADD COLUMN cwd TEXT; ALTER TABLE apps ADD COLUMN review INTEGER DEFAULT 0; ALTER TABLE apps ADD COLUMN customIcon TEXT")
+   answers.push(0,1)
+   picks.push(old,old,old)
+   const add=page.locator('#importApps'),chosen=page.locator('#upgradeChoices input[value="8"]')
+   for(const expected of ['已取消导入','已新增 1 个应用']){
+     await button.click()
+     await chosen.waitFor()
+     assert(await add.isDisabled())
+     assert.equal(await page.locator('#upgradeChoices :checked').count(),0)
+     await chosen.check()
+     await add.click()
+     await page.locator(expected==='已取消导入'?'#status':'#upgradeReport').filter({hasText:expected}).waitFor()
+     assert.equal(reloads,expected==='已取消导入'?1:2)
+   }
+   await button.click()
+   await report.filter({hasText:'应用候选 1'}).waitFor()
+   assert.equal(await chosen.count(),0)
+   assert.equal(await page.locator('#upgradeChoices input[value="9"]').count(),1)
+   assert.deepEqual(answers,[])
    assert.deepEqual(errors,[])
+   console.log('PASS Chromium unchecked app selection, cancel, explicit one-item import and duplicate exclusion')
    console.log('PASS Chromium settings search, controller sender guard, picker, report, cancel, error, draft preservation, explicit group consent and refresh')
  }finally{close();await browser.close()}
 }
