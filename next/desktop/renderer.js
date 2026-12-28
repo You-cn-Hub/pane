@@ -485,6 +485,12 @@ $('search').onfocus=()=>highlight(true)
 $('search').onblur=()=>highlight()
 $('search').oninput=()=>{cursor=0;paint();$('basket').scrollTop=0}
 api.focusSearch(()=>{if(document.querySelector('dialog[open]'))return;$('search').focus();$('search').select()})
+function clearSearch(){
+ cursor=0
+ $('search').value=''
+ paint()
+ $('basket').scrollTop=0
+}
 $('search').onkeydown=e=>{
 
  if(e.isComposing||busy)return
@@ -492,7 +498,7 @@ $('search').onkeydown=e=>{
    e.preventDefault();cursor+=e.key==='ArrowDown'?1:-1;highlight(true)
  }
  if(e.key==='Enter'&&applications&&!e.repeat){e.preventDefault();$('items').querySelectorAll('.application')[cursor]?.click()}
- if(e.key==='Escape'){cursor=0;$('search').value='';paint();$('basket').scrollTop=0}
+ if(e.key==='Escape')clearSearch()
 }
 let placement={size:40,snap:true,auto:false,side:'right'},windowGesture=null,fileHoverUntil=0
 function moveHandle(handle){
@@ -574,10 +580,17 @@ function revealShelfHit(){
  const index=file?filtered().findIndex(r=>r.id===hit.id):state.pins.indexOf(hit.path)
  const row=$(file?'items':'pins').children[index]
  if(!row)return
+ if(file)row.onkeydown=e=>{
+   if(e.target!==row||e.key!=='Escape'||e.isComposing||e.keyCode===229||busy)return
+   e.preventDefault()
+   clearSearch()
+   $('search').focus()
+   note('已清空筛选，保留原有勾选')
+ }
  row.tabIndex=-1
  row.focus({preventScroll:true})
  row.scrollIntoView({block:'nearest'})
- note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path))
+ note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path)+(file?' · Esc 清空筛选':''))
 }
 api.layout((folded,shortcut,bar,settings)=>{
  stopWake()
