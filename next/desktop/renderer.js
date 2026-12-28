@@ -26,8 +26,8 @@ async function changeAppIcon(a){
  }catch(err){note(err.message)}
  finally{busy=false;paint()}
 }
-function appIcon(a){
- const tile=element('span',a.name.slice(0,1).toUpperCase(),'appIcon')
+function appIcon(a,existing=null){
+ const tile=existing||element('span',a.name.slice(0,1).toUpperCase(),'appIcon')
  const key=a.id+'|'+a.exe
  let entry=iconCache.get(key)
  if(!entry||entry.retryAt<=Date.now()){
@@ -36,7 +36,26 @@ function appIcon(a){
  }
  entry.request.then(src=>{
    if(iconCache.get(key)!==entry||!tile.isConnected)return
-   const failed=()=>{if(entry.retryAt===Infinity)entry.retryAt=Date.now()+5000}
+   const failed=()=>{
+     if(iconCache.get(key)!==entry)return
+     if(entry.retryAt===Infinity)entry.retryAt=Date.now()+5000
+     if(existing||!tile.isConnected)return
+     // Multiple views can display one app. Share the retry without retaining detached tiles.
+     if(!entry.waiting){
+       entry.waiting=new Set()
+       setTimeout(()=>{
+         if(iconCache.get(key)!==entry)return
+         const waiting=entry.waiting
+         delete entry.waiting
+         iconCache.delete(key)
+         for(const ref of waiting){
+           const node=ref.deref()
+           if(node?.isConnected&&node.getClientRects().length)appIcon(a,node)
+         }
+       },Math.max(0,entry.retryAt-Date.now()))
+     }
+     entry.waiting.add(new WeakRef(tile))
+   }
    if(!src?.startsWith('data:image/png'))return failed()
    const img=element('img');img.draggable=false;img.alt=''
    img.onerror=failed

@@ -330,7 +330,7 @@ const src=fs.readFileSync('./desktop/renderer.js','utf8')
  const make=tag=>({tag,isConnected:true,classList:{add(){}},replaceChildren(img){this.img=img},set src(v){if(v==='data:image/png;bad')this.onerror();else this.onload()}})
  const api={icon:async()=>++calls===1?'data:image/png;bad':'data:image/png;ok'}
  const code=src.slice(src.indexOf('const iconCache='),src.indexOf('const selected=new Set()'))
- const {appIcon,pruneIcons,iconCache}=vm.runInNewContext(code+'\n;({appIcon,pruneIcons,iconCache})',{Date:{now:()=>time},api,element:make})
+ const {appIcon,pruneIcons,iconCache}=vm.runInNewContext(code+'\n;({appIcon,pruneIcons,iconCache})',{Date:{now:()=>time},setTimeout:()=>{},api,element:make})
  ;(async()=>{
    const item={id:7,name:'Test',exe:'example.exe'}
    const a=appIcon(item)
@@ -394,4 +394,47 @@ const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.i
  console.log('PASS catalog defaults to no selection, AUMID filtering and existing app grouping')
  console.log('PASS repair UI selection, disabled rows, normal import reset')
 })()
+}
+
+{
+ const src=fs.readFileSync(path.join(__dirname,'desktop/renderer.js'),'utf8'),vm=require('node:vm')
+ const tasks=[],tick=()=>new Promise(done=>setImmediate(done))
+ let calls=0
+ const api={icon:async()=>++calls===2?'data:image/png;ok':null}
+ const element=()=>({isConnected:true,getClientRects(){return [1]},classList:{add(){}},
+   replaceChildren(img){this.img=img},set src(v){this.onload()}})
+ const code=src.slice(src.indexOf('const iconCache='),src.indexOf('const selected=new Set()'))
+ const {appIcon,pruneIcons}=vm.runInNewContext(code+'\n;({appIcon,pruneIcons})',
+   {api,element,setTimeout:(fn,delay)=>{assert(delay>=0&&delay<=5000);tasks.push(fn)}})
+ ;(async()=>{
+   const item={id:10,name:'Store',exe:''}
+   const first=appIcon(item),second=appIcon(item)
+   await tick()
+   assert.equal(tasks.length,1)
+   tasks.shift()()
+   await tick()
+   assert(first.img&&second.img)
+   assert.equal(calls,2)
+   const gone=appIcon({...item,id:11}),hidden=appIcon({...item,id:12})
+   await tick()
+   gone.isConnected=false
+   hidden.getClientRects=()=>[]
+   tasks.splice(0).forEach(fn=>fn())
+   await tick()
+   assert.equal(calls,4)
+   const bad=appIcon({...item,id:13})
+   await tick()
+   tasks.shift()()
+   await tick()
+   assert(!bad.img)
+   assert.equal(calls,6)
+   assert.equal(tasks.length,0)
+   const stale=appIcon({...item,id:14})
+   await tick()
+   pruneIcons([])
+   tasks.shift()()
+   assert(!stale.img)
+   assert.equal(calls,7)
+   console.log('PASS one shared automatic icon retry, no loops, hidden, detached and stale tiles skipped')
+ })()
 }
