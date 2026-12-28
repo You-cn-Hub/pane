@@ -128,6 +128,8 @@
  clock.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();clock.click()}}
  box.addEventListener('close',()=>{if(!box.open)dismiss()})
  window.addEventListener('resize',anchor)
+ new ResizeObserver(anchor).observe($('deck'))
+ api.dockReflow?.(()=>requestAnimationFrame(anchor))
  window.addEventListener('blur',()=>{if(docked())box.close()})
  document.addEventListener('pointerdown',e=>{
    if(docked()&&!clock.contains(e.target)&&!box.contains(e.target)){box.close();dismiss()}

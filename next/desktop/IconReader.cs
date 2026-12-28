@@ -49,7 +49,9 @@ public class IconReader {
    try{
      ExecuteInfo info=new ExecuteInfo();
      info.size=Marshal.SizeOf(typeof(ExecuteInfo));
-     info.mask=0x1|0x100|0x400; // IDLIST, NOASYNC, FLAG_NO_UI
+     // Namespace folders need their default shell verb. Plain IDLIST can return ERROR_INVALID_PARAMETER.
+     const uint invokeIdList=0x0000000c, noAsync=0x00000100, noUI=0x00000400;
+     info.mask=invokeIdList|noAsync|noUI;
      info.show=1;
      info.pidl=pidl;
      return ShellExecuteExW(ref info);

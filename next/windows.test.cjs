@@ -16,6 +16,10 @@ async function run(){
    const png=await require('./desktop/icons.cjs').resolve(systems[0],{})
    assert.match(png,/^data:image\/png;base64,iVBOR/)
    console.log('PASS native Windows Shell computer icon')
+   if(process.env.PANE_TEST_OPEN_SHELL==='1'){
+     for(const row of systems)await windows.open(row)
+     console.log('PASS real Windows Shell invocation for both namespace folders')
+   }
  }
  const store=await windows.catalog('store',(file,args,opts,done)=>{
    assert.match(file,/powershell\.exe$/i)

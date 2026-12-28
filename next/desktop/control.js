@@ -107,6 +107,7 @@ function populate(s,msg){
    if(toggles.includes(k))$(k).checked=v
  }
  $('hotkey').textContent=s.shortcut
+ $('release').textContent='Pane Next · '+s.release
  $('preview').hidden=true;raw=''
  update();status(msg||('已连接 · '+s.apps+' 个应用 · '+s.files+' 个暂存文件'))
 }

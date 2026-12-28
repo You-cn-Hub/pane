@@ -43,7 +43,10 @@ async function test(){
    assert(!JSON.stringify(await admin('view')).includes(token))
    const id=clients[0].id
    await admin('grant',{id,label:'test',grants:['pane_status']})
-   assert(!(await call('pane_status')).isError)
+   const version=require('./package.json').version.split('-')[0]
+   assert.equal(JSON.parse((await call('pane_status')).content[0].text).version,'P'+version.slice(2))
+   assert.equal((await (await post('initialize',{})).json()).result.serverInfo.version,version)
+   console.log('PASS MCP status and handshake match package version')
    assert((await call('pane_apps')).isError)
    const tune=args=>call('pane_preferences',args)
    assert((await tune({action:'read'})).isError)

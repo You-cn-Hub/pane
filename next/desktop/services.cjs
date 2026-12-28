@@ -1,4 +1,6 @@
 'use strict'
+const version=require('../package.json').version.split('-')[0]
+const label='P'+version.split('.').slice(1).join('.')
 const http=require('node:http'),path=require('node:path')
 const {DatabaseSync}=require('node:sqlite')
 const {randomBytes,createHash}=require('node:crypto')
@@ -134,7 +136,7 @@ function create({home,apps,launch,shelf,unread,mode,preferences,port=37849}){
    if(name==='pane_preferences')return tune(c,args)
    const {limit=20,offset=0}=args
    const list=rows=>['成功',{total:rows.length,items:rows.slice(offset,offset+limit)}]
-   if(name==='pane_status')return ['成功',{version:'P2.52',mode:mode()}]
+   if(name==='pane_status')return ['成功',{version:label,mode:mode()}]
    if(name==='pane_apps'){
      const q=(args.query||'').toLowerCase()
      return list(apps.list().filter(r=>JSON.parse(c.grants).includes('pane_apps')||permitted(c,r.id)).filter(r=>String(r.id)===q||r.name.toLowerCase().includes(q)).map(r=>({id:r.id,name:text(r.name),canLaunch:permitted(c,r.id)})))
@@ -161,7 +163,7 @@ function create({home,apps,launch,shelf,unread,mode,preferences,port=37849}){
    const ok=result=>({jsonrpc:'2.0',id,result})
    if(m.method==='initialize'){
      const v=m.params?.protocolVersion
-     return ok({protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'pane',version:'0.2.52'}})
+     return ok({protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'pane',version}})
    }
    if(m.method==='ping')return ok({})
    if(m.method==='tools/list'){
@@ -239,4 +241,4 @@ function create({home,apps,launch,shelf,unread,mode,preferences,port=37849}){
  }
  return {admin,resume,close(){closed=true;stop();db.close()}}
 }
-module.exports={create}
+module.exports={create,label}

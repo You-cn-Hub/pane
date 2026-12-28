@@ -52,7 +52,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
      const result=await request(op,value)
      if(result?.error||op==='preview'||op==='export')return result
      if(op==='save')configure(value.edge)
-     return {...result,edge:placement()}
+     return {...result,edge:placement(),release:require('./services.cjs').label}
    }catch(err){return {error:err.message}}
  })
  async function preferences(value){

@@ -345,7 +345,8 @@
    if(bar.hidden)return
    cancelAnimationFrame(frame)
    const total=strip.children.length
-   const count=Math.min(total,Math.max(1,Math.floor((innerWidth-(innerWidth<620?260:414))/pitch)))
+   const controls=innerWidth<420?244:innerWidth<620?340:414
+   const count=Math.min(total,Math.max(1,Math.floor((innerWidth-controls)/pitch)))
    rail.classList.toggle('solo',total===1)
    rail.style.width=count*pitch+'px'
    updateRegion()

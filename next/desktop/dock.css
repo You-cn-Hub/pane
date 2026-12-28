@@ -23,7 +23,7 @@
 #dots{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:88px;height:3px;background:#889ab755;border-radius:5px}
 #dots:after{content:"";display:block;width:24px;height:3px;border-radius:5px;background:var(--glow);box-shadow:0 0 6px var(--glow);transform:translateX(var(--progress))}
 #caption{position:absolute;bottom:calc(var(--size) * 1.55 + 62px);transform:translateX(-50%);padding:5px 13px;border-radius:10px;border:1px solid var(--stroke);background:var(--face);font-weight:600;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 6px #00112355;pointer-events:none}
-@media(max-width:619px){#clock,#deck #tint{display:none}#deck .joint{margin:0 3px}#deck{padding:0 6px}}
+@media(max-width:619px){#deck #tint{display:none}#deck .joint{margin:0 3px}#deck{padding:0 6px}}
 @media(prefers-reduced-motion:reduce){#launchers .appIcon{transition:none;transform:none!important}}
 
 #dock[data-skin="jade"]{--face:linear-gradient(#436f70f5,#184747f5 48%,#0c3035f5 52%,#16464bfa 94%,#489f96);--glow:#85ffcf;--stroke:#9effdc88;--muted:#c4ede3}
@@ -156,3 +156,21 @@ body[data-side=right] #edge:after{left:auto;right:1px}
 #deck #dockAdd:hover{background:color-mix(in srgb,var(--ink) 25%,transparent)}
 #dockNotice{position:absolute;bottom:calc(var(--size) + 4.6em);left:50%;transform:translateX(-50%);background:var(--face);color:var(--ink);border:thin solid var(--stroke);border-radius:.8em;padding:.55em 1em;max-width:85%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #dock.asleep #dockNotice{display:none}
+
+/* Keep notifications within reach when the work area narrows. */
+@media(max-width:619px){
+ #dock #deck #clock{width:56px;flex:none;font-size:16px;line-height:2.2;letter-spacing:0}
+ #clock small{display:none}
+ #dock #deck #clock:after{right:0;top:-.58em}
+}
+@media(max-width:419px){
+ #deck .joint{display:none}
+ #dock #deck #clock{width:32px;height:36px;display:grid;place-items:center;font-size:0}
+ #clock:before{content:"";width:22px;height:22px;background:currentColor;clip-path:path("M 11 1 A 2 2 0 0 1 13 3 Q 18 4 18 11 L 18 13 L 20 16 Q 20 17 19 17 L 3 17 Q 2 17 2 16 L 4 13 L 4 11 Q 4 4 9 3 A 2 2 0 0 1 11 1 M 8 18 A 3 3 0 0 0 14 18 Z")}
+ #deck #dockFilter{width:44px;gap:1px;font-size:12px}
+ #deck #panelKey{width:42px}
+ #deck #panelKey span{transform:scale(.8)}
+ #deck #prevPage,#deck #nextPage{width:20px}
+ #deck #customize,#deck #dockAdd{width:26px}
+ #dock #deck{padding-inline:4px}
+}
