@@ -2,7 +2,7 @@
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure){
- let panel,seq=0,editing=false
+ let panel,seq=0,editing=false,upgrade,inspecting=false
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
  })
@@ -35,17 +35,39 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
    current.webContents.setWindowOpenHandler(()=>({action:'deny'}))
    current.webContents.on('will-navigate',e=>e.preventDefault())
    current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
-   current.on('closed',()=>{if(panel===current){panel=null;editing=false}})
+   current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null}})
    current.loadFile(path.join(__dirname,'control.html'))
  }
  ipcMain.on('control-open',e=>{if(e.senderFrame===owner.webContents.mainFrame)open()})
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
-     if(op==='inspectUpgrade'){
-       const choice=await dialog.showOpenDialog(panel,{title:'选择已退出的旧版 PaneData',properties:['openDirectory','dontAddToRecent']})
-       if(choice.canceled||!choice.filePaths.length)return {canceled:true}
-       return await require('./upgrade.cjs')(choice.filePaths[0],app.getPath('userData'))
+     if(op==='inspectUpgrade'||op==='importGroups'){
+       if(inspecting)throw Error('请等待当前升级操作完成')
+       const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
+       upgrade=null
+       inspecting=true
+       try{
+         const inspect=require('./upgrade.cjs')
+         if(op==='inspectUpgrade'){
+           const choice=await dialog.showOpenDialog(panel,{title:'选择已退出的旧版 PaneData',properties:['openDirectory','dontAddToRecent']})
+           if(choice.canceled||!choice.filePaths.length||panel!==ownerPanel)return {canceled:true}
+           const source=choice.filePaths[0]
+           const result=await inspect(source,current)
+           if(result.plan?.count&&panel===ownerPanel)upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan}
+           return result
+         }
+         if(!pending||pending.ownerPanel!==panel||pending.current!==current||value!==pending.revision)throw Error('请重新预览旧版目录')
+         const {source,plan,revision}=pending
+         const choice=await dialog.showMessageBox(panel,{type:'question',title:'确认导入新分组',
+           message:'备份本机应用库后，新增 '+plan.count+' 个分组和 '+plan.links+' 条成员关系？',
+           detail:'来源：'+source+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',
+           buttons:['取消','备份并导入新分组'],defaultId:0,cancelId:0})
+         if(choice.response!==1||panel!==ownerPanel)return {canceled:true}
+         const result=await inspect.importGroups(source,current,revision)
+         if(!owner.isDestroyed())request('go','reload').catch(()=>{})
+         return result
+       }finally{inspecting=false}
      }
      if(op==='quit'){app.quit();return {}}
      if(op==='go'){

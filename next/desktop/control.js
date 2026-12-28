@@ -27,6 +27,7 @@ function buttons(){
  $('undo').disabled=waiting||!state?.backup
  $('reload').disabled=waiting
  $('inspectUpgrade').disabled=waiting
+ $('importGroups').disabled=waiting
 }
 async function send(op,value){
  if(waiting)return
@@ -131,7 +132,22 @@ async function load(op='read',value,msg){
 $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
+let upgradeRevision
+$('importGroups').onclick=async()=>{
+ if(!upgradeRevision||waiting)return
+ const revision=upgradeRevision
+ upgradeRevision=null
+ $('importGroups').hidden=true
+ const result=await send('importGroups',revision)
+ const out=$('upgradeReport')
+ if(!result){out.hidden=true;return}
+ if(result.canceled){out.hidden=true;return status('已取消导入，未更改分组')}
+ out.textContent='已新增 '+result.added+' 个分组。备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
+ status('分组导入完成')
+}
 $('inspectUpgrade').onclick=async()=>{
+ upgradeRevision=null
+ $('importGroups').hidden=true
  const out=$('upgradeReport')
  out.hidden=true
  out.textContent=''
@@ -152,6 +168,16 @@ $('inspectUpgrade').onclick=async()=>{
      summary('固定目录',pins,'同路径'))
  }else lines.push('未找到暂存库')
  lines.push('冲突统计包含旧库内部重复。未检查目标文件是否存在。')
+ if(result.plan){
+   const {names,count,links,conflict,invalid,missing}=result.plan
+   lines.push('可新增 '+count+' 个分组，关联 '+links+' 条本机成员。',
+     '跳过 · 同名 '+conflict+'，名称无效 '+invalid+'，成员缺失或不唯一 '+missing)
+   if(count){
+     lines.push('将新增：'+names.join('、'))
+     upgradeRevision=result.revision
+     $('importGroups').hidden=false
+   }
+ }
  out.textContent=lines.join('\n')
  out.hidden=false
  status('只读检查完成，未导入数据')

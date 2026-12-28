@@ -61,8 +61,9 @@
 <article id="backup" hidden>
 <h2>升级预览</h2>
 <div class="group"><div>检查旧版 PaneData<button id="inspectUpgrade">选择旧版目录</button></div></div>
-<p>请先退出旧版 Pane Next。只读比较应用、分组、排序和暂存记录，不复制文件或修改设置。</p>
+<p>请先退出旧版 Pane Next。选择目录只读预览。可另行确认导入新分组，仅关联本机已有应用。</p>
 <pre id="upgradeReport" role="status" hidden></pre>
+<button id="importGroups" hidden>仅导入无冲突的新分组…</button>
 <h2>配置文件</h2><div class="group">
 <label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>
