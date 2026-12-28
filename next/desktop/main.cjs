@@ -4,9 +4,69 @@ const fs=require('node:fs')
 const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
-let glass,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+const agentSession=require('./relay.cjs').relay()
+let services,controls,inbox,inboxTimer,quota,glass,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let dock=false,transparent=false,studio=false,watch=null,asleep=false
-function watchDock(enabled){
+const sidebar=require('./sidebar.cjs')
+let placement,dragWindow,sideWatch,sideDisplay
+function showSidebar(display){
+ const d=display||sidebar.monitor(placement,screen.getAllDisplays(),screen.getPrimaryDisplay())
+ sideDisplay=d.id
+ win.setBounds(sidebar.bounds(d.workArea,folded,placement))
+ const {width,height}=win.getBounds()
+ win.setShape(folded?[sidebar.strip(width,height,placement.side)]:[])
+}
+function watchSidebar(){
+ clearInterval(sideWatch)
+ if(dock||!placement.auto||placement.side==='free')return
+ const ready=sidebar.watch(folded)
+ sideWatch=setInterval(()=>{
+   if(!win||win.isDestroyed()||quitting){clearInterval(sideWatch);return}
+   const p=screen.getCursorScreenPoint(),b=win.getBounds()
+   const inside=sidebar.inside(p,b,folded,placement)
+   if(!ready(Date.now(),inside,dragWindow||picking||core.busy()||!win.isVisible()))return
+   win.webContents.send('auto-fold',!folded)
+ },100)
+}
+function sidebarAction(e,action,options){
+ if(e.senderFrame!==win.webContents.mainFrame||dock||picking||quitting)return
+ const p=screen.getCursorScreenPoint()
+ const current=()=>screen.getAllDisplays().find(d=>d.id===sideDisplay)
+ if(action==='start'){
+   const b=win.getBounds()
+   dragWindow={x:p.x-b.x,y:p.y-b.y}
+   return
+ }
+ if(action==='cancel'){
+   if(!dragWindow)return
+   dragWindow=null
+   showSidebar(current())
+   return
+ }
+ let next,display
+ if(action==='configure'&&options&&typeof options==='object'){
+   display=current()
+   next=sidebar.configure(placement,options)
+ }else if(dragWindow&&(action==='move'||action==='end')){
+   display=screen.getDisplayNearestPoint(p)
+   next=sidebar.move(display,p,dragWindow,folded,placement)
+   if(action==='move'){
+     win.setBounds(sidebar.bounds(display.workArea,folded,next))
+     return
+   }
+ }else return
+ dragWindow=null
+ try{
+   apps.sidebar.save(next)
+   placement=next
+ }catch{
+   win.webContents.send('sidebar-error')
+ }
+ showSidebar(display)
+ watchSidebar()
+ win.webContents.send('layout',folded,shortcut,false,placement)
+}
+function watchDock(enabled,delay=1050){
  clearInterval(watch)
  asleep=false
  if(!dock||studio||!enabled)return
@@ -17,9 +77,11 @@ function watchDock(enabled){
    const p=screen.getCursorScreenPoint(),r=win.getBounds()
    const near=position.nearDock(p,r,bounds,asleep)
    if(near||picking)outside=Date.now()
-   const hide=Date.now()-outside>1050
+   const hide=Date.now()-outside>delay
+   if(hide)delay=1050
    if(asleep!==hide){
      asleep=hide
+     win.setShape([])
      if(hide)glass?.hide()
      passThrough(hide)
      win.webContents.send('sleep',hide)
@@ -29,7 +91,7 @@ function watchDock(enabled){
 function passThrough(value){
  if(transparent===value)return
  transparent=value
- win.setIgnoreMouseEvents(value,{forward:true})
+ win.setIgnoreMouseEvents(value)
 }
 function layout(value,display,bar=false){
  dock=!!bar&&!value
@@ -39,8 +101,11 @@ function layout(value,display,bar=false){
  folded=!!value
  const monitor=display||screen.getDisplayMatching(win.getBounds())
  passThrough(false)
- win.setBounds(position(monitor.workArea,folded,dock,studio))
- win.webContents.send('layout',folded,shortcut,dock)
+ dragWindow=null
+ if(dock){win.setShape([]);win.setBounds(position(monitor.workArea,folded,dock,studio))}
+ else showSidebar(display)
+ watchSidebar()
+ win.webContents.send('layout',folded,shortcut,dock,placement)
  win.showInactive()
 }
 function reveal(){
@@ -62,7 +127,29 @@ async function handle(event,msg){
  if(picking||core.busy())throw Error('请等待当前操作完成')
  const {op,target,ids,paths,mode,raw,token,choice}=msg
  let request,report
- if(op==='auditApps'){
+ async function importLinks(files,unreadable=0){
+   const rows=await apps.inspect(files)
+   const valid=[],skipped=[]
+   for(const [i,row] of rows.entries()){
+     if(row.error)skipped.push(row.name+' · '+row.error)
+     else valid.push(i)
+   }
+   const result=valid.length?apps.commit(rows,valid,msg.groupId??0):{notice:'未导入应用',cancelled:true}
+   if(unreadable)result.notice+=' · 不可读目录 '+unreadable+' 个'
+   if(skipped.length)result.notice+=' · 跳过 '+skipped.length+' 项（'+skipped[0]+'）'
+   return result
+ }
+ if(op==='catalog'){
+   picking=true
+   try{
+     pendingScan=await apps.catalog(msg.kind)
+     return {scan:pendingScan,catalog:msg.kind,token:++scanId}
+   }finally{picking=false}
+ }else if(op==='renameEntry'){
+   if(!Number.isSafeInteger(ids?.[0]))throw Error('无效入口')
+   apps.rename(ids[0],msg.title)
+   request={op:'list'}
+ }else if(op==='auditApps'){
    picking=true
    try{
      const rows=await apps.audit()
@@ -95,22 +182,22 @@ async function handle(event,msg){
        let roots=[app.getPath('desktop')]
        if(process.env.PUBLIC)roots.push(path.join(process.env.PUBLIC,'Desktop'))
        let found=op==='desktop'?await launcher.scan(roots,false):null
-       if(!found?.files.length){
+       if(op==='folder'){
          const counts=new Map()
          for(const item of apps.list()){
+           if(!item.exe)continue
            const dir=path.dirname(item.source)
            counts.set(dir,(counts.get(dir)||0)+1)
          }
          const preferred=[...counts].filter(([dir,n])=>n>1&&/^[a-z]:/i.test(dir)&&fs.existsSync(dir)).sort((a,b)=>b[1]-a[1])[0]
          const d=await dialog.showOpenDialog(win,{properties:['openDirectory'],defaultPath:preferred?.[0]||roots[0],
-           title:found?'桌面未找到快捷方式，请选择存放目录（含子目录）':'导入本目录及子目录的快捷方式'})
+           title:'直接导入本目录及子目录的快捷方式'})
          if(d.canceled)return null
          found=await launcher.scan(d.filePaths,true)
        }
-       if(found.errors.length)await dialog.showMessageBox(win,{message:'部分目录不可读',detail:found.errors.slice(0,8).join('\n')})
-       if(!found.files.length)throw Error('未找到 .lnk 快捷方式，请选其他文件夹')
-       pendingScan=await apps.inspect(found.files)
-       return {scan:pendingScan.map(({name,exe,source,error,status})=>({name,exe,source,error,status})),token:++scanId}
+       if(!found.files.length)throw Error(found.errors.length?'目录不可读或没有可导入的快捷方式':'未找到 .lnk 快捷方式，请选其他文件夹')
+       report=await importLinks(found.files,found.errors.length)
+       request={op:'list'}
      }finally{picking=false}
    }else{
      const id=ids?.[0]
@@ -120,7 +207,9 @@ async function handle(event,msg){
      if(op==='moveApp'){apps.move(id,ids[1],msg.after===true);request={op:'list'}}
      else if(op==='favoriteApp'){apps.toggle(id);request={op:'list'}}
      else if(op==='removeApp'){apps.remove(id);request={op:'list'}}
-     else if(!fs.statSync(r.exe,{throwIfNoEntry:false})?.isFile()){
+     else if(op==='showApp'&&!r.exe)throw Error('此入口没有可定位的程序文件')
+     else if(!r.exe&&!['shell','store'].includes(r.kind))throw Error('无效的应用记录')
+     else if(r.exe&&!fs.statSync(r.exe,{throwIfNoEntry:false})?.isFile()){
        picking=true
        try{
          const fixed=await apps.repair(id,async(old,next)=>{
@@ -139,12 +228,26 @@ async function handle(event,msg){
      }
      else if(op==='showApp'){shell.showItemInFolder(r.exe);return null}
      else{
-       picking=true
        try{
-         const answer=await dialog.showMessageBox(win,{message:'启动 '+r.name+'？',detail:r.exe+'\n参数：'+(r.args||'无')+'\n工作目录：'+r.cwd,buttons:['取消','启动'],defaultId:0,cancelId:0})
-         if(answer.response===1)await launcher.launch(r)
-         return null
-       }finally{picking=false}
+         if(r.review){
+           picking=true
+           try{
+             const answer=await dialog.showMessageBox(win,{type:'question',message:'首次核对旧快捷方式 · '+r.name,
+               detail:[r.source,r.exe,'参数：'+r.args,'工作目录：'+r.cwd,'仅信任已确认来源的启动方式。以后单击直接启动。'].join('\n'),
+               buttons:['取消','信任并启动'],defaultId:0,cancelId:0})
+             if(answer.response!==1)return null
+             apps.approveLaunch(r)
+           }finally{picking=false}
+         }
+         if(r.kind==='shell'||r.kind==='store')await require('./windows.cjs').open(r)
+         else await launcher.launch(r)
+       }
+       catch(e){
+         picking=true
+         try{await dialog.showMessageBox(win,{type:'warning',message:'启动失败 · '+r.name,detail:e.message})}
+         finally{picking=false}
+       }
+       return null
      }
    }
  }else if(op==='export'){
@@ -152,7 +255,7 @@ async function handle(event,msg){
    try{
      const {parseConfig}=await import('./config.mjs')
      const body=JSON.stringify(parseConfig(raw))
-     const result=await dialog.showSaveDialog(win,{defaultPath:'Pane-Settings-'+Date.now()+'.json',filters:[{name:'JSON',extensions:['json']}]})
+     const result=await dialog.showSaveDialog(controls?.getWindow()?.isVisible()?controls.getWindow():win,{defaultPath:'Pane-Settings-'+Date.now()+'.json',filters:[{name:'JSON',extensions:['json']}]})
      if(result.canceled)return false
      if(!/\.json$/i.test(result.filePath))throw Error('请使用 .json 文件名')
      await fs.promises.writeFile(result.filePath,body,{flag:'wx',mode:0o600})
@@ -165,11 +268,12 @@ async function handle(event,msg){
      if(op==='pick' && process.platform==='win32'){
        const execFile=require('node:util').promisify(require('node:child_process').execFile)
        const owner=win.getNativeWindowHandle().readUInt32LE(0).toString()
-       const {stdout}=await execFile(path.join(__dirname,'Picker.exe'),[owner],{windowsHide:true,encoding:'utf8'})
+       const {stdout}=await execFile(path.join(__dirname,'Picker.exe'),msg.appsOnly===true?[owner,'apps']:[owner],{windowsHide:true,encoding:'utf8'})
        if(!stdout)return null
        result={filePaths:stdout.split('\n')}
      }else result=await dialog.showOpenDialog(win,{properties:op==='pin'?['openDirectory']:['openFile','multiSelections']})
      if(result.canceled)return null
+     if(op==='pick'&&msg.appsOnly===true&&result.filePaths.some(f=>!/[.](exe|lnk)$/i.test(f)))throw Error('请选择 EXE 程序或 LNK 快捷方式')
      request={op:op==='pin'?'pin':'drop',paths:result.filePaths}
    }finally{picking=false}
  }else if(op==='openItem'||op==='locate'){
@@ -188,12 +292,11 @@ async function handle(event,msg){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
  if(request.op==='drop'&&!request.target&&Array.isArray(request.paths)){
-   const links=request.paths.filter(f=>typeof f==='string'&&/\.lnk$/i.test(f)&&path.isAbsolute(f))
+   const links=request.paths.filter(f=>typeof f==='string'&&(/\.lnk$/i.test(f)||(msg.appDrop===true&&/\.exe$/i.test(f)))&&path.isAbsolute(f))
    if(links.length){
      picking=true
      try{
-       report=await apps.add(links)
-       if(report.skipped.length)await dialog.showMessageBox(win,{message:report.notice,detail:report.skipped.slice(0,12).join('\n')})
+       report=await importLinks(links)
        request.paths=request.paths.filter(f=>!links.includes(f))
      }finally{picking=false}
    }
@@ -201,11 +304,12 @@ async function handle(event,msg){
  const state=await core.request(request)
  state.apps=apps.list()
  state.groups=apps.groups()
- if(report){state.notice=report.notice;state.imported=!report.repaired;state.group=report.group||0}
+ state.templates=apps.guide?.templates
+ if(report){state.notice=report.notice;state.imported=!report.repaired&&!report.cancelled;state.group=report.group||0}
  if(state.pins)pins=state.pins.filter(p=>!state.disabled.includes(p))
  return state
 }
-if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))){
+if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))||process.argv.includes('--pane-self-test')){
  const data=process.argv.includes('--pane-self-test')?fs.mkdtempSync(path.join(require('os').tmpdir(),'pane-test-')):path.join(path.dirname(process.execPath),'PaneData')
  try{
    fs.mkdirSync(data,{recursive:true})
@@ -222,28 +326,92 @@ else{
  app.on('second-instance',()=>{if(win)reveal()})
  app.whenReady().then(async()=>{
    apps=launcher.library(app.getPath("userData"),shell)
+   let welcome=apps.guide.welcome&&!process.argv.includes('--pane-self-test')
+   placement=apps.sidebar.load()
    core=bridge(path.join(app.getPath('userData'),'p2-shelf'))
    const img=icon()
    win=new BrowserWindow({...position(screen.getPrimaryDisplay().workArea,false),show:false,frame:false,transparent:true,
-    resizable:false,alwaysOnTop:true,skipTaskbar:true,icon:img,
+    hasShadow:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,icon:img,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
    win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
    win.webContents.on('will-navigate',e=>e.preventDefault())
    win.on('close',e=>{if(!quitting){e.preventDefault();layout(true)}})
    ipcMain.handle('pane',handle)
+   controls=require('./controller.cjs')(win,img,reveal,()=>placement,options=>{
+     const next=sidebar.configure(placement,options)
+     if(next.size===placement.size&&next.auto===placement.auto&&next.snap===placement.snap)return
+     apps.sidebar.save(next)
+     placement=next
+     if(!dock){showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)}
+   })
+   const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
+   inbox=require('./inbox.cjs').create({dir:inboxHome,safeStorage:require('electron').safeStorage,onChange:s=>{
+     if(!win.isDestroyed()&&!quitting)win.webContents.send('inbox-changed',s)
+   }})
+   ipcMain.handle('inbox',async(e,op,value)=>{
+     if(e.senderFrame!==win.webContents.mainFrame||quitting)throw Error('无效窗口')
+     try{return await inbox.action(op,value)}
+     catch(err){return {failure:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机存储权限'}}
+   })
+   inboxTimer=setInterval(()=>inbox.refresh(),30000)
+   inbox.refresh()
+   services=require('./services.cjs').create({
+     home:app.getPath('userData'),apps,preferences:controls.preferences,
+     mode:()=>dock?'Dock':folded?'folded':'Pane',
+     shelf:async()=> (await core.request({op:'ai-shelf'})).rows,
+     unread:async()=> (await inbox.action('list')).items,
+     launch:r=>['shell','store'].includes(r.kind)?require('./windows.cjs').open(r):launcher.launch(r)
+   })
+   await services.resume()
+   ipcMain.handle('service-access',async(e,op,value)=>{
+     const panel=controls?.getWindow()
+     if(!panel||panel.isDestroyed()||e.senderFrame!==panel.webContents.mainFrame||quitting)throw Error('无效窗口')
+     try{return await services.admin(op,value)}catch(e){return {error:e.message}}
+   })
+   ipcMain.handle('agent',(e,action,value,token)=>{
+     if(e.senderFrame!==win.webContents.mainFrame||quitting||!Number.isSafeInteger(token))throw Error('无效窗口')
+     if((folded||dock)&&action!=='disconnect')return {status:'请打开侧栏'}
+     return agentSession(action,value,item=>{
+       if(!win.isDestroyed()&&e.senderFrame===win.webContents.mainFrame)e.sender.send('agent-item',token,item)
+     })
+   })
+   for(const event of ['render-process-gone','did-start-loading','destroyed']){
+     win.webContents.on(event,()=>agentSession('disconnect'))
+   }
+   quota=require('./quota.cjs').session(async()=>{
+     if(picking)return null
+     picking=true
+     try{
+       const selected=await dialog.showOpenDialog(win,{
+         title:'选择已登录的官方 codex.exe，仅查询订阅额度',
+         filters:[{name:'Codex CLI',extensions:['exe']}],properties:['openFile']})
+       return selected.canceled?null:selected.filePaths[0]
+     }finally{picking=false}
+   })
+   ipcMain.handle('quota',(e,action)=>{
+     if(e.senderFrame!==win.webContents.mainFrame||quitting)throw Error('无效窗口')
+     if((dock||folded)&&action!=='disconnect')return {status:'offline',connected:false}
+     return quota(action)
+   })
+   win.webContents.on('render-process-gone',()=>quota('disconnect'))
+   win.webContents.on('did-start-loading',()=>quota('disconnect'))
+   win.on('closed',()=>quota('disconnect'))
    ipcMain.handle('changeIcon',async(event,id)=>{
      if(event.senderFrame!==win.webContents.mainFrame||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
      picking=true
      try{
        const icons=require('./icons.cjs')
        const item=apps.get(id)
-       const choice=await dialog.showMessageBox(win,{
+       const choice=await dialog.showMessageBox(win,!item.exe?{
+         message:'设置图标 · '+item.name,buttons:['选择图片或程序','恢复系统图标','取消'],cancelId:2,defaultId:2
+       }:{
          message:'设置图标 · '+item.name,
          detail:'当前：'+icons.iconMode(item.customIcon)+'\n如果快捷方式显示了通用图标，可以改用 EXE 图标。选择新来源会替换当前设置。',
          buttons:['选择图片或程序','优先使用 EXE 图标','恢复自动提取','取消'],cancelId:3,defaultId:3
        })
+       if(!item.exe&&choice.response===2)return false
        if(![0,1,2].includes(choice.response))return false
-       let src=choice.response===1?icons.EXE_ICON:null
+       let src=item.exe&&choice.response===1?icons.EXE_ICON:null
        if(choice.response===0){
          const result=await dialog.showOpenDialog(win,{title:'仅提取图标，不会启动程序',properties:['openFile'],filters:[{name:'图标、图片或程序',extensions:['png','ico','jpg','jpeg','exe']}]})
          if(result.canceled)return false
@@ -266,32 +434,71 @@ else{
    win.on('minimize',glass.hide)
    win.on('closed',glass.close)
    win.webContents.on('render-process-gone',glass.hide)
+   let panelBlur=0
+   function syncPanelGlass(){
+     if(dock||folded||quitting||!panelBlur)return
+     const {width,height}=win.getBounds()
+     glass.update({width,height,side:placement.side,blur:panelBlur})
+   }
+   win.on('move',syncPanelGlass)
+   win.on('resize',syncPanelGlass)
+   win.on('restore',syncPanelGlass)
+   win.on('show',syncPanelGlass)
    ipcMain.on('glass',(e,rect)=>{
-     if(e.senderFrame!==win.webContents.mainFrame||!dock||asleep||quitting)return
-     if(!canBlur&&rect?.blur)e.sender.send('glass-unavailable')
-     glass.update(rect)
+     if(e.senderFrame!==win.webContents.mainFrame||quitting)return
+     if(rect?.panel===true){
+       if(dock||folded)return
+       panelBlur=Number.isInteger(rect.blur)&&rect.blur>0&&rect.blur<=100?rect.blur:0
+       if(!canBlur&&panelBlur)e.sender.send('glass-unavailable')
+       if(panelBlur)syncPanelGlass()
+       else glass.hide()
+       return
+     }
+     // Dock uses only the renderer surface. DWM acrylic paints square corners.
+   })
+   ipcMain.handle('finish-guide',(e,status,names)=>{
+     if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
+     welcome=false
+     const added=apps.guide.finish(status,names)
+     return {added,groups:apps.groups()}
    })
    ipcMain.on('dock',(e,value)=>{
+     if(welcome)return
      if(e.senderFrame===win.webContents.mainFrame&&!picking)layout(false,null,value===true)
    })
-   ipcMain.on('appearance',(e,open,auto)=>{
+   ipcMain.on('appearance',(e,open,auto,delay)=>{
      if(!dock||e.senderFrame!==win.webContents.mainFrame)return
-     if(studio!==(open===true)){
-       studio=open===true
+     const next=open==='inbox'?'inbox':open===true
+     if(studio!==next){
+       studio=next
+       win.setShape([])
        const area=screen.getDisplayMatching(win.getBounds()).workArea
        win.setBounds(position(area,false,true,studio))
      }
      passThrough(false)
-     watchDock(auto===true)
+     watchDock(auto===true,delay===2500?2500:1050)
    })
-   ipcMain.on('pass',(e,value)=>{
-     if(dock&&!asleep&&e.senderFrame===win.webContents.mainFrame)passThrough(value===true)
+   // Use the native window region. Full-screen windows can suppress forwarded mousemove.
+   ipcMain.on('dock-region',(e,geometry)=>{
+     if(!dock||studio===true||asleep||quitting||e.senderFrame!==win.webContents.mainFrame)return
+     const rows=position.dockRegion(win.getBounds(),geometry)
+     if(rows)win.setShape(rows)
    })
-   ipcMain.on('fold',(e,value)=>{if(e.sender===win.webContents&&!picking)layout(value)})
+   ipcMain.on('sidebar',sidebarAction)
+   ipcMain.on('fold',(e,value,automatic)=>{
+     if(e.senderFrame!==win.webContents.mainFrame||picking||dock)return
+     if(automatic){
+       if(dragWindow||value===folded||!placement.auto||placement.side==='free'||core.busy())return
+       const p=screen.getCursorScreenPoint(),b=win.getBounds()
+       const inside=sidebar.inside(p,b,folded,placement)
+       if(inside!==folded)return
+     }
+     layout(value===true,screen.getDisplayMatching(win.getBounds()))
+   })
    tray=new Tray(img)
    tray.setToolTip('Pane Next')
    tray.on('click',reveal)
-   tray.setContextMenu(Menu.buildFromTemplate([{label:'显示暂存架',click:reveal},{label:'收起',click:()=>layout(true)},{label:'退出 Pane',click:()=>app.quit()}]))
+   tray.setContextMenu(Menu.buildFromTemplate([{label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},{label:'退出 Pane',click:()=>app.quit()}]))
    for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
@@ -302,11 +509,11 @@ else{
        const home=app.getPath('userData')
        const link=path.join(home,'test.lnk')
        if(!shell.writeShortcutLink(link,{target:process.execPath}))throw Error('shortcut')
-       await new Promise(resolve=>setTimeout(resolve,700))
+       layout(false)
+       await win.webContents.executeJavaScript("firstLoad.then(()=>document.getElementById('files').click())")
        const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
-       const actions=await win.webContents.executeJavaScript("window.pane.list('glass').then(()=>document.getElementById('reload').click())")
-       await new Promise(resolve=>setTimeout(resolve,600))
+       await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
        if(!['启动','打开','定位'].every(t=>ui.includes(t)))throw Error(ui)
        const calls=[]
@@ -322,10 +529,18 @@ else{
      return
    }
    layout(false,null,dock)
+   if(welcome){
+     win.focus()
+     win.webContents.send('welcome')
+   }
  }).catch(e=>{dialog.showErrorBox('Pane 启动失败',e.message);app.exit(1)})
  app.on('before-quit',e=>{
    if(core?.busy()||picking){e.preventDefault();dialog.showErrorBox('Pane','当前操作结束后再退出');return}
    quitting=true
+   services?.close()
+   clearInterval(inboxTimer);inbox?.close()
+   quota?.('disconnect')
+   agentSession('disconnect')
    glass?.close()
    clearInterval(watch)
    globalShortcut.unregisterAll()

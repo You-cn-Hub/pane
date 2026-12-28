@@ -12,7 +12,62 @@ public class IconReader {
    try{using(Icon icon=Icon.FromHandle(h))return icon.ToBitmap();}
    finally{DestroyIcon(h);}
  }
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct FileInfo {
+   public IntPtr icon;
+   public int index;
+   public uint attributes;
+   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string display;
+   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)] public string type;
+ }
+ [StructLayout(LayoutKind.Sequential)]
+ struct ExecuteInfo {
+   public int size;
+   public uint mask;
+   public IntPtr window,verb,file,parameters,directory;
+   public int show;
+   public IntPtr instance,pidl,className,classKey;
+   public uint hotKey;
+   public IntPtr icon,process;
+ }
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern int SHParseDisplayName(string name,IntPtr context,out IntPtr pidl,uint flags,out uint attrs);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern IntPtr SHGetFileInfoW(IntPtr pidl,uint attrs,out FileInfo info,uint size,uint flags);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern bool ShellExecuteExW(ref ExecuteInfo info);
+ static IntPtr Item(string name){
+   if(name!="shell:MyComputerFolder"&&name!="shell:RecycleBinFolder"&&
+      !System.Text.RegularExpressions.Regex.IsMatch(name,@"\Ashell:AppsFolder\\[A-Za-z0-9.-]{3,50}_[A-Za-z0-9]{13}![A-Za-z0-9][A-Za-z0-9.-]{0,63}\z"))return IntPtr.Zero;
+   IntPtr pidl;
+   uint attrs;
+   return SHParseDisplayName(name,IntPtr.Zero,out pidl,0,out attrs)<0?IntPtr.Zero:pidl;
+ }
+ static bool OpenItem(string name){
+   IntPtr pidl=Item(name);
+   if(pidl==IntPtr.Zero)return false;
+   try{
+     ExecuteInfo info=new ExecuteInfo();
+     info.size=Marshal.SizeOf(typeof(ExecuteInfo));
+     info.mask=0x1|0x100|0x400; // IDLIST, NOASYNC, FLAG_NO_UI
+     info.show=1;
+     info.pidl=pidl;
+     return ShellExecuteExW(ref info);
+   }finally{Marshal.FreeCoTaskMem(pidl);}
+ }
+ static Bitmap ItemIcon(string name){
+   IntPtr pidl=Item(name);
+   if(pidl==IntPtr.Zero)return null;
+   try{
+     FileInfo info;
+     if(SHGetFileInfoW(pidl,0,out info,(uint)Marshal.SizeOf(typeof(FileInfo)),0x100|0x8)==IntPtr.Zero||info.icon==IntPtr.Zero)return null;
+     try{using(Icon icon=Icon.FromHandle(info.icon))return icon.ToBitmap();}
+     finally{DestroyIcon(info.icon);}
+   }finally{Marshal.FreeCoTaskMem(pidl);}
+ }
+ [STAThread]
  static int Main(string[] args){
+   if(args.Length==2&&args[0]=="--open-item")return OpenItem(args[1])?0:1;
    if(args.Length==0){
      var input=new System.IO.StreamReader(Console.OpenStandardInput(),System.Text.Encoding.ASCII);
      var output=new System.IO.StreamWriter(Console.OpenStandardOutput(),System.Text.Encoding.ASCII);
@@ -23,7 +78,7 @@ public class IconReader {
        try{
          string[] pair=line.Split(':');
          string path=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(pair[1]));
-         using(Bitmap b=Read(path,int.Parse(pair[0])))
+         using(Bitmap b=path.StartsWith("shell:",StringComparison.Ordinal)?ItemIcon(path):Read(path,int.Parse(pair[0])))
          using(var ms=new System.IO.MemoryStream()){
            if(b!=null){b.Save(ms,ImageFormat.Png);result=Convert.ToBase64String(ms.ToArray());}
          }

@@ -29,12 +29,21 @@
 #dock[data-skin="jade"]{--face:linear-gradient(#436f70f5,#184747f5 48%,#0c3035f5 52%,#16464bfa 94%,#489f96);--glow:#85ffcf;--stroke:#9effdc88;--muted:#c4ede3}
 #dock[data-skin="violet"]{--face:linear-gradient(#806999f5,#4e3767fa 48%,#301f4bfa 52%,#342653f5 94%,#9b86ca);--glow:#ffc4f3;--stroke:#e8ceff99;--muted:#eddfff}
 #rail{touch-action:none;user-select:none;position:relative;clip-path:inset(-90px 0 -10px);flex:none}
+#rail.solo{clip-path:none}
+#rail:not(.dragging) #launchers button:hover .appIcon{pointer-events:auto}
+#launchers .appIcon img{pointer-events:none;-webkit-user-drag:none}
 #rail.dragging #launchers button{cursor:grabbing}
 #launchers{width:max-content;will-change:transform}
 #deck button:disabled{opacity:.32;cursor:default}
 #deck #customize{font:21px "Segoe UI Symbol";width:32px}
 #dock.asleep #deck{transform:translate(-50%,125%);opacity:0;pointer-events:none}
-#dock.asleep:after{content:"";position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:88px;height:4px;border-radius:10px;background:var(--glow);box-shadow:0 0 5px #203754b0}
+#dock.asleep:after,#edge:after{content:"";position:absolute;pointer-events:none;border-radius:10px;background:var(--glow,#fff);box-shadow:0 0 5px #203754b0;--line-weight:4px}
+#dock.asleep:after{bottom:1px;left:50%;transform:translateX(-50%);width:88px;height:var(--line-weight)}
+#edge:after{width:var(--line-weight);inset-block:6px;left:calc(50% - var(--line-weight)/2)}
+body[data-side=left] #edge:after{left:1px}
+body[data-side=right] #edge:after{left:auto;right:1px}
+@media(prefers-reduced-motion:no-preference){#edge:after{animation:line-in .2s ease-out}}
+@keyframes line-in{from{transform:scaleY(.35);opacity:0}to{transform:scaleY(1);opacity:1}}
 #studio{position:absolute;bottom:138px;width:min(354px,95vw);left:50%;transform:translateX(-50%);max-height:calc(100vh - 148px);overflow:auto;background:#142034fa;color:#f5faff;border:1px solid #bfe0ff55;border-radius:20px;box-shadow:0 7px 20px #08152977;padding:18px;display:grid;gap:14px}
 #studio strong{margin-right:auto;font-size:17px}
 #studio button{background:#263751;border:1px solid #5b728e;color:white;padding:6px 10px}
@@ -74,7 +83,7 @@
 
 #launchers button:focus-visible{outline:2px solid var(--glow);outline-offset:-3px;border-radius:14px}
 
-/* A separate native surface behind the rail supplies the desktop backdrop. */
+/* The rounded Dock paints its own glass surface. */
 #dock:is([data-skin=crystal],[data-skin=smoke]){
  --ink:#f9fcff;--muted:#f4f8ff;--glow:#fff;--stroke:#ffffff52;
  --face:linear-gradient(150deg,#35424eea,#1b232feb);
@@ -89,9 +98,10 @@
  background:
   radial-gradient(ellipse 68% 105% at 15% -36%,#ffffff4d,transparent 87%),
   linear-gradient(116deg,#ffffff12,transparent 31%,transparent 73%,#ffffff0c),
+  linear-gradient(rgba(var(--glass-tint),var(--frost)),rgba(var(--glass-tint),var(--frost))),
   rgba(var(--glass-tint),var(--glass-fill));
  box-shadow:inset 0 1px 0 #ffffff80,inset 0 -1px 0 #ffffff30,inset 1px 0 2px #fff3,
-   inset -1px 0 2px #fff2,0 5px 12px #0d18242e,0 1px 3px #121d301a;
+   inset -1px 0 2px #fff2;
  backdrop-filter:blur(var(--glass-softness,0px)) saturate(120%);
 }
 #dock:is([data-skin=crystal],[data-skin=smoke]) #deck:before{
@@ -120,7 +130,7 @@
 #oldFinishes{display:flex;gap:6px;margin-top:6px}
 #oldFinishes button{flex:1}
 #legacy summary{color:#d5deea;cursor:pointer;font-size:12px}
-#glassWarning{color:#ffdeac}
+
 #studio [hidden]{display:none}
 
 #studio .line{gap:5px}
@@ -138,3 +148,11 @@
 #studio label{font-size:13px}
 #studio input[type=range]{margin:0}
 #studio #legacy{font-size:12px}
+
+/* Keep the add action outside the moving app strip. */
+#deck:has(#dockAdd:not([hidden])){padding-inline:.5em}
+#deck:has(#dockAdd:not([hidden])) .joint{margin-inline:.2em}
+#deck #dockAdd{font-size:1.55em;width:1.48em;height:1.48em;border-radius:.45em;background:color-mix(in srgb,var(--ink) 12%,transparent);line-height:1}
+#deck #dockAdd:hover{background:color-mix(in srgb,var(--ink) 25%,transparent)}
+#dockNotice{position:absolute;bottom:calc(var(--size) + 4.6em);left:50%;transform:translateX(-50%);background:var(--face);color:var(--ink);border:thin solid var(--stroke);border-radius:.8em;padding:.55em 1em;max-width:85%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#dock.asleep #dockNotice{display:none}

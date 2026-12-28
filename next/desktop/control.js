@@ -1,0 +1,221 @@
+'use strict'
+const $=id=>document.getElementById(id)
+const pages=[
+ ['look','外观','调整 Pane 与 Dock 的主题和玻璃效果。','M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 3v18 M15 7v10 M18 10v4','玻璃 透明 模糊 主题 颜色'],
+ ['dock','Dock','调整程序坞的图标、滚动和自动隐藏。','M3 6h18v12H3z M7 10v4 M12 10v4 M17 10v4','程序坞 图标 大小 惯性 滚动 自动隐藏'],
+ ['pane','Pane','调整侧栏收起后的线段与唤起方式。','M3 4h18v16H3z M14 4v16 M17 9v6','侧栏 线段 悬浮 吸附 快捷键 收起 延迟'],
+ ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI A2A Codex'],
+ ['tune','AI 调校','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','提示词 复制 问答 个性化 配置 偏好'],
+ ['access','AI 接口','管理本机 MCP 连接。此页更改立即生效。','M9 3v5M15 3v5M5 8h14v3a7 7 0 0 1-14 0z M12 18v3','MCP 权限 密钥 调用记录 客户端'],
+ ['quick','快捷操作','选择操作，或在左上角输入命令。','M4 6l6 6-6 6 M12 18h8','命令'],
+ ['backup','备份与恢复','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复']
+]
+const shortcuts=[
+ ['应用列表','apps','apps'],['暂存架','files','files'],['信息中心','inbox','openInbox'],['通知与邮箱','mail','sourceSettings'],
+ ['添加应用','add','add'],['添加文件','file','file'],['新建分组','group','newGroup'],['导入桌面','desktop','desktop'],
+ ['导入文件夹','folder','folder'],['系统入口','system','systemEntries'],['商店应用','store','storeEntries'],['检查失效','audit','auditApps'],
+ ['固定目的地','pin','pin'],['刷新列表','reload','reload'],['Codex 额度','quota','openQuota'],['本机 A2A','a2a','openAgent'],
+ ['打开 Dock','dock','showDock'],['收起 Pane','fold','fold']
+]
+let state,dirty=false,waiting=false,current='look',raw='',preview
+const numeric=['size','speed','inertia','delay','length','blur','alpha']
+const toggles=['auto','snap','edgeAuto','edgeSnap']
+const theme=()=>['crystal','smoke'].includes($('skin').value)
+function status(msg,error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
+function buttons(){
+ for(const id of ['save','cancel'])$(id).disabled=!dirty||waiting
+ $('undo').disabled=waiting||!state?.backup
+ $('reload').disabled=waiting
+}
+async function send(op,value){
+ if(waiting)return
+ waiting=true;buttons()
+ try{
+   const result=await window.control.invoke(op,value)
+   if(result?.error)throw Error(result.error)
+   return result
+ }catch(e){status(e.message,true)}
+ finally{waiting=false;buttons()}
+}
+function show(page){
+ current=page
+ const info=pages.find(p=>p[0]===page)||['','搜索结果','选择设置或执行快捷操作。']
+ $('heading').textContent=info[1];$('subtitle').textContent=info[2]
+ for(const section of document.querySelectorAll('article'))section.hidden=section.id!==page
+ for(const b of $('sections').children)b.setAttribute('aria-pressed',String(b.dataset.id===page))
+ $(page).scrollTop=0
+ window.showAccess?.(page)
+}
+function navigate(id){$('query').value='';show(id)}
+for(const [id,label,_,d] of pages){
+ const b=document.createElement('button')
+ b.dataset.id=id
+ b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>'
+ b.append(label);b.onclick=()=>navigate(id);$('sections').append(b)
+}
+function entry(title,key,fn){
+ const b=document.createElement('button'),tag=document.createElement('code')
+ b.className='entry';b.textContent=title;tag.textContent=key;b.append(tag);b.onclick=fn;return b
+}
+async function go(action){
+ if(dirty){status('请先保存或还原更改',true);return}
+ if(await send('go',action))navigate('quick')
+}
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>go(b.dataset.go)
+for(const [label,key,action] of shortcuts)$('shortcuts').append(entry(label,'/'+key,()=>go(action)))
+$('query').oninput=()=>{
+ const text=$('query').value.trim().toLowerCase()
+ if(!text){show('look');return}
+ const root=$('results');root.replaceChildren()
+ if(!text.startsWith('/'))for(const [id,label,,,keywords] of pages){
+   if((label+keywords).toLowerCase().includes(text))root.append(entry(label,'设置',()=>navigate(id)))
+ }
+ for(const [label,key,action] of shortcuts){
+   if((label+' /'+key).toLowerCase().includes(text))root.append(entry(label,'/'+key,()=>go(action)))
+ }
+ if(!root.children.length)root.textContent='没有匹配的项目'
+ show('results')
+}
+$('query').onkeydown=e=>{
+ if(e.isComposing)return
+ if(e.key==='Enter'&&current==='results')$('results').firstElementChild?.click()
+ if(e.key==='Escape')navigate('look')
+}
+function update(){
+ const glass=theme()
+ $('edgeAuto').disabled=!$('edgeSnap').checked
+ $('blurRow').hidden=!glass
+ $('opacityLabel').textContent=glass?'透明度':'不透明度'
+ $('alpha').min=glass?0:25
+ const val=id=>Number($(id).value)
+ for(const key of ['alpha','blur','size','speed','inertia']){
+   $(key).nextElementSibling.textContent=key==='size'?val(key)+' px':key==='speed'?(val(key)/100).toFixed(1)+'×':val(key)+'%'
+ }
+ const css=$('glass').style
+ css.setProperty('--size',val('size')*.8+'px')
+ css.setProperty('--tone',({crystal:'white',smoke:'#0b1220',onyx:'#141928',pearl:'white',jade:'#135c58',violet:'#553a8c'})[$('skin').value])
+ css.setProperty('--blur',(glass?val('blur')*.22:0)+'px')
+ css.setProperty('--fill',(glass?100-val('alpha'):val('alpha'))+'%')
+ buttons()
+}
+function populate(s,msg){
+ state=s;dirty=false
+ const d=s.dock
+ $('skin').value=d.skin;$('mode').value=s.mode
+ for(const [k,v] of Object.entries({...d,blur:d.blur??52,alpha:theme()?100-d.alpha:d.alpha,delay:s.delay,length:s.edge.size,edgeAuto:s.edge.auto,edgeSnap:s.edge.snap})){
+   if(numeric.includes(k))$(k).value=v
+   if(toggles.includes(k))$(k).checked=v
+ }
+ $('hotkey').textContent=s.shortcut
+ $('preview').hidden=true;raw=''
+ update();status(msg||('已连接 · '+s.apps+' 个应用 · '+s.files+' 个暂存文件'))
+}
+function draft(){
+ const dock={...state.dock,skin:$('skin').value}
+ for(const k of ['size','speed','inertia','blur','alpha'])dock[k]=Number($(k).value)
+ if(theme())dock.alpha=100-dock.alpha
+ for(const k of ['snap','auto'])dock[k]=$(k).checked
+ return {dock,mode:$('mode').value,delay:Number($('delay').value),edge:{size:Number($('length').value),snap:$('edgeSnap').checked,auto:$('edgeAuto').checked}}
+}
+for(const id of [...numeric,...toggles,'skin','mode'])$(id).oninput=()=>{
+ if(id==='skin'&&theme()!==($('alpha').min==='0'))$('alpha').value=theme()?78:100
+ dirty=true;update();status('有未保存的更改')
+}
+async function load(op='read',value,msg){
+ const s=await send(op,value)
+ if(s)populate(s,msg)
+}
+$('save').onclick=()=>load('save',draft(),'更改已保存')
+$('cancel').onclick=()=>populate(state,'已还原未保存的更改')
+$('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
+$('export').onclick=async()=>{
+ if(dirty)return status('请先保存更改',true)
+ const result=await send('export',$('include').checked)
+ if(result)status(result.saved?'已导出配置':'已取消导出')
+}
+$('undo').onclick=()=>{if(!dirty&&confirm('撤销最近一次配置变更？'))load('undo',null,'已撤销')}
+$('load').onclick=()=>{$('file').value='';$('file').click()}
+$('file').onchange=async()=>{
+ $('preview').hidden=true
+ const f=$('file').files[0]
+ if(!f)return
+ if(f.size>65536)return status('配置超过 64 KB',true)
+ try{
+   raw=await f.text()
+   preview=await send('preview',raw)
+   if(!preview)return
+   const {cfg,paths}=preview
+   $('diff').textContent=[cfg.mode==='glass'?'玻璃版':'经典版','展开延迟 '+cfg.delay+' 毫秒',cfg.dock?'Dock 图标 '+cfg.dock.size+' px':'保留当前 Dock',...paths.map(p=>p.status+' · '+p.path)].join('\n')
+   $('dockOnly').hidden=!cfg.dock;$('preview').hidden=false
+ }catch{status('配置文件读取失败',true)}
+}
+function apply(only){
+ if(dirty)return status('请先保存或还原更改',true)
+ if(raw&&preview)load('import',only?JSON.stringify({schemaVersion:1,mode:state.mode,delay:state.delay,dock:preview.cfg.dock}):raw,'已导入')
+}
+$('apply').onclick=()=>apply(false)
+$('dockOnly').onclick=()=>apply(true)
+$('quit').onclick=()=>{if(!dirty||confirm('放弃更改并退出 Pane？'))send('quit')}
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();$('query').select();$('query').focus()}
+ if(e.ctrlKey&&e.key.toLowerCase()==='s'){e.preventDefault();$('save').click()}
+})
+window.addEventListener('focus',()=>{if(state&&!dirty&&!waiting&&$('preview').hidden)load()})
+function tunePrompt(){
+ const {mode,delay,edge,dock}=draft()
+ if(dock.skin!=='pearl')dock.dark=dock.skin
+ return [
+   '请当我的 Pane 桌面助手设置顾问。用中文一次只问一个问题，等我回答再继续。先问我最想改善的使用场景，再按需要问 3 到 6 个问题。每题给 2 到 4 个我能想象的选项，允许自由回答或跳过。不要问技术参数，不索取截图、文件、路径、消息或账号。仅可调用已获授权的 pane_preferences 界面设置工具。',
+   '结合我的偏好询问是否常用全屏、是否误触、深浅背景和文字清晰度、图标与滚动手感、侧栏收起和唤起。回答已经明确的就跳过。未涉及的设置保留原值。若我说直接生成，就结束提问。',
+   '如果你的工具里有 pane_preferences，请用 action=read 获取最新 settings 和 revision，以读取结果为准。问答完成后再次 read 保留未涉及的最新值，直接用 action=apply 传入完整 settings 和最新 revision，核对返回值，用两句话告诉我实际改了什么。无需我粘回配置。若我要求撤销，用 action=undo 和当前 revision。不要尝试改权限或其他文件。',
+   '仅在没有该工具或无法写入时，说明原因和取舍，然后只给一个可复制的 JSON 代码块。沿用下面的全部字段及层级，不加说明字段、命令、目录、授权或注释。检查每个值满足规则。提醒我复制代码块内容，回到设置终端 → AI 调校 → 粘贴并应用。',
+   'mode 为 glass 玻璃侧栏或 classic 经典。delay 为拖入文件展开延迟 160、320 或 500 毫秒。edge.size 为 32 短、40 标准、48 长。edge.auto 为侧栏自动收起，edge.snap 为贴边吸附，均为布尔值。',
+   'dock.skin 为 crystal 清透、smoke 烟灰、pearl 珍珠、onyx 曜石、jade 青玉、violet 暮紫。dark 等于 skin，若为 pearl 则 dark 保留原非珍珠主题。size 为 32 到 60 的偶数。alpha 为不透明度，玻璃 0 到 100，其余 25 到 100，数值越大越实。blur 为磨砂强度 0 到 100，玻璃侧栏也使用此值。',
+   'dock.speed 为 50 到 200，步长 10。inertia 为 0 到 100，步长 5。auto 为 Dock 自动隐藏，snap 为滚动后图标对齐，均为布尔值。所有数值为整数。',
+   '当前配置',JSON.stringify({mode,delay,edge,dock})
+ ].join('\n')
+}
+$('copyTune').onclick=async()=>{
+ if(!state||waiting)return
+ const text=tunePrompt()
+ try{
+   await navigator.clipboard.writeText(text)
+   $('tuneMsg').textContent='已复制。粘贴到你常用的 AI 对话里，回答问题即可。'
+ }catch{
+   $('tuneText').value=text;$('tuneText').select()
+   $('tuneMsg').textContent='剪贴板不可用，请按 Ctrl + C 复制选中的提示词。'
+ }
+}
+$('applyTune').onclick=async()=>{
+ if(!state||waiting)return
+ const msg=$('tuneMsg')
+ try{
+   const text=$('tuneText').value.trim().replace(/^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/i,'$1')
+   if(!text||text.length>4096)throw Error('请只粘贴 AI 返回的 JSON 配置。')
+   let v
+   try{v=JSON.parse(text)}catch{throw Error('无法识别 JSON，请复制完整的配置代码块。')}
+   const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join('|')===keys
+   if(!exact(v,'delay|dock|edge|mode')||!exact(v.edge,'auto|size|snap')||
+     !exact(v.dock,'alpha|auto|blur|dark|inertia|size|skin|snap|speed')||
+     ![32,40,48].includes(v.edge.size)||typeof v.edge.auto!=='boolean'||typeof v.edge.snap!=='boolean')
+     throw Error('字段不匹配，请让 AI 严格按照提示词的格式重新生成。')
+   const previous=draft()
+   const s=await send('save',v)
+   if(!s)throw Error('未应用。请让 AI 核对参数范围和步长。')
+   populate(s,'AI 调校已应用')
+   $('tuneText').value=''
+   $('undoTune').hidden=false
+   $('undoTune').onclick=async()=>{
+     const old=await send('save',previous)
+     if(old){populate(old,'已恢复调校前的设置');$('undoTune').hidden=true;msg.textContent='已恢复调校前的设置。'}
+   }
+   msg.textContent='已应用。可到外观、Dock 或 Pane 查看效果。'
+ }catch(e){msg.textContent=e.message}
+}
+window.control.changed(()=>{
+ $('undoTune').hidden=true
+ $('tuneMsg').textContent='AI 已直接调整设置，无需粘贴。'
+ if(!dirty&&!waiting)load('read',null,'AI 已更新界面设置')
+ else status('AI 已调整设置，重新载入可查看最新值。')
+})
+show('look');load()

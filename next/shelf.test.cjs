@@ -79,12 +79,12 @@ async function test(){
  assert.deepEqual(withPins.pins,[pin])
  assert.deepEqual((await core.request({op:'restore'})).pins,[])
  const vm=require('node:vm')
- const src=fs.readFileSync(app+'renderer.js','utf8')
- const choose=src.slice(src.indexOf('function applyPreview('),src.indexOf("$('apply').onclick"))
+ const src=fs.readFileSync(app+'control.js','utf8')
+ const choose=src.slice(src.indexOf('function apply(only)'),src.indexOf("$('apply').onclick"))
  let body
  const incoming=JSON.stringify({...base,mode:'classic',delay:500,pins:[pin],dock})
- const apply=vm.runInNewContext(choose+';applyPreview',{busy:false,state:{cfg:base},importRaw:incoming,importDock:dock,
-   run:f=>f(),$:()=>({close(){}}),window:{dockPreferences:()=>oldDock},api:{apply:r=>body=JSON.parse(r)}})
+ const apply=vm.runInNewContext(choose+';apply',{dirty:false,state:base,raw:incoming,preview:{cfg:{dock}},
+   load:(op,r)=>{assert.equal(op,'import');body=JSON.parse(r)}})
  apply(true);assert.deepEqual(body,{...base,dock})
  apply(false);assert.deepEqual(body,JSON.parse(incoming))
  console.log('PASS selective preview, unrelated pin preservation, full import and undo')

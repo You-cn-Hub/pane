@@ -1,0 +1,114 @@
+const assert=require('node:assert/strict'),http=require('node:http'),{once}=require('node:events')
+const {relay}=require('./desktop/relay.cjs')
+const messages=[],errors=[],endpoints={},servers=[],events=[]
+const use=relay({timeout:2000})
+let mode='',cancels=0
+async function mock(slot){
+ const server=http.createServer((req,res)=>handle(req,res).catch(e=>{errors.push(e);res.destroy()}))
+ servers.push(server)
+ server.listen(0,'127.0.0.1')
+ await once(server,'listening')
+ endpoints[slot]='http://127.0.0.1:'+server.address().port+'/rpc'
+ async function handle(req,res){
+   const json=v=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(v))}
+   if(req.method==='GET')return json({name:slot,capabilities:{streaming:true},supportedInterfaces:[
+     {url:endpoints[slot],protocolVersion:'1.0',protocolBinding:'JSONRPC'}]})
+   let raw=''
+   for await(const chunk of req)raw+=chunk
+   const {id,jsonrpc,params,method}=JSON.parse(raw)
+   const contextId='context-'+slot,taskId='task-'+slot
+   if(method==='CancelTask'){
+     assert.equal(params.id,taskId)
+     cancels++
+     return json({id,jsonrpc,result:{id:taskId,contextId,status:{state:'TASK_STATE_CANCELED'}}})
+   }
+   assert.equal(method,'SendStreamingMessage')
+   const m=params.message
+   assert.equal(m.role,'ROLE_USER')
+   assert(!m.taskId&&!m.metadata&&!m.referenceTaskIds)
+   assert(!m.contextId||m.contextId===contextId)
+   assert.equal(m.parts.length,1)
+   messages.push([slot,m.parts[0].text,m.contextId])
+   const message={messageId:'reply',role:'ROLE_AGENT',contextId,parts:[{text:mode==='lines'?'first\r\nsecond':slot+'-'+messages.length}],metadata:{private:'SECRET'}}
+   res.writeHead(200,{'Content-Type':'text/event-stream'})
+   const send=result=>res.write('data: '+JSON.stringify({jsonrpc,id,result})+'\n\n')
+   if(mode==='error'||mode==='wait'||mode==='mixed'||slot==='A'){
+     send({task:{id:taskId,contextId,status:{state:'TASK_STATE_WORKING',message:{role:'ROLE_AGENT',parts:[{text:'intermediate'}]}}}})
+     if(mode==='wait')return
+     send({artifactUpdate:{taskId,contextId,artifact:{artifactId:'f',parts:[{url:'file:///private.txt'}]}}})
+     if(mode==='mixed')message.parts.push({url:'https://example.invalid/no'})
+     send({statusUpdate:{taskId,contextId,status:{state:mode==='error'?'TASK_STATE_FAILED':'TASK_STATE_COMPLETED',message}}})
+   }else send({message})
+   res.end()
+ }
+}
+const request={source:'我',target:'A',text:'正文',rounds:1,confirmed:true,endpoints}
+const send=(options={},callback=e=>events.push(e))=>use('send',{...request,...options},callback)
+async function run(){
+ try{
+   await mock('A');await mock('B')
+   assert((await use('discover',{target:'A',url:endpoints.A})).card)
+   assert(!(await use('discover',{target:'B',url:endpoints.A})).card)
+   assert((await use('discover',{target:'B',url:endpoints.B})).card)
+   for(const bad of [{confirmed:false},{rounds:0},{rounds:5,share:true},{rounds:2},{rounds:2.5,share:true},
+     {endpoints:{A:endpoints.B}},{source:'B',replyId:'fake'},{text:'x'.repeat(4001)}])await send(bad)
+   assert.equal(messages.length,0)
+   console.log('PASS two loopback agents, duplicate rejection, explicit consent, target binding and hard limits')
+   await send()
+   const selected=events.find(e=>e.kind==='可选回复')
+   assert.equal(selected.value,'A-1')
+   assert(events.some(e=>e.from==='A'&&e.kind==='回复'&&e.value==='intermediate'))
+   const forward={source:'A',target:'B',text:selected.value,replyId:selected.id}
+   await send({...forward,text:'altered'})
+   await send({...forward,target:'A'})
+   await send(forward)
+   assert.deepEqual(messages,[['A','正文',undefined],['B','A-1',undefined]])
+   console.log('PASS manual forward of selected reply only, no metadata, working text, URL or artifact')
+   const result=await send({rounds:4,share:true})
+   assert.match(result.status,/4 \/ 4/)
+   assert.deepEqual(messages.slice(2),[['A','正文','context-A'],['B','A-3','context-B'],['A','B-4','context-A'],['B','A-5','context-B']])
+   assert.deepEqual(events.filter(e=>e.kind==='发送').slice(-4).map(e=>e.from+e.to),['我A','AB','BA','AB'])
+   console.log('PASS four sends exactly, direction labels and per-agent context isolation')
+   for(mode of ['error','mixed']){
+     const before=messages.length
+     assert.match((await send({rounds:4,share:true})).status,/停止转发/)
+     assert.equal(messages.length,before+1)
+   }
+   mode=''
+   const checkpoint=messages.length
+   let stopped
+   await send({rounds:4,share:true},e=>{if(e.kind==='可选回复')stopped=use('stop')})
+   assert.match((await stopped).status,/未发送下一条/)
+   assert.equal(messages.length,checkpoint+1)
+   console.log('PASS stopping at a round boundary prevents dispatch to the next agent')
+   mode='wait'
+   const before=messages.length,live=Promise.withResolvers()
+   const pending=send({rounds:4,share:true},e=>{if(e.kind==='状态')live.resolve()})
+   await Promise.race([live.promise,pending.then(()=>assert.fail('no stream'))])
+   assert.match((await send()).status,/等待/)
+   assert.match((await use('stop')).status,/确认取消/)
+   await pending
+   assert.equal(cancels,1)
+   assert.equal(messages.length,before+1)
+   await use('disconnect')
+   mode=''
+   for(const target of ['A','B'])await use('discover',{target,url:endpoints[target]})
+   await send(forward)
+   assert.equal(messages.length,before+1)
+   await send()
+   assert.equal(messages.at(-1)[2],undefined)
+   mode='lines'
+   await send()
+   const multiline=events.at(-1)
+   assert.equal(multiline.value,'first\nsecond')
+   await send({...forward,replyId:multiline.id,text:multiline.value})
+   assert.equal(messages.at(-1)[1],'first\nsecond')
+   console.log('PASS Windows multiline replies match the textarea preview during forwarding')
+   assert.deepEqual(errors,[])
+   console.log('PASS error and mixed-content stop, cancel during SSE, concurrency guard, clear stale replies and context')
+ }finally{
+   await use('disconnect')
+   for(const s of servers){s.close();s.closeAllConnections()}
+ }
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

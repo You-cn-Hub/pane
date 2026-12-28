@@ -58,6 +58,7 @@ function iconMode(value){
 async function resolve(r,{app,shell,nativeImage}){
  const preferExe=r.customIcon===EXE_ICON
  if(r.customIcon&&!preferExe)return r.customIcon
+ if(r.kind==='shell'||r.kind==='store')return require('./windows.cjs').valid(r.kind,r.source)?extract(r.source):null
  const choices=new Map()
  function add(file,index=0){
    if(local(file))choices.set(file.toLowerCase()+'|'+index,[file,index])

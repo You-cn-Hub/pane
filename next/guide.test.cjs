@@ -1,0 +1,101 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
+const assert=require('node:assert/strict'),{DatabaseSync}=require('node:sqlite')
+const {library}=require('./desktop/launcher.cjs')
+const temp=()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Guide '))
+for(const action of ['skipped','closed','completed',null]){
+ const home=temp()
+ let apps=library(home,{})
+ assert.equal(apps.guide.welcome,true)
+ if(action)assert.equal(apps.guide.finish(action,[]),0)
+ apps.close()
+ apps=library(home,{})
+ assert.equal(apps.guide.welcome,false)
+ assert.equal(apps.guide.status(),action||'closed')
+ assert.deepEqual(apps.groups(),[])
+ apps.close()
+}
+console.log('PASS first run, skip, close, interrupt and finish without templates survive restart')
+for(const file of ['applications.db','p2-shelf','shelf.db']){
+ const home=temp()
+ if(file==='p2-shelf')fs.mkdirSync(path.join(home,file))
+ else fs.writeFileSync(path.join(home,file),'')
+ const apps=library(home,{})
+ assert.equal(apps.guide.welcome,false)
+ assert.equal(apps.guide.status(),undefined)
+ assert.deepEqual(apps.groups(),[])
+ apps.close()
+}
+console.log('PASS existing empty app library and shelf-only upgrade stay silent')
+{
+ const home=temp(),file=path.join(home,'applications.db')
+ const old=new DatabaseSync(file)
+ old.exec("CREATE TABLE apps(id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT UNIQUE COLLATE NOCASE,name TEXT,exe TEXT,args TEXT,cwd TEXT); INSERT INTO apps(source,name,exe) VALUES('a.lnk','原应用','a.exe'); CREATE TABLE collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE COLLATE NOCASE); INSERT INTO collections(name) VALUES('游戏'); CREATE TABLE membership(g INTEGER REFERENCES collections(id) ON DELETE CASCADE,a INTEGER REFERENCES apps(id) ON DELETE CASCADE,PRIMARY KEY(g,a)); INSERT INTO membership VALUES(1,1)")
+ old.close()
+ let apps=library(home,{})
+ assert(!apps.guide.welcome)
+ const original=apps.groups()[0],items=apps.list()
+ assert.deepEqual(original,{id:1,name:'游戏',ids:[1]})
+ assert.equal(apps.guide.finish('completed',['游戏','办公','办公']),1)
+ assert.equal(apps.guide.finish('completed',['游戏','办公']),0)
+ assert.deepEqual(apps.groups()[0],original)
+ assert.deepEqual(apps.list(),items)
+ const group=apps.groups()[1]
+ apps.saveGroup(group.id,'我的工作',[1])
+ assert.equal(apps.groups()[1].name,'我的工作')
+ apps.dropGroup(group.id)
+ apps.close()
+ apps=library(home,{})
+ assert(!apps.guide.welcome)
+ assert.deepEqual(apps.groups(),[original])
+ assert.deepEqual(apps.list(),items)
+ apps.close()
+}
+console.log('PASS legacy memberships preserved, no duplicate templates, editable groups and no recreation')
+{
+ const home=temp(),apps=library(home,{})
+ for(const input of [['invalid',[]],['closed',['办公']],['skipped',['设计']],['completed',['陌生分组']],['completed',null]]){
+   assert.throws(()=>apps.guide.finish(...input),/无效/)
+ }
+ const db=new DatabaseSync(path.join(home,'applications.db'))
+ db.exec("CREATE TRIGGER fail_insert BEFORE INSERT ON collections WHEN NEW.name='游戏' BEGIN SELECT RAISE(ABORT,'fixture'); END")
+ assert.throws(()=>apps.guide.finish('completed',['办公','游戏']),/fixture/)
+ assert.equal(apps.guide.status(),'closed')
+ assert.deepEqual(apps.groups(),[])
+ db.close();apps.close()
+}
+console.log('PASS template validation and atomic rollback on failed group insert')
+async function renderer(){
+ const src=fs.readFileSync('./desktop/renderer.js','utf8')
+ const nodes={}
+ const element=()=>({children:[],append(...args){this.children.push(...args)},replaceChildren(){this.children=[]},
+   querySelectorAll(){return this.children.map(n=>n.children[0]).filter(n=>n.checked)},
+   focus(){},close(){this.open=false},showModal(){this.open=true}})
+ const $=id=>nodes[id]??=element()
+ const events=[],state={templates:['游戏','办公'],groups:[{name:'游戏'}]}
+ const context=vm.createContext({$,element,state,paint(){},note(){},localStorage:{getItem:()=>null},
+   api:{finishGuide:async(status,names)=>{events.push([status,...names]);return {groups:state.groups,added:0}},dock:b=>events.push(b)}})
+ vm.runInContext(src.slice(src.indexOf('function openGuide('),src.indexOf('const firstLoad=')),context)
+ context.openGuide(true)
+ assert($('guideBack').disabled)
+ const next=$('guideNext')
+ for(let i=0;i<5;i++)next.onclick()
+ const [game,office]=$('guideChoices').children.map(n=>n.children[0])
+ assert(game.disabled&&!office.checked)
+ office.checked=true
+ $('guideBack').onclick()
+ assert($('guideChoices').hidden)
+ next.onclick()
+ assert(office.checked)
+ await Promise.all([next.onclick(),next.onclick()])
+ assert.deepEqual(events,[['completed','办公'],true])
+ $('replayGuide').onclick()
+ await $('guideSkip').onclick()
+ assert.deepEqual(events.at(-1),['skipped'])
+ $('replayGuide').onclick()
+ $('guide').oncancel({preventDefault(){}})
+ await Promise.resolve()
+ assert.deepEqual(events.at(-1),['closed'])
+ assert.equal(events.length,4)
+ console.log('PASS renderer navigation, explicit choice, double-click guard, restore Dock, replay, skip and Escape')
+}
+renderer().catch(e=>{console.error(e);process.exitCode=1})

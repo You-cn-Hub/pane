@@ -1,0 +1,70 @@
+'use strict'
+const path=require('node:path')
+const {BrowserWindow,ipcMain,screen,app}=require('electron')
+module.exports=function controller(owner,icon,showPane,placement,configure){
+ let panel,seq=0
+ const pending=new Map()
+ function request(op,value){
+   if(owner.isDestroyed())throw Error('Pane 已退出')
+   const id=++seq
+   return new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>{pending.delete(id);reject(Error('操作超时，请刷新'))},op==='export'?180000:15000)
+     pending.set(id,result=>{clearTimeout(timer);resolve(result)})
+     owner.webContents.send('control-job',id,op,value)
+   })
+ }
+ ipcMain.on('control-reply',(e,id,result)=>{
+   if(e.senderFrame!==owner.webContents.mainFrame)return
+   pending.get(id)?.(result);pending.delete(id)
+ })
+ function open(){
+   if(panel&&!panel.isDestroyed()){
+     if(panel.isMinimized())panel.restore()
+     panel.show();panel.focus();return
+   }
+   const area=screen.getDisplayMatching(owner.getBounds()).workArea
+   const width=Math.min(932,area.width),height=Math.min(684,area.height)
+   const current=panel=new BrowserWindow({title:'Pane · 设置终端',icon,show:false,width,height,
+     x:area.x+Math.floor((area.width-width)/2),y:area.y+Math.floor((area.height-height)/2),
+     minWidth:Math.min(720,width),minHeight:Math.min(510,height),autoHideMenuBar:true,backgroundColor:'#11151e',
+     webPreferences:{preload:path.join(__dirname,'control-preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+   current.setMenu(null)
+   current.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+   current.webContents.on('will-navigate',e=>e.preventDefault())
+   current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
+   current.on('closed',()=>{if(panel===current)panel=null})
+   current.loadFile(path.join(__dirname,'control.html'))
+ }
+ ipcMain.on('control-open',e=>{if(e.senderFrame===owner.webContents.mainFrame)open()})
+ ipcMain.handle('control-action',async(e,op,value)=>{
+   if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
+   try{
+     if(op==='quit'){app.quit();return {}}
+     if(op==='go'){
+       if(!['apps','files','desktop','folder','systemEntries','storeEntries','auditApps','newGroup','reload','pin','add','file','openInbox','sourceSettings','openQuota','openAgent','replayGuide','showDock','fold'].includes(value))throw Error('未知操作')
+       showPane()
+       const result=await request(op,value)
+       if(!result?.error)panel?.hide()
+       return result
+     }
+     if(!['read','save','export','preview','import','undo'].includes(op))throw Error('未支持的操作')
+     if(op==='save'&&(![32,40,48].includes(value?.edge?.size)||typeof value.edge.snap!=='boolean'||typeof value.edge.auto!=='boolean'))throw Error('悬浮参数无效')
+     const result=await request(op,value)
+     if(result?.error||op==='preview'||op==='export')return result
+     if(op==='save')configure(value.edge)
+     return {...result,edge:placement()}
+   }catch(err){return {error:err.message}}
+ })
+ async function preferences(value){
+   const result=await request(value?'save':'read',value)
+   if(result?.error)throw Error(result.error)
+   if(value){
+     configure(value.edge)
+     if(panel&&!panel.isDestroyed())panel.webContents.send('preferences-changed')
+   }
+   const {size,auto,snap}=placement()
+   const {mode,delay,dock}=result
+   return {mode,delay,edge:{size,auto,snap},dock:{...dock,blur:dock.blur??52}}
+ }
+ return {open,getWindow:()=>panel,preferences}
+}

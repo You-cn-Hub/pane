@@ -1,0 +1,64 @@
+'use strict'
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const {create,mail,account}=require('./desktop/inbox.cjs')
+const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pane-inbox-test-'))
+const safeStorage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse(),decryptString:b=>Buffer.from(b).reverse().toString()}
+const a={email:'demo@example.test',host:'mail.example.test',pass:'local-test-only'}
+async function test(){
+ let localCalls=0,mailCalls=0,fail=false
+ const opts={dir,safeStorage,local:async()=>{localCalls++;return [{time:100,key:1,source:'日历',title:'例会'}]},fetchMail:async v=>{
+   mailCalls++;if(fail||v.pass!=='local-test-only')throw Error(v.pass)
+   return [{time:200,key:2,title:'项目邮件',source:'样例'}]
+ }}
+ let service=create(opts)
+ await service.refresh()
+ assert.equal(localCalls+mailCalls,0)
+ await assert.rejects(service.action('bind',{...a,pass:'invalid'}),/未保存/)
+ assert(!fs.existsSync(path.join(dir,'sources.bin')))
+ assert.throws(()=>account({...a,host:'http://example.test'}))
+ console.log('PASS inbox opt-in, host validation and failed login with no saved secret')
+ await service.action('local',true)
+ const s=await service.action('bind',a)
+ assert.equal(s.items.length,2);assert.equal(s.items[0].kind,'mail')
+ assert(!JSON.stringify(s).includes(a.pass))
+ assert(!fs.readFileSync(path.join(dir,'sources.bin')).includes(a.pass))
+ await service.action('read',[s.items[0].id])
+ service.close()
+ service=create(opts)
+ await service.refresh()
+ let snapshot=await service.action('list')
+ assert(snapshot.items[0].read);assert(!snapshot.items[1].read)
+ fail=true
+ const error=await service.action('refresh')
+ assert.equal(error.items.length,2);assert(error.accounts[0].error)
+ const attempts=mailCalls
+ await service.refresh()
+ assert.equal(mailCalls,attempts)
+ console.log('PASS failed account sync backs off without polling at the desktop interval')
+ await service.action('remove',s.accounts[0].id)
+ assert.equal((await service.action('local',false)).items.length,0)
+ console.log('PASS merged feed, secret isolation, local read state, restart, errors, unlink and disable')
+ let release
+ service=create({...opts,local:()=>new Promise(resolve=>{release=resolve})})
+ const job=service.action('local',true)
+ await new Promise(r=>setImmediate(r))
+ await service.action('local',false);release([{title:'late'}]);await job
+ assert.equal((await service.action('list')).items.length,0)
+ console.log('PASS an in-flight refresh cannot restore a disabled source')
+ let closed=false
+ class Client{
+   constructor(o){assert(o.secure&&o.tls.rejectUnauthorized);assert.equal(o.port,993);assert.equal(o.logger,false)}
+   on(){} async connect(){}
+   async mailboxOpen(name,opts){assert.equal(name,'INBOX');assert(opts.readOnly);return {uidValidity:2}}
+   async search(q,o){assert(o.uid);assert.deepEqual(q,{seen:false});return Array.from({length:80},(_,i)=>i+1)}
+   async fetchAll(ids,q,o){
+     assert(o.uid);assert.equal(ids.length,50);assert.equal(ids[0],31)
+     assert.deepEqual(q,{uid:true,envelope:true,internalDate:true})
+     return [{uid:80,internalDate:new Date(500),envelope:{subject:'样例',from:[{address:'test@example.test'}]}}]
+   }
+   close(){closed=true}
+ }
+ assert.equal((await mail(a,Client))[0].title,'样例');assert(closed)
+ console.log('PASS IMAP TLS, read-only inbox, bounded unread metadata and disconnect')
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

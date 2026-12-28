@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Pane · 设置终端</title><link rel="stylesheet" href="control.css"><link rel="stylesheet" href="access-ui.css"></head>
+<body>
+<aside>
+<div id="brand"><i></i>Pane <small>设置终端</small></div>
+<label id="find"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><input type="search" id="query" autocomplete="off" placeholder="搜索设置与命令" aria-label="搜索设置与命令"></label>
+<nav id="sections" aria-label="设置分类"></nav>
+<div class="bottom"><button data-go="replayGuide">新手导览</button><button id="quit">退出 Pane</button><small>Pane Next · P2.52</small></div>
+</aside>
+<main>
+<header><div><h1 id="heading">外观</h1><p id="subtitle"></p></div><button id="reload">重新载入</button></header>
+<article id="look">
+<div id="scene" aria-label="主题预览">
+<svg viewBox="0 0 700 160" preserveAspectRatio="none"><defs>
+<linearGradient id="sky" x2=".9" y2="1"><stop stop-color="#576cd9"/><stop offset=".56" stop-color="#b1b5fe"/><stop offset="1" stop-color="#f6c8c1"/></linearGradient>
+<linearGradient id="hill" x2="0" y2="1"><stop stop-color="#7176d3"/><stop offset="1" stop-color="#293d91"/></linearGradient>
+</defs><path fill="url(#sky)" d="M0 0H700V160H0Z"/><circle cx="545" cy="64" r="32" fill="#fff3d4"/>
+<path fill="#9395de" d="M0 60Q70 20 190 76T420 80T700 86V160H0Z"/>
+<path fill="url(#hill)" d="M0 66Q90 46 172 90T388 115T700 56V160H0Z"/>
+<path fill="#263773" d="M0 150Q82 88 208 127T400 169T700 91V160H0Z"/></svg>
+<span>效果预览</span>
+<div id="glass"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<div class="group">
+<label>Pane 样式<select id="mode"><option value="glass">玻璃版</option><option value="classic">经典版</option></select></label>
+<label>Dock 主题<select id="skin"><option value="crystal">清透玻璃</option><option value="smoke">烟灰玻璃</option><option value="pearl">珍珠</option><option value="onyx">曜石</option><option value="jade">青玉</option><option value="violet">暮紫</option></select></label>
+<label><span id="opacityLabel">透明度</span><input type="range" id="alpha" min="0" max="100"><output></output></label>
+<label id="blurRow">磨砂强度<input type="range" id="blur" min="0" max="100"><output></output></label>
+</div>
+<p>清透与烟灰主题的透明度、磨砂强度会同步到玻璃版 Pane。</p>
+</article>
+<article id="dock" hidden>
+<h2>尺寸与位置</h2><div class="group">
+<label>应用图标大小<input type="range" min="32" max="60" step="2" id="size"><output></output></label>
+<label>移开鼠标后自动收起<input type="checkbox" id="auto"></label>
+</div>
+<h2>滚动手感</h2><div class="group">
+<label>滚动速度<input type="range" id="speed" min="50" max="200" step="10"><output></output></label>
+<label>滑动惯性<input type="range" id="inertia" min="0" max="100" step="5"><output></output></label>
+<label>滚动结束时对齐图标<input type="checkbox" id="snap"></label></div>
+<p>按住 Shift 点击 Dock 齿轮可直接预览和微调外观。</p>
+</article>
+<article id="pane" hidden>
+<h2>收起与展开</h2><div class="group">
+<label>线段长度<select id="length"><option value="32">短 · 72</option><option value="40">标准 · 88</option><option value="48">长 · 104</option></select></label>
+<label>靠近左右边缘自动吸附<input type="checkbox" id="edgeSnap"></label>
+<label>贴边后移开鼠标自动收起<input type="checkbox" id="edgeAuto"></label>
+<label>拖入文件后的展开延迟<select id="delay"><option value="160">160 毫秒</option><option value="320">320 毫秒</option><option value="500">500 毫秒</option></select></label>
+</div>
+<h2>快捷键</h2><div class="group"><div>呼出 Pane <kbd id="hotkey"></kbd></div><div>搜索当前列表<kbd>Ctrl + F</kbd></div><div>打开设置终端<kbd>Ctrl + K</kbd></div></div>
+</article>
+<article id="service" hidden>
+<h2>通知</h2><div class="group">
+<div><span>信息中心<small>查看应用通知和邮件摘要</small></span><button data-go="openInbox">查看消息</button></div>
+<div><span>通知与邮箱<small>控制 Windows 通知访问，绑定或移除 IMAP 邮箱</small></span><button data-go="sourceSettings">管理来源</button></div></div>
+<h2>AI 服务</h2><div class="group">
+<div><span>Codex 额度<small>连接本机 CLI，查看订阅额度</small></span><button data-go="openQuota">查看额度</button></div>
+<div><span>本机 A2A<small>发现本机智能体，手动发送或转发消息</small></span><button data-go="openAgent">打开面板</button></div></div>
+</article>
+<article id="backup" hidden>
+<h2>配置文件</h2><div class="group">
+<label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
+<div>保存当前配置为 JSON<button id="export">导出配置</button></div>
+<div>从 JSON 恢复配置<button id="load">选择文件</button><input type="file" id="file" accept=".json" hidden></div>
+<div>撤销最近一次配置变更<button id="undo">撤销变更</button></div>
+</div><p>包含主题、Dock 和拖入延迟。不会导出应用列表、悬浮位置、通知或邮箱凭据。</p>
+<div id="preview" hidden><pre id="diff"></pre><button id="dockOnly">仅应用 Dock</button> <button id="apply" class="primary">应用配置</button></div>
+</article>
+<article id="tune" hidden>
+<div class="group"><label>让常用的 AI 了解你的操作习惯<button id="copyTune" class="primary">复制提示词</button></label></div>
+<p>把提示词发给你的 AI，回答几个问题。已连接 MCP 并获「调整界面设置」权限的 AI 可以直接应用。</p>
+<h2>未连接的 AI 可手动应用</h2>
+<textarea id="tuneText" aria-label="AI 返回的 JSON 配置" rows="6" spellcheck="false" placeholder="把 AI 最后生成的 JSON 代码块粘贴到这里"></textarea>
+<p><button id="applyTune" class="primary">应用配置</button> <button id="undoTune" hidden>撤销调校</button></p>
+<p id="tuneMsg" role="status">仅调整外观、Dock 与 Pane。不会更改应用、目录或服务授权。</p>
+</article>
+<article id="access" hidden></article>
+<article id="quick" hidden><div id="shortcuts"></div></article>
+<article id="results" hidden></article>
+<footer><span id="status" role="status">读取设置中…</span><button id="cancel" disabled>还原</button><button id="save" class="primary" disabled>保存更改</button></footer>
+</main>
+<script src="control.js"></script><script src="access-ui.js"></script></body></html>

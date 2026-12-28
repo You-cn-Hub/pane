@@ -2,6 +2,11 @@ const fs=require('node:fs'),path=require('node:path'),{DatabaseSync}=require('no
 function expand(s=''){return s.replace(/%([^%]+)%/g,(m,k)=>process.env[k]||m)}
 function local(p){return /^[A-Za-z]:[\\/]/.test(p)&&!p.includes('"')}
 function resolveLink(file,shell){
+ if(/\.exe$/i.test(file)){
+   if(!local(file)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())throw Error('非本地程序或程序不存在')
+   return {source:file,name:path.parse(file).name,exe:file,args:'',cwd:path.dirname(file)}
+ }
+ if(!/\.lnk$/i.test(file))throw Error('非快捷方式')
  const link=shell.readShortcutLink(file)
  const exe=expand(link.target)
  if(!local(exe)||!/.+\.exe$/i.test(exe))throw Error('非本地 EXE')
@@ -19,12 +24,27 @@ function launch(r,spawn=require('node:child_process').spawn){
  })
 }
 function library(home,shell){
+ const guide=require('./guide.cjs')
+ const isNew=guide.fresh(home)
  const db=new DatabaseSync(path.join(home,'applications.db'))
  db.exec('CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT UNIQUE COLLATE NOCASE,name TEXT,exe TEXT,args TEXT,cwd TEXT)')
  if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='favorite'))db.exec('ALTER TABLE apps ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0')
  if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='customIcon'))db.exec('ALTER TABLE apps ADD COLUMN customIcon TEXT')
  if(!db.prepare('PRAGMA table_info(apps)').all().some(c=>c.name==='sortKey'))db.exec('ALTER TABLE apps ADD COLUMN sortKey INTEGER')
- const list=()=>db.prepare('SELECT id,name,exe,source,favorite FROM apps ORDER BY favorite DESC,sortKey IS NULL,sortKey,name COLLATE NOCASE,id').all()
+ const columns=new Set(db.prepare('PRAGMA table_info(apps)').all().map(c=>c.name))
+ if(!columns.has('review')){
+   db.exec('BEGIN IMMEDIATE')
+   try{
+     db.exec('ALTER TABLE apps ADD COLUMN review INTEGER NOT NULL DEFAULT 0')
+     if(!columns.has('kind')){
+       db.exec("ALTER TABLE apps ADD COLUMN kind TEXT NOT NULL DEFAULT 'lnk'; UPDATE apps SET kind='exe' WHERE lower(source) LIKE '%.exe'")
+       // Legacy imports could save arguments without ever asking at import time.
+       db.exec("UPDATE apps SET review=1 WHERE kind='lnk' AND length(args)>0")
+     }
+     db.exec('COMMIT')
+   }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ const list=()=>db.prepare('SELECT id,name,exe,source,favorite,kind FROM apps ORDER BY favorite DESC,sortKey IS NULL,sortKey,name COLLATE NOCASE,id').all()
  function move(id,target,after){
    const rows=list(),source=rows.find(r=>r.id===id),dest=rows.find(r=>r.id===target)
    if(!source||!dest||id===target||source.favorite!==dest.favorite)throw Error('请在同一星标分组内排序')
@@ -57,19 +77,23 @@ function library(home,shell){
      return id
    }catch(e){db.exec('ROLLBACK');throw e}
  }
- const put=db.prepare('INSERT INTO apps(source,name,exe,args,cwd) VALUES(?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET name=excluded.name,exe=excluded.exe,args=excluded.args,cwd=excluded.cwd')
+ const put=db.prepare('INSERT INTO apps(source,name,exe,args,cwd,kind) VALUES(?,?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET name=excluded.name,exe=excluded.exe,args=excluded.args,cwd=excluded.cwd,review=0')
  function applyRepair(old,next){
    const checked=resolveLink(old.source,shell)
    if(fs.statSync(old.exe,{throwIfNoEntry:false})?.isFile()||['exe','args','cwd'].some(k=>checked[k]!==next[k]))throw Error('程序或快捷方式已变化，请重新检查')
-   const update=db.prepare('UPDATE apps SET exe=?,args=?,cwd=? WHERE id=? AND source=? AND exe=? AND args=? AND cwd=?')
+   const update=db.prepare('UPDATE apps SET exe=?,args=?,cwd=?,review=0 WHERE id=? AND source=? AND exe=? AND args=? AND cwd=?')
    if(!update.run(next.exe,next.args,next.cwd,old.id,old.source,old.exe,old.args,old.cwd).changes)throw Error('应用记录已变化，请重新检查')
  }
  const find=db.prepare('SELECT * FROM apps WHERE source=?')
  return {
- list,move,groups,saveGroup,
+ list,move,groups,saveGroup,guide:guide.create(db,isNew),sidebar:require('./sidebar.cjs').storage(db),
+ approveLaunch(row){
+   const update=db.prepare('UPDATE apps SET review=0 WHERE id=? AND review=1 AND source=? AND exe=? AND args=? AND cwd IS ?')
+   if(!update.run(row.id,row.source,row.exe,row.args,row.cwd).changes)throw Error('应用记录已变化，请重新检查')
+ },
  async audit(){
    const rows=[]
-   for(const old of db.prepare('SELECT * FROM apps ORDER BY name COLLATE NOCASE,id').all()){
+   for(const old of db.prepare("SELECT * FROM apps WHERE kind IN ('exe','lnk') ORDER BY name COLLATE NOCASE,id").all()){
      await new Promise(done=>setImmediate(done))
      try{if((await fs.promises.stat(old.exe)).isFile())continue}
      catch(e){
@@ -99,6 +123,7 @@ function library(home,shell){
  async repair(id,confirm){
    const old=this.get(id)
    if(!old)throw Error('应用已移除')
+   if(!old.exe)throw Error('该入口不需要修复程序路径')
    const usable=()=>fs.statSync(old.exe,{throwIfNoEntry:false})?.isFile()
    if(usable())return false
    let next
@@ -107,6 +132,13 @@ function library(home,shell){
    if(!await confirm(old,next))return false
    applyRepair(old,next)
    return true
+ },
+ async catalog(kind){
+   return (await require('./windows.cjs').catalog(kind)).map(r=>({...r,status:find.get(r.source)?'已有':'新增'}))
+ },
+ rename(id,title){
+   if(typeof title!=='string'||!title.trim()||title.trim().length>60)throw Error('请输入 1 至 60 字的名称')
+   if(!db.prepare("UPDATE apps SET name=? WHERE id=? AND kind IN ('shell','store')").run(title.trim(),id).changes)throw Error('入口不存在')
  },
  async inspect(files){
    const rows=[]
@@ -126,12 +158,18 @@ function library(home,shell){
    let changed=0,joined=0
    db.exec('BEGIN IMMEDIATE')
    try{
+     if(group&&!db.prepare('SELECT id FROM collections WHERE id=?').get(group))throw Error('目标分组已不存在，请重新导入')
      for(const i of new Set(indices)){
        const r=rows[i]
        if(!Number.isSafeInteger(i)||!r||r.error)throw Error('请重新选择有效项')
-       const now=resolveLink(r.source,shell)
-       if(['exe','args','cwd'].some(k=>now[k]!==r[k]))throw Error(r.name+' 已变化，请重新扫描')
-       if(r.status!=='已有'){put.run(r.source,r.name,r.exe,r.args,r.cwd);changed++}
+       if(r.kind){
+         if(!require('./windows.cjs').valid(r.kind,r.source))throw Error('无效入口')
+         changed+=db.prepare('INSERT INTO apps(source,name,kind) VALUES(?,?,?) ON CONFLICT(source) DO NOTHING').run(r.source,r.name,r.kind).changes
+       }else{
+         const now=resolveLink(r.source,shell)
+         if(['exe','args','cwd'].some(k=>now[k]!==r[k]))throw Error(r.name+' 已变化，请重新扫描')
+         if(r.status!=='已有'){put.run(r.source,r.name,r.exe,r.args,r.cwd,/\.exe$/i.test(r.source)?'exe':'lnk');changed++}
+       }
        const id=find.get(r.source)?.id
        if(!id)throw Error('应用列表已变化，请重新扫描')
        if(group)joined+=join.run(group,id).changes
@@ -154,7 +192,7 @@ function library(home,shell){
     if(!/\.lnk$/i.test(file))throw Error('非快捷方式')
     const r=resolveLink(file,shell),old=find.get(file)
     if(old&&['name','exe','args','cwd'].every(k=>old[k]===r[k]))same++
-    else{put.run(file,r.name,r.exe,r.args,r.cwd);old?updated++:added++}
+    else{put.run(file,r.name,r.exe,r.args,r.cwd,'lnk');old?updated++:added++}
    }catch(e){skipped.push(path.basename(file)+' · '+e.message)}
    await new Promise(done=>setImmediate(done))
   }

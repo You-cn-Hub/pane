@@ -50,7 +50,7 @@ function appIcon(a){
  return tile
 }
 const selected=new Set()
-let delay=160,importRaw='',importDock=null,previewId=0
+let delay=160
 const writable=r=>r.state==='ready'||r.state==='failed'
 const filtered=()=>state.rows.filter(r=>r.path.toLowerCase().includes($('search').value.trim().toLowerCase()))
 const note=text=>$('msg').textContent=text
@@ -67,16 +67,40 @@ function info(title,subtitle,tip){
  const el=element('div',undefined,'info')
  el.append(element('b',title),element('small',subtitle));el.title=tip;return el
 }
+function shelfSelection(){
+ const visible=filtered().filter(writable)
+ const ids=[...selected]
+ const hidden=ids.length-visible.filter(r=>selected.has(r.id)).length
+ return {visible,ids,hidden}
+}
+function sendSelection(){
+ const {ids,hidden}=shelfSelection()
+ const destination=target
+ if(busy||!destination||!ids.length)return
+ if(hidden&&!confirm('已选 '+ids.length+' 项，其中 '+hidden+' 项被搜索条件隐藏。\n全部复制到 '+destination+'？\n取消后可清空搜索并调整选择。'))return
+ return run(()=>api.send(ids,destination))
+}
 function summary(){
+
  const rows=state.rows.filter(r=>selected.has(r.id))
- $('count').textContent=rows.length+' / '+state.rows.length+' 项 · '+size(rows.reduce((n,r)=>n+r.bytes,0))
+ const bytes=rows.reduce((n,r)=>n+r.bytes,0)
+ const sources=new Map()
+ for(const row of rows){
+   const path=row.path.replaceAll('\\','/')
+   const folder=path.slice(0,path.lastIndexOf('/')+1)
+   sources.set(folder,(sources.get(folder)||0)+1)
+ }
+ $('count').textContent='已选 '+rows.length+'/'+state.rows.length+' 项 · '+size(bytes)+' · '+sources.size+' 个来源'
+ $('count').title=rows.length?['已选合计 '+bytes+' 字节',...[...sources].map(([dir,n])=>n+' 项 · '+dir)].join('\n'):''
  $('send').disabled=busy||!target||!rows.length
  $('auditApps').disabled=busy
- $('hint').disabled=$('pick').disabled=busy;$('settings').disabled=busy;$('mode').disabled=busy
+ $('hint').disabled=$('pick').disabled=busy;$('settings').disabled=busy
  $('send').textContent=busy?'正在处理…':!target?'先固定目的地':rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
- const visible=filtered().filter(writable)
+ const {visible,hidden}=shelfSelection()
+ if(hidden)$('count').textContent+=' · 隐藏已选 '+hidden+' 项'
  $('all').disabled=!visible.length
- $('all').textContent=visible.length&&visible.every(r=>selected.has(r.id))?'取消全选':'全选'
+ const clear=visible.length&&visible.every(r=>selected.has(r.id))
+ $('all').textContent=$('search').value.trim()?(clear?'取消可见':'全选可见'):(clear?'取消全选':'全选')
 }
 let cursor=0,dragApp=null
 function highlight(scroll=false){
@@ -157,7 +181,7 @@ function drawMembers(){
    const label=element('label'),box=element('input')
    box.type='checkbox';box.checked=chosenMembers.has(a.id)
    box.onchange=()=>{if(box.checked)chosenMembers.add(a.id);else chosenMembers.delete(a.id);countMembers()}
-   label.append(box,appIcon(a),info(a.name,name(a.exe),a.exe))
+   label.append(box,appIcon(a),info(a.name,a.exe?name(a.exe):a.source,a.exe||a.source))
    return label
  }))
  if(!rows.length)$('members').textContent='没有匹配的应用'
@@ -200,14 +224,17 @@ $('groupDelete').onclick=()=>commitGroup(true)
 function paint(){
  window.drawDock?.()
  document.body.classList.toggle('classic',classic)
- $('mode').textContent=classic?'玻璃版':'经典版'
+ window.panelGlass?.()
+
+
  $('items').replaceChildren()
  for(const id of ['selectLine','dest','pins','send'])$(id).hidden=applications
  $('groupBar').hidden=$('imports').hidden=!applications
  $('apps').classList.toggle('solid',applications)
  $('files').classList.toggle('solid',!applications)
- $('search').placeholder=applications?'搜索名称、拼音首字母或 EXE':'搜索文件名或路径'
- $('hint').textContent=applications?'点击添加，或拖入多个快捷方式':'点击添加，或拖入文件'
+ $('search').placeholder=applications?'搜索应用名称、首字母或路径':'搜索文件名或路径'
+ $('search').setAttribute('aria-label',$('search').placeholder)
+ $('hint').textContent=applications?'点击添加，或拖入 EXE 和快捷方式':'点击添加，或拖入文件'
  if(applications){
    const query=$('search').value.trim().toLowerCase()
    const entries=paneSearch.filter(groupView(),query)
@@ -216,17 +243,17 @@ function paint(){
    for(const a of entries){
      const row=element('div',undefined,'row')
      const start=()=>run(()=>api.access(a.id,'launchApp'))
-     const b=button('',a.name+'\n'+a.exe+'\n来源：'+a.source,start)
+     const b=button('',a.name+'\n'+(a.exe?a.exe+'\n来源：':'')+a.source,start)
      b.className='target application'
-     b.title+='\n右键选择 EXE 图标、自定义图片或恢复自动提取'
+     b.title+=!a.exe?'\n右键更换图标':'\n右键选择 EXE 图标、自定义图片或恢复自动提取'
      b.oncontextmenu=e=>{e.preventDefault();changeAppIcon(a)}
-     b.append(appIcon(a),info(a.name,details.get(a.id)||name(a.exe),b.title))
+     b.append(appIcon(a),info(a.name,details.get(a.id)||(a.exe?name(a.exe):a.kind==='shell'?'系统入口':'商店应用'),b.title))
      if(!query&&!groupFilter)sortable(row,b,a)
      const star=button(a.favorite?'★':'☆',a.favorite?'取消置顶':'置顶',()=>run(()=>api.access(a.id,'favoriteApp')))
      star.className='star'
      star.setAttribute('aria-pressed',String(!!a.favorite))
      star.setAttribute('aria-label',star.title+' '+a.name)
-     row.append(b,star,button('定位',a.exe,()=>run(()=>api.access(a.id,'showApp'))),button('×','仅从应用列表移除',()=>run(()=>api.access(a.id,'removeApp'))))
+     row.append(b,star,!a.exe?button('改名','仅修改 Pane 名称',()=>renameEntry(a)):button('定位',a.exe,()=>run(()=>api.access(a.id,'showApp'))),button('×','仅从应用列表移除',()=>run(()=>api.access(a.id,'removeApp'))))
      $('items').append(row)
    }
    highlight()
@@ -266,22 +293,25 @@ function paint(){
  }
  summary()
 }
-function chooseScan({scan,audit=false}){
+function importGroup(){
+ return applications&&!$('search').value.trim()&&groupFilter>0&&state.groups?.some(g=>g.id===groupFilter)?groupFilter:0
+}
+function chooseScan({scan,audit=false,catalog},initialGroup=groupFilter){
  const box=$('scanBox'),filter=$('scanFilter'),dest=$('scanGroup'),all=$('scanAll')
  const query=$('scanQuery'),only=$('scanOnly')
  query.value=''
  const chosen=new Set(),rows=scan.map((r,i)=>({...r,i,keywords:[r.name,paneSearch.initials(r.name),r.source,r.exe,r.previous].join('\n').toLowerCase()}))
  dest.replaceChildren(new Option('不加入分组','0'),...(state.groups||[]).map(g=>new Option('加入 · '+g.name,g.id)))
  dest.hidden=audit
- dest.value=String(!audit&&groupFilter>0?groupFilter:0)
- $('scanTitle').textContent=audit?'失效应用检查':'导入预览'
- $('scanSave').textContent=audit?'修复所选':'确认导入'
+ dest.value=String(!audit&&initialGroup>0?initialGroup:0)
+ $('scanTitle').textContent=audit?'失效应用检查':catalog==='shell'?'添加系统入口':catalog==='store'?'添加商店应用':'导入预览'
+ $('scanSave').textContent=audit?'修复所选':'添加所选'
  $('scanCancel').textContent=audit?'关闭':'取消'
  const statuses=audit?['可修复','需检查']:['新增','更新','已有','跳过']
  filter.replaceChildren(...['全部',...statuses].map(k=>new Option(k,k)))
  filter.value='全部'
  $('scanSummary').textContent=statuses.map(k=>k+' '+rows.filter(r=>r.status===k).length).join(' · ')
- if(!audit)for(const r of rows)if(!r.error&&r.status!=='已有')chosen.add(r.i)
+ if(!audit&&!catalog)for(const r of rows)if(!r.error&&r.status!=='已有')chosen.add(r.i)
  function draw(){
    const q=query.value.trim().toLowerCase()
    const visible=rows.filter(r=>(filter.value==='全部'||r.status===filter.value)&&r.keywords.includes(q))
@@ -301,7 +331,7 @@ function chooseScan({scan,audit=false}){
    }
    const list=$('scanRows')
    list.replaceChildren()
-   if(!visible.length)list.textContent=audit&&!rows.length?'检查完成，未发现失效程序。':'没有符合条件的快捷方式'
+   if(!visible.length)list.textContent=audit&&!rows.length?'检查完成，未发现失效程序。':catalog==='store'&&!rows.length?'开始菜单中未找到打包应用':'没有符合条件的入口'
    for(const r of visible){
      const label=document.createElement('label'),check=document.createElement('input')
      check.type='checkbox';check.checked=chosen.has(r.i);check.disabled=!!r.error
@@ -309,8 +339,9 @@ function chooseScan({scan,audit=false}){
      const info=document.createElement('div')
      info.textContent=r.status+' · '+r.name
      if(audit)info.append(element('small','原位置：'+r.previous),element('small','来源：'+r.source))
-     info.append(element('small',r.error||(audit?'新目标：':'')+r.exe))
-     if(audit&&!r.error)info.append(element('small','参数：'+(r.args||'无')),element('small','工作目录：'+r.cwd))
+     if(catalog)info.append(element('small',r.source))
+     else info.append(element('small',r.error||(audit?'新目标：':'')+r.exe))
+     if(!catalog&&!r.error)info.append(element('small','参数：'+(r.args||'无')),element('small','工作目录：'+r.cwd))
      label.title=r.source;label.append(check,info);list.append(label)
    }
    update()
@@ -328,9 +359,10 @@ async function run(fn){
  if(busy)return
  busy=true;summary();note('正在处理，请稍候…')
  try{
+   const initialGroup=importGroup()
    let next=await fn()
    if(next?.scan){
-     const choice=await chooseScan(next)
+     const choice=await chooseScan(next,initialGroup)
      if(!choice){await api.cancelScan(next.token);note('已取消，应用列表未更改');return}
      next=await api.commitScan(next.token,choice.ids,choice.group)
    }
@@ -362,32 +394,48 @@ async function run(fn){
  }catch(e){note(e.message.split("Error: ").pop())}
  finally{busy=false;paint()}
 }
-function dropZone(el,dir){
+function dropZone(el,dir,dockGroup){
  el.ondragover=e=>{
    if(dragApp){e.preventDefault();e.dataTransfer.dropEffect='none';return}
    e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy'
-   if(!busy){el.classList.add('over');note(dir?'复制到 '+dir:'加入暂存架，仅保存引用')}
+   if(!busy){el.classList.add('over');note(dir?'复制到 '+dir:applications||dockGroup?'导入应用，其他文件加入暂存架':'导入快捷方式，其他文件加入暂存架')}
  }
  el.ondragleave=e=>{if(dragApp)return;if(!el.contains(e.relatedTarget)){el.classList.remove('over');if(!busy)note('松手前可按 Esc 取消')}}
  el.ondrop=e=>{
    e.preventDefault();el.classList.remove('over')
    const files=Array.from(e.dataTransfer.files)
-   if(files.length)run(()=>api.drop(files,dir))
+   if(!files.length||dragApp||busy)return
+   const group=dir?0:dockGroup?dockGroup():importGroup()
+   run(()=>api.drop(files,dir,group,!dir&&(applications||!!dockGroup)))
  }
 }
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>e.preventDefault()
 dropZone($('basket'))
-$('hint').onclick=$('pick').onclick=()=>run(api.pick)
-$('apps').onclick=()=>{section(true);paint();note('按原名显示，启动时直接运行 EXE。')}
+$('hint').onclick=$('pick').onclick=()=>{
+ const group=importGroup(),appDrop=applications
+ run(()=>api.pick(group,appDrop))
+}
+$('apps').onclick=()=>{section(true);paint();note('输入关键词搜索 · 回车打开应用')}
 $('files').onclick=()=>{section(false);paint();note('拖到目录直接复制，拖到暂存架稍后发送。')}
+function renameEntry(a){
+ if(busy)return
+ const box=$('renameBox'),input=$('entryName')
+ box.returnValue=''
+ input.value=a.name
+ box.onclose=()=>{if(box.returnValue==='save')run(()=>api.renameEntry(a.id,input.value))}
+ box.showModal()
+ input.select()
+}
+$('systemEntries').onclick=()=>run(()=>api.catalog('shell'))
+$('storeEntries').onclick=()=>run(()=>api.catalog('store'))
 $('auditApps').onclick=()=>run(api.auditApps)
-$('desktop').onclick=()=>run(api.desktop)
-$('folder').onclick=()=>run(api.folder)
-$('exit').onclick=()=>api.quit()
+$('desktop').onclick=()=>run(()=>api.desktop(importGroup()))
+$('folder').onclick=()=>run(()=>api.folder(importGroup()))
+
 $('pin').onclick=()=>run(api.pin)
-$('reload').onclick=()=>{iconCache.clear();run(api.list)}
-$('send').onclick=()=>run(()=>api.send([...selected],target))
+$('reload').onclick=()=>{iconCache.clear();return run(api.list)}
+$('send').onclick=sendSelection
 $('all').onclick=()=>{
  const rows=filtered().filter(writable),clear=rows.every(r=>selected.has(r.id))
  for(const r of rows)if(clear)selected.delete(r.id);else selected.add(r.id)
@@ -398,6 +446,7 @@ $('search').onblur=()=>highlight()
 $('search').oninput=()=>{cursor=0;paint();$('basket').scrollTop=0}
 api.focusSearch(()=>{if(document.querySelector('dialog[open]'))return;$('search').focus();$('search').select()})
 $('search').onkeydown=e=>{
+
  if(e.isComposing||busy)return
  if(applications&&['ArrowUp','ArrowDown'].includes(e.key)){
    e.preventDefault();cursor+=e.key==='ArrowDown'?1:-1;highlight(true)
@@ -405,17 +454,86 @@ $('search').onkeydown=e=>{
  if(e.key==='Enter'&&applications&&!e.repeat){e.preventDefault();$('items').querySelectorAll('.application')[cursor]?.click()}
  if(e.key==='Escape'){cursor=0;$('search').value='';paint();$('basket').scrollTop=0}
 }
-$('mode').onclick=()=>($('prefs').close(),run(()=>api.apply(JSON.stringify({...state.cfg,mode:classic?'glass':'classic'}))))
+let placement={size:40,snap:true,auto:false,side:'right'},windowGesture=null,fileHoverUntil=0
+function moveHandle(handle){
+ let suppress=false
+ handle.onpointerdown=e=>{
+   if(e.button!==0||!e.isPrimary||busy||windowGesture)return
+   suppress=false
+   handle.setPointerCapture(e.pointerId)
+   windowGesture={id:e.pointerId,x:e.screenX,y:e.screenY}
+   api.sidebar('start')
+ }
+ handle.onpointermove=e=>{
+   const g=windowGesture
+   if(!g||e.pointerId!==g.id)return
+   if(!suppress&&Math.hypot(e.screenX-g.x,e.screenY-g.y)<5)return
+   suppress=true
+   api.sidebar('move')
+ }
+ function finish(e){
+   if(windowGesture?.id!==e.pointerId)return
+   windowGesture=null
+   const dropped=e.type==='pointerup'&&suppress
+   api.sidebar(dropped?'end':'cancel')
+ }
+ handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=finish
+ handle.addEventListener('click',e=>{
+   if(suppress&&e.detail){e.stopImmediatePropagation();e.preventDefault();suppress=false}
+ },true)
+}
+moveHandle($('edge'))
+moveHandle($('movePanel'))
+window.addEventListener('blur',()=>{
+ if(windowGesture){windowGesture=null;api.sidebar('cancel')}
+})
+document.addEventListener('dragover',()=>{fileHoverUntil=Date.now()+1500},true)
+api.autoFold(small=>{
+ if(!busy&&!dragApp&&!windowGesture&&!timer&&Date.now()>fileHoverUntil&&
+   !document.querySelector('dialog[open]')&&
+   !(small&&document.hasFocus()&&document.activeElement?.matches('input,textarea,select')))
+   api.fold(small,true)
+})
+api.sidebarError(()=>note('位置保存失败，请检查数据目录是否可写'))
 $('fold').onclick=()=>api.fold(true)
 let timer
+// A pinned panel does not need a polling timer. Wake it on deliberate hover.
+let wakeTimer=null
+function stopWake(){clearTimeout(wakeTimer);wakeTimer=null}
+$('edge').addEventListener('pointermove',e=>{
+ if(e.buttons||windowGesture||wakeTimer||placement.auto&&placement.side!=='free')return
+ wakeTimer=setTimeout(()=>{
+   wakeTimer=null
+   if(!$('edge').hidden&&$('edge').matches(':hover')&&!busy&&!windowGesture&&!timer&&Date.now()>fileHoverUntil)api.fold(false)
+ },350)
+})
+for(const name of ['pointerleave','pointerdown','dragenter'])$('edge').addEventListener(name,stopWake)
 $('edge').onclick=()=>api.fold(false)
+function clearHover(){clearTimeout(timer);timer=null}
 $('edge').ondragover=e=>{e.preventDefault();if(!timer)timer=setTimeout(()=>{timer=null;api.fold(false)},delay)}
-$('edge').ondragleave=()=>{clearTimeout(timer);timer=null}
-api.layout((folded,shortcut,bar)=>{
+$('edge').ondragleave=clearHover
+$('edge').ondrop=e=>{
+ e.preventDefault()
+ clearHover()
+ if(busy)return
+ const files=Array.from(e.dataTransfer.files)
+ api.fold(false)
+ if(files.length)run(()=>api.drop(files,null,importGroup(),applications))
+}
+api.layout((folded,shortcut,bar,settings)=>{
+ stopWake()
+ clearHover()
+ if((folded||bar)&&$('agentBox').open)$('agentBox').close()
+ if((folded||bar)&&$('quotaBox').open)$('quotaBox').close()
+ if(settings)placement=settings
+ document.body.dataset.side=placement.side
  $('dock').hidden=!bar
  window.dockLayout?.(bar)
  $('edge').hidden=!folded;document.querySelector('main').hidden=folded||bar
- $('help').textContent='重名先询问 · '+(shortcut?shortcut+' 唤起':'快捷键不可用，请使用托盘')
+ window.panelGlass?.()
+ $('help').textContent=shortcut||'托盘唤起'
+ $('help').title=shortcut?'快捷键唤起 Pane':'快捷键不可用，请使用托盘'
+
 })
 function askConflict({conflicts,target}){
  const modal=$('conflict')
@@ -432,64 +550,69 @@ function askConflict({conflicts,target}){
    modal.showModal()
  })
 }
-$('settings').onclick=()=>{
- $('delay').value=String(delay)
- $('include').checked=false
- $('preview').hidden=true
- $('feedback').textContent=''
- $('undo').disabled=!state.hasBackup
- $('prefs').showModal()
-}
-$('close').onclick=()=>$('prefs').close()
-$('prefs').onclose=()=>{previewId++;importDock=null;importRaw='';$('preview').hidden=true}
-$('save').onclick=()=>{
- $('prefs').close()
- run(()=>api.apply(JSON.stringify({...state.cfg,delay:Number($('delay').value)})))
-}
-$('export').onclick=async()=>{
- try{
-   const cfg={...state.cfg,dock:window.dockPreferences()}
-   if($('include').checked)cfg.pins=state.pins
-   $('feedback').textContent=await api.export(JSON.stringify(cfg))?'已导出配置':'已取消'
- }catch(e){$('feedback').textContent=e.message.includes('EEXIST')?'文件已存在，请使用新名称':e.message}
-}
-$('import').onclick=()=>{$('file').value='';$('file').click()}
-$('file').onchange=async()=>{
- const id=++previewId
- importDock=null
- importRaw=''
- $('preview').hidden=true
- const file=$('file').files[0]
- if(!file)return
- try{
-   if(file.size>65536)throw Error('配置超过 64 KB')
-   const raw=await file.text()
-   const {cfg,paths}=await api.preview(raw)
-   if(id!==previewId)return
-   importRaw=raw
-   importDock=cfg.dock||null
-   $('dockOnly').hidden=!importDock
-   const d=cfg.dock
-   const theme={crystal:'清透玻璃',smoke:'烟灰玻璃',onyx:'曜石',pearl:'珍珠',jade:'青玉',violet:'暮紫'}
-   const summary=d?['Dock · '+theme[d.skin]+' · '+d.size+' px · '+(['crystal','smoke'].includes(d.skin)?'透明度 '+(100-d.alpha)+'% · 模糊 '+(d.blur??52)+'%':'不透明度 '+d.alpha+'%'),
-     '滚动 '+d.speed/100+'× · 惯性 '+d.inertia+'% · '+(d.snap?'自动对齐':'自由滚动'),
-     d.auto?'自动隐藏':'常驻显示']:['保留本机 Dock 设置']
-   $('diff').textContent=[cfg.mode==='classic'?'经典版':'玻璃版',cfg.delay+' 毫秒',...summary,...paths.map(p=>p.status+' · '+p.path)].join('\n')
-   $('preview').hidden=false
-   $('feedback').textContent=''
- }catch(e){if(id===previewId)$('feedback').textContent='未导入 · '+e.message}
-}
-function applyPreview(onlyDock){
- if(busy||!importRaw||(onlyDock&&!importDock))return
- const raw=onlyDock?JSON.stringify({schemaVersion:1,mode:state.cfg.mode,delay:state.cfg.delay,dock:importDock}):importRaw
- $('prefs').close()
- run(()=>api.apply(raw,window.dockPreferences()))
-}
-$('apply').onclick=()=>applyPreview(false)
-$('dockOnly').onclick=()=>applyPreview(true)
-$('undo').onclick=()=>{
- if(confirm('撤销上次配置变更？仅在上次导入改变了固定目录时恢复目录列表。文件及暂存引用不受影响。')){
-   $('prefs').close();run(()=>api.restore(window.dockPreferences()))
+function openGuide(first=false){
+ const dialog=$('guide'),back=$('guideBack'),next=$('guideNext'),choices=$('guideChoices')
+ if(dialog.open)return
+ const steps=[
+   ['把常用应用放进 Pane','把可信的 EXE 或快捷方式拖到应用列表。点「导入桌面」或「选文件夹」会直接导入快捷方式，包括启动参数。','单击图标启动。搜索支持名称、拼音首字母或 EXE 路径，回车打开选中项。'],
+   ['拖到当前分组','先选「游戏」等具体分组，再拖入一个或多个应用。把同一来源拖到另一组时，原组也会保留。','全部、星标、未分组和搜索视图不会自动分组。批量导入前先选好目标分组。'],
+   ['添加系统和商店应用','在「应用」页点「系统入口」，勾选此电脑或回收站。点「商店应用」可搜索开始菜单里已安装的打包应用，例如 ChatGPT。','选择目标组后点「添加所选」。点 × 仅移除 Pane 入口，不卸载应用，也不会清空回收站。'],
+   ['切换 Dock 和侧栏','点「Dock」切到程序坞，点 ＋ 直接添加应用到当前分组。滚轮浏览，Ctrl + F 搜索。左侧四格按钮返回侧栏，齿轮打开独立设置终端。','拖动标题或收起后的线段可移动位置。悬停或单击线段展开。在设置的悬浮页可调整线段长度、左右吸附与自动收起。'],
+   ['暂存文件，保留原件','把文件拖到「暂存架」先保存引用。固定目的地后选中文件发送，或拖到目录直接复制。移动原文件会使引用失效。','应用列表和导览选择保存在本机。导出设置默认不含固定目录，勾选后会包含本机路径。请勿公开 PaneData。'],
+   ['选择初始分组','按需勾选，也可以留空。已存在的同名分组会保留。以后可在「编辑」中改名或解散分组。','可随时从侧栏「设置」重新查看导览或添加模板。']
+ ]
+ let index=0,saving=false
+ const existing=new Set((state.groups||[]).map(g=>g.name))
+ choices.replaceChildren()
+ for(const name of state.templates||[]){
+   const label=element('label'),box=element('input')
+   box.type='checkbox';box.value=name;box.disabled=existing.has(name)
+   label.append(box,name+(box.disabled?'（已有）':''))
+   choices.append(label)
  }
+ function draw(){
+   const [title,body,tip]=steps[index]
+   $('guideCount').textContent='新手导览 · '+(index+1)+' / '+steps.length
+   $('guideTitle').textContent=title
+   $('guideBody').textContent=body
+   $('guideTip').textContent=tip
+   choices.hidden=index!==steps.length-1
+   next.textContent=choices.hidden?'下一步':'完成'
+   back.disabled=index===0
+   $('guideError').textContent=''
+   dialog.scrollTop=0
+ }
+ async function finish(status){
+   if(saving)return
+   saving=true
+   const names=status==='completed'?[...choices.querySelectorAll('input:checked')].map(box=>box.value):[]
+   try{
+     const result=await api.finishGuide(status,names)
+     state.groups=result.groups
+     dialog.close()
+     paint()
+     if(result.added)note('已添加 '+result.added+' 个分组')
+     if(first&&localStorage.getItem('dock')!=='off')api.dock(true)
+   }catch(e){
+     if(status!=='completed'){
+       dialog.close()
+       note('导览已关闭，无法保存状态')
+     }else $('guideError').textContent='保存失败，请重试或跳过。'+e.message
+   }finally{saving=false}
+ }
+ back.onclick=()=>{if(index&&!saving){index--;draw()}}
+ next.onclick=()=>{
+   if(saving)return
+   if(index===steps.length-1)return finish('completed')
+   index++;draw()
+ }
+ $('guideSkip').onclick=()=>finish('skipped')
+ $('guideClose').onclick=()=>finish('closed')
+ dialog.oncancel=e=>{e.preventDefault();finish('closed')}
+ draw()
+ dialog.showModal()
+ next.focus()
 }
-run(()=>api.list(classic?'classic':'glass'))
+$('replayGuide').onclick=()=>{openGuide()}
+const firstLoad=run(()=>api.list(classic?'classic':'glass'))
+api.welcome(()=>firstLoad.then(()=>openGuide(true)))

@@ -18,7 +18,7 @@ const paneSearch=(()=>{
  function filter(rows,q){
    if(!q)return rows
    const ranked=rows.map(a=>{
-     const text=a.name.toLowerCase(),abbr=initials(a.name),file=a.exe.toLowerCase()
+     const text=a.name.toLowerCase(),abbr=initials(a.name),file=(a.exe||a.source).toLowerCase()
      const score=text===q||abbr===q?0:text.startsWith(q)||abbr.startsWith(q)?1:text.includes(q)||abbr.includes(q)?2:file.includes(q)?3:4
      return {a,score}
    })
@@ -35,12 +35,12 @@ const paneSearch=(()=>{
      if(group.length<2)continue
      const targets=new Map()
      for(const a of group){
-       const key=a.exe.toLowerCase()
+       const key=(a.exe||a.source).toLowerCase()
        targets.set(key,(targets.get(key)||0)+1)
      }
      const rows=group.map(a=>{
-       const source=targets.get(a.exe.toLowerCase())>1&&a.source
-       const parts=(source||a.exe).split(/[\\/]/)
+       const source=a.exe&&targets.get((a.exe||a.source).toLowerCase())>1&&a.source
+       const parts=(source||a.exe||a.source).split(/[\\/]/)
        if(source)parts.pop()
        return {a,parts,origin:source?'来源 ':''}
      })

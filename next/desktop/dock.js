@@ -5,7 +5,41 @@
  const picker=$('dockGroups'),filter=$('dockFilter')
  let activeId=Number(localStorage.getItem('dockGroup'))||0,anchors={},visibleRows=[]
  try{const saved=JSON.parse(localStorage.getItem('dockAnchors'));if(saved&&typeof saved==='object'&&!Array.isArray(saved))anchors=saved}catch{}
+ const importTarget=()=>activeId>0&&(picker.hidden||!$('dockQuery').value.trim())?activeId:0
+ dropZone(bar,null,importTarget)
+ let noticeTimer
+ function notifyImport(message){
+   const out=$('dockNotice')
+   clearTimeout(noticeTimer)
+   out.textContent=message
+   out.hidden=false
+   noticeTimer=setTimeout(()=>{out.hidden=true},2400)
+ }
+ function addApps(){
+   if(busy||drag?.moved)return
+   const group=importTarget()
+   if(popup())settings(false)
+   reset()
+   return run(async()=>{
+     try{
+       const result=await api.pick(group,true,true)
+       if(result?.notice)notifyImport(result.notice)
+       if(result?.imported&&activeId!==group){
+         remember()
+         activeId=group
+         localStorage.setItem('dockGroup',String(group))
+       }
+       return result
+     }catch(e){
+       notifyImport(e.message.split('Error: ').pop())
+       throw e
+     }
+   })
+ }
+ $('dockAdd').onclick=addApps
  const popup=()=>!studio.hidden||!picker.hidden
+ window.refreshDockRegion=()=>updateRegion()
+ window.closeDockPopup=()=>{if(popup())settings(false);reset()}
  function remember(){
    if(draft)return
    const index=Math.round(offset/pitch),id=visibleRows[index]?.id
@@ -57,7 +91,7 @@
    const details=paneSearch.details(state.apps||[])
    for(const a of paneSearch.filter(state.apps||[],q)){
      const b=element('button')
-     b.append(element('span',a.name),element('small',details.get(a.id)||a.exe))
+     b.append(element('span',a.name),element('small',details.get(a.id)||a.exe||a.source))
      b.title=[a.exe,a.source].filter(Boolean).join('\n')
      b.onclick=()=>{
        if(busy)return
@@ -72,7 +106,7 @@
  query.oninput=lookup
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  let hoverFrame=0,hoverButton=null,zoomed=new Set()
- let pitch=62,passed=false,frame=0,offset=0,pointer=null
+ let pitch=62,frame=0,offset=0,pointer=null
  const defaults={skin:'crystal',dark:'crystal',size:46,alpha:22,blur:52,auto:false,snap:true,speed:100,inertia:50}
  let draft=null,prefs={...defaults}
  let savedStyle={}
@@ -86,16 +120,28 @@
    $(id).onclick=()=>{Object.assign(prefs,{alpha,blur});style()}
  }
  const isGlass=()=>['crystal','smoke'].includes(prefs.skin)
- let glassFrame=0,unsupported=false
- function updateGlass(){
-   if(glassFrame||bar.hidden)return
-   glassFrame=requestAnimationFrame(()=>{
-     glassFrame=0
+ let regionFrame=0
+ function updateRegion(){
+   if(regionFrame||bar.hidden)return
+   regionFrame=requestAnimationFrame(()=>{
+     regionFrame=0
      if(bar.hidden||bar.classList.contains('asleep'))return
-     api.glass(isGlass()&&prefs.blur&&!unsupported?{width:deck.offsetWidth,height:deck.offsetHeight,blur:prefs.blur}:null)
+     const extras=[]
+     for(const el of [tip,$('dockNotice'),$('inbox')]){
+       if(el===$('inbox')&&!el.open)continue
+       if(el.hidden||!el.getBoundingClientRect)continue
+       const r=el.getBoundingClientRect()
+       if(r.width&&r.height)extras.push({x:Math.floor(r.left)-5,y:Math.floor(r.top)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+12})
+     }
+     api.dockRegion({width:deck.offsetWidth,height:deck.offsetHeight,extras,raised:!!zoomed.size,dialog:!!document.querySelector('dialog[open]:not(.fromDock)')})
    })
  }
- api.glassUnavailable(()=>{unsupported=true;$('glassWarning').hidden=!isGlass();$('blur').disabled=true})
+ if(typeof MutationObserver!=='undefined'){
+   const observer=new MutationObserver(updateRegion)
+   for(const el of [tip,$('dockNotice')])observer.observe(el,{attributes:true,childList:true})
+   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
+   new ResizeObserver(updateRegion).observe(deck)
+ }
  function style(){
    if(!['onyx','pearl','jade','violet','crystal','smoke'].includes(prefs.skin))prefs.skin='onyx'
    if(prefs.skin!=='pearl')prefs.dark=prefs.skin
@@ -106,7 +152,7 @@
    $('alpha').min=glass?0:25
    $('pixels').value=prefs.size;$('alpha').value=glass?100-prefs.alpha:prefs.alpha
    $('blurRow').hidden=!glass
-   $('glassWarning').hidden=!glass||!unsupported
+
    $('blur').value=prefs.blur??52
    prefs.blur=Number($('blur').value)
    $('blurPct').textContent=prefs.blur+'%'
@@ -124,18 +170,20 @@
    $('autoDock').checked=prefs.auto
    $('px').textContent=prefs.size+' px';$('pct').textContent=$('alpha').value+'%'
    bar.dataset.skin=prefs.skin
+   window.panelGlass?.()
    bar.classList.toggle('pearl',prefs.skin==='pearl')
    bar.style.setProperty('--size',prefs.size+'px')
    bar.style.setProperty('--opacity',prefs.alpha/100)
    const edge=Math.min(1,prefs.alpha/22)
    bar.style.setProperty('--glass-edge',String(edge))
    bar.style.setProperty('--glass-fill',String(edge?prefs.alpha/100/edge:0))
+   bar.style.setProperty('--frost',String(prefs.blur*.003))
    bar.style.setProperty('--glass-softness',prefs.blur*.32+'px')
    $('glassProfiles').hidden=!glass
    for(const [id,[alpha,blur]] of Object.entries(profiles)){
      $(id).setAttribute('aria-pressed',String(glass&&prefs.alpha===alpha&&prefs.blur===blur))
    }
-   updateGlass()
+   updateRegion()
    for(const b of [...$('finishes').children,...$('oldFinishes').children])b.setAttribute('aria-pressed',String(b.dataset.skin===prefs.skin))
    if(!draft)localStorage.setItem('dockStyle',JSON.stringify(prefs))
  }
@@ -143,7 +191,7 @@
  window.applyDockPreferences=value=>{
    prefs={...defaults,...value}
    style()
-   if(!bar.hidden){reset();measure();api.appearance(false,prefs.auto)}
+   if(!bar.hidden){reset();measure();if(!$('inbox').open)api.appearance(false,prefs.auto)}
  }
  function closeDraft(save=false){
    if(!draft)return
@@ -168,11 +216,15 @@
    pointer=null
    query.value='';lookup()
    if(!picker.hidden)requestAnimationFrame(()=>{if(!picker.hidden)query.focus()})
-   reset();passed=false
+   reset()
    api.appearance(open,prefs.auto)
-   updateGlass()
+   updateRegion()
  }
- $('customize').onclick=()=>settings(studio.hidden)
+ $('customize').onclick=e=>{
+   if(e?.shiftKey||!api.openControl){settings(studio.hidden);return}
+   if(popup())settings(false)
+   api.openControl()
+ }
  $('doneStyle').onclick=()=>{closeDraft(true);settings(false);$('customize').focus()}
  $('cancelStyle').onclick=()=>{settings(false);$('customize').focus()}
  $('resetGlass').onclick=()=>{
@@ -196,13 +248,13 @@
  $('autoDock').onchange=e=>{prefs.auto=e.target.checked;style()}
  api.sleep(value=>{
    bar.classList.toggle('asleep',value)
-   if(!value)updateGlass()
-   passed=value
+   if(!value)updateRegion()
+
    reset()
  })
  window.dockLayout=visible=>{
    closeDraft()
-   bar.classList.remove('asleep');studio.hidden=true;picker.hidden=true;filter.setAttribute("aria-expanded","false");passed=false
+   bar.classList.remove('asleep');studio.hidden=true;picker.hidden=true;filter.setAttribute("aria-expanded","false")
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
  }
  style()
@@ -228,6 +280,7 @@
    if(hoverFrame)cancelAnimationFrame(hoverFrame)
    hoverFrame=0;hoverButton=null
    for(const icon of zoomed)icon.style.transform=''
+   if(zoomed.size)updateRegion()
    zoomed.clear()
  }
  function showTip(b){
@@ -242,6 +295,7 @@
    if(reduced.matches)return
    const bounds=rail.getBoundingClientRect()
    const left=bounds.left-offset
+   const solo=strip.children.length===1
    const at=(x-left)/pitch-.5
    const first=Math.max(0,Math.ceil(at-2.7))
    const last=Math.min(strip.children.length-1,Math.floor(at+2.7))
@@ -253,12 +307,18 @@
      const delta=center-x,dist=Math.abs(delta)
      const weight=(1+Math.cos(Math.PI*Math.min(1,dist/(pitch*1.85))))/2
      const push=prefs.size*.42*Math.sin(Math.PI*Math.min(1,dist/(pitch*2.65)))*Math.sign(delta)
-     const scale=1+.54*weight
+     // A lone icon has no neighbours to push away. Grow about its centre;
+     // allow four pixels per side towards the disabled arrows, never beyond.
+     const span=bounds.right-bounds.left
+     const scale=solo?1+Math.min(.42,Math.max(0,(span+8)/prefs.size-1))*weight:
+       Math.min(1+.54*weight,Math.max(1,(span-4)/prefs.size))
      const half=prefs.size*scale/2
-     const shift=delta+x<bounds.left||delta+x>bounds.right?0:Math.max(bounds.left+half-center,Math.min(push,bounds.right-half-center))
+     const shift=solo||center<bounds.left||center>bounds.right?0:
+       Math.max(bounds.left+half+2-center,Math.min(push,bounds.right-half-2-center))
      icon.style.transform='translate('+shift+'px,'+(-12*weight)+'px) scale('+scale+')'
    }
    for(const icon of zoomed)if(!next.has(icon))icon.style.transform=''
+   if(!zoomed.size&&next.size)updateRegion()
    zoomed=next
  }
  function render(now){
@@ -285,8 +345,9 @@
    cancelAnimationFrame(frame)
    const total=strip.children.length
    const count=Math.min(total,Math.max(1,Math.floor((innerWidth-(innerWidth<620?260:414))/pitch)))
+   rail.classList.toggle('solo',total===1)
    rail.style.width=count*pitch+'px'
-   updateGlass()
+   updateRegion()
    motion.size(pitch,total-count,prefs.snap)
    if(Number.isFinite(index))motion.drag(index*pitch)
    render(performance.now())
@@ -322,6 +383,7 @@
  strip.onpointerdown=e=>{
    if(e.button!==0||!e.isPrimary||busy||popup())return
    blockClick=false
+   if(strip.children.length===1)return
    drag={id:e.pointerId,start:e.clientX,x:e.clientX,time:performance.now(),velocity:0,moved:false}
  }
  function dragMove(e){
@@ -368,7 +430,8 @@
  }
  deck.onpointerover=e=>{
    const b=e.target.closest('button')
-   if(b&&!strip.contains(b))showTip(b)
+   if(b&&strip.contains(b)&&b.contains?.(e.relatedTarget))return
+   if(b&&!strip.contains(b)){reset();showTip(b)}
    else reset()
  }
  deck.onpointerleave=reset
@@ -387,15 +450,8 @@
  strip.onpointerleave=()=>{if(drag&&!drag.moved)drag=null;pointer=null;reset()}
  deck.onfocusin=e=>{if(e.target.matches(':focus-visible'))showTip(e.target)}
  deck.onfocusout=reset
- document.addEventListener('mousemove',e=>{
-   if(drag?.moved||bar.hidden||bar.classList.contains("asleep"))return
-   const r=deck.getBoundingClientRect()
-   const ignore=e.clientY<r.top-8||e.clientY>r.bottom+3||e.clientX<r.left||e.clientX>r.right
-   if(popup())return
-   if(ignore!==passed){passed=ignore;api.pass(ignore)}
- })
  document.addEventListener('keydown',e=>{
-   if(bar.hidden||e.isComposing||e.keyCode===229)return
+   if($('inbox').open||bar.hidden||e.isComposing||e.keyCode===229)return
    if(e.key==='F5'){
      e.preventDefault()
      if(!e.repeat&&!busy&&!drag&&!popup())$('reload').click()
@@ -472,19 +528,24 @@
      b.classList.toggle('pinned',!!a.favorite)
      b.append(appIcon(a))
      b.onclick=()=>run(()=>api.access(a.id,'launchApp'))
-     b.setAttribute('aria-description','右键定位程序，Shift + 右键更换图标')
+     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'右键定位程序，Shift + 右键更换图标')
      b.oncontextmenu=e=>{
        e.preventDefault()
        if(busy||popup()||drag?.moved)return
        if(e.shiftKey)changeAppIcon(a)
+       else if(!a.exe)manage()
        else run(()=>api.access(a.id,'showApp'))
      }
      strip.append(b)
    }
+   const label=activeId>0?'添加应用到「'+active.name+'」':'添加应用到全部'
+   $('dockAdd').hidden=!rows.length
+   $('dockAdd').title=label
+   $('dockAdd').setAttribute('aria-label',label)
    if(!rows.length){
      const add=element('button')
-     add.setAttribute('aria-label',activeId?'此组暂无应用，打开侧栏管理':'打开面板添加应用')
-     add.append(element('span','＋','appIcon'));add.onclick=manage;strip.append(add)
+     add.setAttribute('aria-label',label)
+     add.append(element('span','＋','appIcon'));add.onclick=addApps;strip.append(add)
    }
    measure(index+(prefs.snap?0:fraction))
  }

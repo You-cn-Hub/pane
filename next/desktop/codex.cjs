@@ -1,0 +1,86 @@
+const {spawn}=require('node:child_process')
+const path=require('node:path')
+const minutes=[300,10080]
+function snapshot(result,now=Date.now()){
+ const buckets=result?.rateLimitsByLimitId
+ const legacy=result?.rateLimits
+ const data=buckets?.codex??(buckets==null||legacy?.limitId==='codex'?legacy:null)
+ if(!data||(data.limitId!=null&&data.limitId!=='codex'))return {status:'unavailable'}
+ const windows={}
+ for(const length of minutes){
+   const rows=[data.primary,data.secondary].filter(w=>w?.windowDurationMins===length)
+   if(rows.length!==1)continue
+   const {usedPercent,resetsAt}=rows[0]
+   if(!Number.isFinite(usedPercent)||usedPercent<0||usedPercent>100)continue
+   if(!Number.isSafeInteger(resetsAt)||resetsAt<=0||resetsAt>=1e11)continue
+   windows[length]={remaining:Math.round((100-usedPercent)*100)/100,reset:resetsAt*1000}
+ }
+ if(!Object.keys(windows).length)return {status:'unavailable'}
+ return {status:'ok',updatedAt:now,windows,restricted:result.ordinaryUsageAllowed===false}
+}
+function read(file,signal,{launch=spawn,timeout=15000}={}){
+ if(signal.aborted)return Promise.resolve({status:'cancelled'})
+ return new Promise(resolve=>{
+   let child,done=false,buffer='',bytes=0,expected=1
+   const fail=status=>finish({status})
+   const cancel=()=>fail('cancelled')
+   const timer=setTimeout(()=>fail('timeout'),timeout)
+   function finish(value){
+     if(done)return
+     done=true
+     clearTimeout(timer)
+     signal.removeEventListener('abort',cancel)
+     if(child){
+       child.stdin.destroy()
+       if(child.exitCode===null&&!child.killed)child.kill()
+     }
+     resolve(value)
+   }
+   function send(message){
+     if(!done)child.stdin.write(JSON.stringify(message)+'\n')
+   }
+   function line(text){
+     if(!text.trim())return
+     let reply
+     try{reply=JSON.parse(text)}catch{return fail('protocol')}
+     if(!reply||typeof reply!=='object'||Array.isArray(reply))return fail('protocol')
+     // Ignore unrelated events. Never answer requests from the child.
+     if(reply.method!==undefined||reply.id!==expected)return
+     if(reply.error!=null){
+       const message=typeof reply.error.message==='string'?reply.error.message:''
+       if(/not logged in|unauthenticated|sign in|login required|401/i.test(message))return fail('auth')
+       return fail(reply.error.code===-32601?'unsupported':'unavailable')
+     }
+     if(!reply.result||typeof reply.result!=='object'||Array.isArray(reply.result))return fail('protocol')
+     if(expected===2)return finish(snapshot(reply.result))
+     expected=2
+     send({method:'initialized'})
+     send({method:'account/rateLimits/read',id:2})
+   }
+   try{
+     child=launch(file,['-c','model_provider="openai"','app-server','--listen','stdio://'],{
+       shell:false,windowsHide:true,cwd:path.dirname(file),stdio:['pipe','pipe','ignore']
+     })
+   }catch(e){return fail(e.code==='ENOENT'?'missing':'failed')}
+   signal.addEventListener('abort',cancel,{once:true})
+   child.on('error',e=>fail(e.code==='ENOENT'?'missing':'failed'))
+   child.on('close',()=>fail('failed'))
+   child.stdin.on('error',()=>fail('failed'))
+   child.stdout.on('error',()=>fail('failed'))
+   child.stdout.setEncoding('utf8')
+   child.stdout.on('data',chunk=>{
+     if(done)return
+     bytes+=Buffer.byteLength(chunk)
+     if(bytes>1024*1024)return fail('protocol')
+     buffer+=chunk
+     let end
+     while(!done&&(end=buffer.indexOf('\n'))!==-1){
+       const text=buffer.slice(0,end)
+       buffer=buffer.slice(end+1)
+       line(text)
+     }
+   })
+   send({method:'initialize',id:1,params:{clientInfo:{name:'pane_next',title:'Pane Next',version:require('../package.json').version}}})
+ })
+}
+module.exports={read,snapshot}

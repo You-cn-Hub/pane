@@ -1,0 +1,41 @@
+#clock,#openInbox{position:relative;cursor:pointer}
+#clock:not([data-unread=""])[data-unread]::after,#openInbox:not([data-unread=""])[data-unread]::after{content:attr(data-unread);position:absolute;right:-.38em;top:-.66em;background:Crimson;color:white;padding:.1em .36em;border-radius:2em;font:bold .69rem/1.25 "Segoe UI";text-shadow:none;box-shadow:0 0 0 .08em Canvas}
+#clock:hover{color:var(--glow)}
+#inbox{height:94vh;padding:1.15em;overflow:hidden;box-shadow:0 .5em 2em #0002;color-scheme:light;--weak:color-mix(in srgb,CanvasText 8%,Canvas);--muted-text:color-mix(in srgb,CanvasText 66%,Canvas)}
+#inbox[open],#inboxFeed{display:flex;flex-direction:column;gap:.75em}
+#inboxFeed,#sourcePage{flex:1;min-height:0}
+#inbox #inboxTitle{font-size:1.3em}
+#inboxTabs{display:flex;gap:.22em;background:var(--weak);border-radius:.8em;padding:.26em}
+#inboxTabs button{flex:1;padding:.48em .25em;border:none;background:transparent}
+#inboxTabs button[aria-pressed=true],#inbox #setupInbox,#inbox #mailBind{background:Highlight;color:HighlightText}
+#inbox :is(small,p,time,#inboxHealth,#winHealth){color:var(--muted-text);font-size:.92em;line-height:1.55;white-space:normal}
+#inboxHealth{min-height:1.6em}
+#inboxQuery{padding:.75em}
+#inboxCount{margin-right:auto}
+#inbox #markVisible{padding:.24em .6em}
+#feedRows,#sourcePage{overflow:auto;scrollbar-width:thin}
+#feedRows button{display:block;text-align:left;width:100%;margin-bottom:.55em;padding:.84em;background:Canvas;color:CanvasText;border-color:var(--weak)}
+#feedRows button:hover{background:var(--weak)}
+#feedRows b{flex:1;min-width:0;font-size:.92em;color:var(--muted-text)}
+#feedRows time{flex:none;font-size:.82em}
+#feedRows strong{font-size:1.07em;letter-spacing:normal;display:block;margin:.25em 0;font-weight:500;overflow-wrap:anywhere}
+#feedRows .unread strong{font-weight:700}
+#feedRows .unread b:before{content:"";display:inline-block;vertical-align:middle;margin-right:.45em;width:.6em;height:.6em;border-radius:50%;background:Highlight}
+#feedRows span{white-space:pre-wrap;color:var(--muted-text);font-size:.94em}
+#emptyInbox{text-align:center;margin:auto 1em 0;padding:1em;line-height:1.8}
+#setupInbox{margin:0 auto auto}
+#emptyInbox:not([hidden]):has(+[hidden]){margin-bottom:auto}
+#sourcePage{padding-right:.4em}
+#sourcePage h3{font-size:1.08em;margin:.4em 0 .8em}
+#sourcePage h3:not(:first-child){border-top:thin solid var(--weak);padding-top:1em;margin-top:1em}
+#sourcePage p{margin:.6em 0}
+#bindMail label,#boundAccounts .line{margin:.62em 0}
+#boundAccounts .line>div{flex:1;min-width:0}
+#bindMail input{flex:1;max-width:73%;margin-left:auto}
+#mailBind{width:100%;padding:.65em}
+body:has(main[data-glass=smoke]):not(.classic) #inbox{color-scheme:dark;color:CanvasText;background:Canvas;border-color:ButtonBorder}
+body:has(main[data-glass=smoke]):not(.classic) #inbox :where(button,input){background:ButtonFace;border-color:ButtonBorder;color:CanvasText}
+
+#inbox.fromDock{position:fixed;inset:auto;margin:0;width:min(368px,calc(100vw - 20px));max-width:none;height:442px;z-index:10;box-shadow:0 3px 8px #12244025;border-radius:19px;background:linear-gradient(145deg,#fff,#eff5fe);color:#192941}
+#clock[aria-expanded=true]{color:var(--glow)}
+#inbox.fromDock #feedRows{min-height:0}

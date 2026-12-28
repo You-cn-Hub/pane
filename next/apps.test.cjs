@@ -1,15 +1,22 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {library,scan,launch}=require('./desktop/launcher.cjs')
 const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Test '))
+const windows=process.platform==='win32'
+const exe=windows?process.execPath:'C:/node.exe'
 async function run(){
+ if(!windows){
+   process.chdir(root)
+   fs.mkdirSync('C:')
+   fs.symlinkSync(process.execPath,exe)
+ }
  {
    const {createExtractor,resolve,EXE_ICON,iconMode}=require('./desktop/icons.cjs')
-   const iconFile=path.join(root,'fixture.png')
+   const iconFile=path.join(windows?root:'C:/','fixture.png')
    fs.writeFileSync(iconFile,'fake')
-   let target=process.execPath.toUpperCase()
+   let target=exe.toUpperCase()
    const image={isEmpty:()=>false,resize:()=>image,toDataURL:()=>'fixture'}
    const adapters={shell:{readShortcutLink:()=>({target,icon:iconFile})},nativeImage:{createFromBuffer:()=>image}}
-   const item={source:'x.lnk',exe:process.execPath}
+   const item={source:'x.lnk',exe:exe}
    assert.equal(await resolve(item,adapters),'fixture')
    let calls=0
    const direct={...adapters,shell:{readShortcutLink(){calls++;return {target,icon:iconFile}}}}
@@ -46,11 +53,62 @@ async function run(){
  fs.writeFileSync(probe,"require('fs').writeFileSync('result.json',JSON.stringify([process.cwd(),...process.argv.slice(2)]))")
  const links=['个人 工作台.lnk','另一个名称.LNK','坏链接.lnk','文件.lnk'].map(n=>path.join(root,n))
  for(const f of links)fs.writeFileSync(f,'fixture')
- const shell={readShortcutLink:f=>({target:f===links[2]?path.join(root,'missing.exe'):f===links[3]?probe:process.execPath,cwd,args:'"'+probe+'" "中文 参数" "A&B" '+links.indexOf(f)})}
+ const shell={readShortcutLink:f=>({target:f===links[2]?path.join(root,'missing.exe'):f===links[3]?probe:exe,cwd,args:'"'+probe+'" "中文 参数" "A&B" '+links.indexOf(f)})}
+ {
+   const vm=require('node:vm')
+   const source=fs.readFileSync(path.join(__dirname,'desktop/main.cjs'),'utf8')
+   const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane IPC '))
+   let args='',prompts=0,launched=null,remaining
+   const apps=library(home,{readShortcutLink:()=>({target:exe,args})})
+   const first=apps.saveGroup(0,'游戏',[]),second=apps.saveGroup(0,'常用',[])
+   const handle=vm.runInNewContext(source.slice(source.indexOf('async function handle('),source.indexOf('if(app.isPackaged&&fs.existsSync'))+';handle',{
+     apps,path,fs,picking:false,win:{webContents:{mainFrame:1}},
+     app:{getPath:()=>home},process:{env:{}},dialog:{showOpenDialog:()=>({filePaths:[home]}),showMessageBox(){prompts++;return {response:0}}},
+     launcher:{launch:r=>{launched=r.id},scan:async(roots,deep)=>({files:[links[deep?1:0]],errors:deep?['skip']:[]})},
+     core:{busy:()=>false,request:r=>{remaining=r.paths;return {}}}
+   })
+   const drop=(groupId,paths)=>handle({senderFrame:1},{op:'drop',groupId,paths,appDrop:true})
+   await drop(first,[links[0],links[1],links[0],probe])
+   assert.deepEqual(remaining,[probe])
+   const id=apps.list()[0].id
+   await drop(second,[links[0],links[1]])
+   await drop(second,[links[0]])
+   assert.equal(apps.list().length,2)
+   assert.deepEqual(apps.groups().map(g=>g.ids),[[1,2],[1,2]])
+   await handle({senderFrame:1},{op:'launchApp',ids:[id]})
+   assert.equal(launched,id)
+   assert.equal(prompts,0)
+   args='changed'
+   await drop(first,[links[0]])
+   assert.equal(prompts,0)
+   assert.equal(apps.get(id).args,'changed')
+   launched=null
+   for(const op of ['desktop','folder']){
+     args=op
+     const result=await handle({senderFrame:1},{op,groupId:first})
+     assert.equal(result.scan,undefined)
+     assert.equal(result.group,first)
+     assert.match(result.notice,/新增或更新 1 项/)
+     if(op==='folder')assert.match(result.notice,/不可读目录/)
+   }
+   assert.equal(apps.get(id).args,'desktop')
+   assert.equal(prompts,0)
+   assert.equal(launched,null)
+   console.log('PASS direct desktop, folder and changed shortcut imports without prompts or execution')
+   args=''
+   apps.dropGroup(second)
+   await assert.rejects(drop(second,[links[2]]),/不存在/)
+   assert.equal(apps.list().length,2)
+   const direct=await apps.inspect([exe])
+   apps.commit(direct,[0],first)
+   assert.equal(apps.list().length,3)
+   apps.close()
+   console.log('PASS IPC launch, mixed drop, overlap, dedup, changed arguments, deleted group and direct EXE')
+ }
  let db=library(root,shell)
  {
    const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Repair '))
-   let args='v1',target=process.execPath
+   let args='v1',target=exe
    const test=library(home,{readShortcutLink:()=>({target,args,cwd})})
    await test.add([links[0]])
    const id=test.list()[0].id
@@ -66,9 +124,9 @@ async function run(){
    target='bad.txt'
    await assert.rejects(test.repair(id,()=>true),/不可用/)
    assert.deepEqual(test.get(id),saved)
-   target=process.execPath
+   target=exe
    assert.equal(await test.repair(id,(old,next)=>old.exe===saved.exe&&next.args==='v3'),true)
-   assert.deepEqual({...test.get(id)},{...saved,exe:process.execPath,args:'v3'})
+   assert.deepEqual({...test.get(id)},{...saved,exe:exe,args:'v3'})
    assert.deepEqual(test.groups()[0].ids,[id])
    assert.deepEqual(await test.audit(),[])
    await test.add(links.slice(1,3))
@@ -79,7 +137,7 @@ async function run(){
    const failed=await test.audit()
    assert.equal(failed.filter(r=>r.error).length,3)
    assert.throws(()=>test.repairBatch(failed,[0]),/可修复/)
-   target=process.execPath
+   target=exe
    const audit=await test.audit()
    const before=test.list()
    assert.equal(audit.length,3)
@@ -141,7 +199,7 @@ async function run(){
  db.close()
  db=library(root,shell)
  const r=db.get(db.list().find(x=>x.name==='个人 工作台').id)
- assert.equal(r.exe,process.execPath)
+ assert.equal(r.exe,exe)
  assert.equal(db.list().length,2)
  const last=db.list()[1]
  db.toggle(last.id)
@@ -181,20 +239,35 @@ async function run(){
  assert.equal(db.list().length,2)
  assert.deepEqual(db.groups()[0].ids,[r.id])
  console.log('PASS groups, overlap, dedup, rollback, restart, rename, remove group')
- await launch(r)
- const result=path.join(root,'result.json')
- for(let i=0;i<100&&!fs.existsSync(result);i++)await new Promise(r=>setTimeout(r,50))
- const [dir,...args]=JSON.parse(fs.readFileSync(result,'utf8'))
- assert.equal(dir.toLowerCase(),cwd.toLowerCase())
- assert.deepEqual(args,['中文 参数','A&B','0'])
+ if(windows){
+   await launch(r)
+   const result=path.join(root,'result.json')
+   for(let i=0;i<100&&!fs.existsSync(result);i++)await new Promise(r=>setTimeout(r,50))
+   const [dir,...args]=JSON.parse(fs.readFileSync(result,'utf8'))
+   assert.equal(dir.toLowerCase(),cwd.toLowerCase())
+   assert.deepEqual(args,['中文 参数','A&B','0'])
+   console.log('PASS Windows native argument and cwd round trip')
+ }else{
+   await launch(r,(file,args,opts)=>{
+     assert.equal(file,exe)
+     assert.deepEqual(args,[shell.readShortcutLink(r.source).args])
+     assert.equal(opts.shell,false)
+     assert.equal(opts.cwd,'C:')
+     const proc=new (require('node:events').EventEmitter)()
+     proc.unref=()=>{}
+     setImmediate(()=>proc.emit('spawn'))
+     return proc
+   })
+   console.log('PASS simulated spawn options (Windows native launch pending)')
+ }
  db.remove(r.id)
  assert.deepEqual(db.groups()[0].ids,[])
  assert.equal(db.list().length,1)
  assert(fs.existsSync(links[0]))
  db.close()
- console.log('PASS scan, reject missing/non-exe, two aliases, dedup, reopen, name, direct exe, arguments, cwd, remove')
+ console.log('PASS scan, reject missing/non-exe, two aliases, dedup, reopen, name, remove')
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+setImmediate(()=>run().catch(e=>{console.error(e);process.exitCode=1}))
 
 {
  const motion=require('./desktop/motion.js')()
@@ -271,6 +344,24 @@ const src=fs.readFileSync('./desktop/renderer.js','utf8')
    console.log('PASS damaged image fallback, retry and cache cleanup')
  })()
 }
+{
+ const seen=[]
+ const context=vm.createContext({applications:true,groupFilter:2,state:{groups:[{id:2},{id:3}]},
+   $,busy:false,summary(){},paint(){},note(){},api:{cancelScan(){}},chooseScan:(_,id)=>{seen.push(id);return null}})
+ $('search').value=''
+ vm.runInContext(src.slice(src.indexOf('function importGroup'),src.indexOf('function chooseScan'))+
+   src.slice(src.indexOf('async function run(fn)'),src.indexOf('function dropZone')),context)
+ const pending=context.run(async()=>{context.groupFilter=3;return {scan:[]}})
+ pending.then(()=>assert.deepEqual(seen,[2]))
+ for(const id of [0,-1,-2,99]){
+   context.groupFilter=id
+   assert.equal(context.importGroup(),0)
+ }
+ context.groupFilter=2
+ $('search').value='query'
+ assert.equal(context.importGroup(),0)
+ console.log('PASS async scan group snapshot and default filters')
+}
 const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.indexOf('async function run('))+';chooseScan',{$,element,paneSearch,document:{createElement:element},state:{groups:[{id:2,name:'test'}]},groupFilter:2,Option:function(t,v){return {t,v}}})
 ;(async()=>{
  const result=scan({audit:true,scan:[{name:'one',status:'可修复',args:'abc',exe:'new',source:'link',previous:'old',cwd:'cwd'},{name:'two',status:'需检查',error:'missing'}]})
@@ -292,6 +383,15 @@ const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.i
  search('APP.EXE');assert.equal($('scanRows').children.length,1)
  assert(!$('scanGroup').hidden&&!$('scanSave').disabled)
  $('scanCancel').onclick();assert.equal(await normal,null)
+ const store=scan({catalog:'store',scan:[{name:'ChatGPT',status:'已有',source:'shell:AppsFolder\\Test_abcdefghijklm!App'}]})
+ assert($('scanSave').disabled)
+ assert.equal($('scanTitle').textContent,'添加商店应用')
+ search('abcdefghijklm')
+ $('scanAll').onclick()
+ $('scanGroup').value='2'
+ $('scanSave').onclick()
+ assert.equal(JSON.stringify(await store),'{"ids":[0],"group":2}')
+ console.log('PASS catalog defaults to no selection, AUMID filtering and existing app grouping')
  console.log('PASS repair UI selection, disabled rows, normal import reset')
 })()
 }

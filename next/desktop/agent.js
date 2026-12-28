@@ -1,0 +1,138 @@
+'use strict'
+;(()=>{
+ const box=$('agentBox'),log=$('agentLog'),text=$('agentText'),status=$('agentStatus')
+ const trust=$('agentTrust'),send=$('agentSend'),stop=$('agentStop'),source=$('agentSource')
+ const target=$('agentTarget'),rounds=$('agentRounds'),share=$('agentShare')
+ const slots=['A','B'],cards={},replies=new Map()
+ const url=k=>$(k==='A'?'agentUrl':'agentUrlB'),find=k=>$(k==='A'?'agentFind':'agentFindB')
+ const card=k=>$(k==='A'?'agentCard':'agentCardB')
+ let token=0,busy=false,serial=0
+ function controls(){
+   const pair=!!(cards.A&&cards.B),selected=replies.get(source.value)
+   const multi=Number(rounds.value)>1
+   for(const k of slots){
+     url(k).disabled=busy||!!cards[k]
+     find(k).disabled=busy||!!cards[k]||!url(k).value.trim()
+   }
+   source.disabled=busy||!pair
+   target.disabled=busy||!!selected
+   rounds.disabled=busy||!pair
+   text.disabled=busy
+   text.readOnly=!!selected
+   trust.disabled=busy
+   $('agentShareLine').hidden=!multi
+   share.disabled=busy
+   stop.hidden=!busy
+   $('agentReset').disabled=busy
+   $('agentPreview').textContent=(selected?.source||'我')+' → '+target.value+' · '+(cards[target.value]?.endpoint||'请先发现接收方')+
+     (multi||selected?'\n另一个端点 · '+cards[target.value==='A'?'B':'A']?.endpoint:'')+
+     (multi?'\n随后双方交替发送，共最多 '+rounds.value+' 次（含首条）。代理可能收费。':'')
+   send.disabled=busy||!cards[target.value]||!trust.checked||!text.value.trim()||
+     (multi&&(!pair||!share.checked))
+   send.textContent=multi?'开始交替发送':'发送'
+ }
+ function changed(){
+   trust.checked=share.checked=false
+   controls()
+ }
+ function reset(){
+   token++
+   if(cards.A||cards.B||busy)api.agent('disconnect',null,token).catch(()=>{})
+   busy=false
+   replies.clear()
+   serial=0
+   for(const k of slots){
+     delete cards[k]
+     card(k).hidden=true
+     card(k).textContent=url(k).value=''
+   }
+   source.replaceChildren(new Option('我输入的内容',''))
+   target.value='A';rounds.value='1'
+   status.textContent=text.value=log.textContent=''
+   changed()
+ }
+ function line(label,value){
+   const row=element('div')
+   row.append(element('b',label),document.createTextNode(value))
+   log.append(row)
+   while(log.childElementCount>200)log.firstChild.remove()
+   log.scrollTop=log.scrollHeight
+ }
+ api.agentItem((id,item)=>{
+   if(!box.open||id!==token||!busy)return
+   if(item.kind==='可选回复'){
+     replies.set(item.id,{source:item.from,text:item.value})
+     source.add(new Option(item.from+' 回复 '+(++serial)+' · '+item.value.slice(0,18),item.id))
+     if(replies.size>12){
+       replies.delete(replies.keys().next().value)
+       source.remove(1)
+     }
+     return
+   }
+   line('第 '+item.round+' 次 · '+item.from+' → '+item.to+' · '+item.kind,item.value)
+ })
+ async function run(action,value){
+   const id=++token
+   busy=true
+   changed()
+   try{
+     const result=await api.agent(action,value,id)
+     if(!box.open||id!==token)return
+     if(result.card){
+       const c=result.card,k=value.target
+       cards[k]=c
+       card(k).hidden=false
+       card(k).textContent=[k+' · '+c.endpoint,'自述（未验证）· '+c.name+' '+c.version,c.description,
+         'A2A 1.0 · JSON-RPC · SSE',...c.skills].filter(Boolean).join('\n')
+       if(!cards[target.value])target.value=k
+     }
+     status.textContent=result.status
+   }catch{
+     if(id===token)status.textContent='连接中断，未确认任务结果'
+   }finally{
+     if(id===token){busy=false;rounds.value='1';changed()}
+   }
+ }
+ $('openAgent').onclick=()=>{
+   
+   box.showModal()
+   controls()
+   url('A').focus()
+ }
+ for(const k of slots){
+   url(k).oninput=changed
+   find(k).onclick=()=>{
+     if(find(k).disabled)return
+     status.textContent='正在读取 '+k+' 的 Agent Card…'
+     run('discover',{target:k,url:url(k).value.trim()})
+   }
+ }
+ source.onchange=()=>{
+   const r=replies.get(source.value)
+   text.value=r?.text||''
+   if(r)target.value=r.source==='A'?'B':'A'
+   changed()
+ }
+ text.oninput=target.onchange=rounds.onchange=changed
+ trust.onchange=share.onchange=controls
+ send.onclick=()=>{
+   if(send.disabled)return
+   const selected=replies.get(source.value)
+   const request={target:target.value,source:selected?.source||'我',replyId:source.value,text:text.value,
+     rounds:Number(rounds.value),confirmed:trust.checked,share:share.checked,
+     endpoints:{A:cards.A?.endpoint,B:cards.B?.endpoint}}
+   source.value=''
+   text.value=''
+   status.textContent='正在接收…'
+   run('send',request)
+ }
+ stop.onclick=()=>{
+   if(!busy||stop.disabled)return
+   stop.disabled=true
+   status.textContent='正在停止…'
+   run('stop',null).finally(()=>{stop.disabled=false})
+ }
+ $('agentReset').onclick=reset
+ $('agentClose').onclick=()=>box.close()
+ box.onclose=reset
+})()

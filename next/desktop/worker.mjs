@@ -10,6 +10,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
   let appliedDock,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
   if(!Array.isArray(paths)||!paths.every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('路径无效')
+  if(op==='ai-shelf')return {rows:shelf.list()}
   prefs.init(mode)
   if(op!=='resolve')pending=null
   const getPin=()=>{

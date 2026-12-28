@@ -3,8 +3,8 @@ module.exports=({x,y,width,height},folded,dock=false,studio=false)=>{
    const w=Math.min(width,974),h=Math.min(height,studio?590:198)
    return {x:x+Math.floor((width-w)/2),y:y+height-h,width:w,height:h}
  }
- const w=Math.min(width,folded?48:368),h=Math.min(height,folded?156:696)
- return {x:x+width-w,y:y+Math.floor((height-h)/2),width:w,height:h}
+ const sidebar=require('./sidebar.cjs')
+ return sidebar.bounds({x,y,width,height},folded,sidebar.normalize())
 }
 
 // Electron cursor positions and display bounds use device-independent pixels.
@@ -18,4 +18,20 @@ module.exports.nearDock=function nearDock(point,windowRect,bounds,asleep){
    ((y>=edge-12&&y<=edge)||y>=bottom-5)
  // Allow the pointer to travel back across the taskbar to the Dock.
  return dx<=windowRect.width/2&&y>=edge-148&&(y<=edge||dx<=115)
+}
+
+module.exports.dockRegion=function dockRegion(bounds,g){
+ if(!g||!Number.isInteger(g.width)||!Number.isInteger(g.height)||g.width<48||g.width>bounds.width||g.height<60||g.height>98||g.height+13>bounds.height)return null
+ if(g.dialog)return []
+ const x=Math.floor((bounds.width-g.width)/2),y=bounds.height-13-g.height
+ // Pad for fractional DIP centering and antialiasing. The surface alone draws the border.
+ const rows=require('./glass.cjs').shape(g.width+4,g.height+4).map(r=>({...r,x:r.x+x-2,y:r.y+y-2}))
+ if(g.raised)rows.push({x,y:y-36,width:g.width,height:36})
+ if(Array.isArray(g.extras))for(const r of g.extras.slice(0,3)){
+   if(!r||![r.x,r.y,r.width,r.height].every(Number.isSafeInteger)||r.width<=0||r.height<=0)continue
+   const left=Math.max(0,r.x),top=Math.max(0,r.y)
+   const width=Math.min(bounds.width,r.x+r.width)-left,height=Math.min(bounds.height,r.y+r.height)-top
+   if(width>0&&height>0)rows.push({x:left,y:top,width,height})
+ }
+ return rows
 }

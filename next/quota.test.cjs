@@ -1,0 +1,139 @@
+const assert=require('node:assert/strict')
+const {spawn}=require('node:child_process')
+const {once}=require('node:events')
+const {snapshot,read}=require('./desktop/codex.cjs')
+const {session,valid}=require('./desktop/quota.cjs')
+const {view}=require('./desktop/quota.js')
+const now=1800000000000
+const short={windowDurationMins:300,usedPercent:90,resetsAt:now/1000+3600}
+const week={windowDurationMins:10080,usedPercent:75,resetsAt:now/1000+86401}
+const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secondary:short},other:{primary:short}}}
+const data=snapshot(result,now)
+assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
+assert(!JSON.stringify(data).includes('private'))
+const rows=view(data,now)
+assert(rows.every(r=>r.low))
+assert.match(rows[0].detail,/01:00:00/)
+assert.match(rows[1].detail,/1 天 00:00:01/)
+assert(view(data,now+600000).every(r=>r.label==='未知'&&!r.low))
+const reset=snapshot({rateLimits:{primary:{...short,resetsAt:now/1000+1},secondary:week}},now)
+assert.deepEqual(view(reset,now+1000).map(r=>r.label),['未知','剩余 25%'])
+assert.equal(snapshot({rateLimits:{primary:{...week,usedPercent:100}}},now).windows[10080].remaining,0)
+console.log('PASS independent reversed windows, low thresholds, countdown, stale and per-window reset')
+for(const bad of [{usedPercent:-1},{usedPercent:101},{usedPercent:'50'},{resetsAt:null},{resetsAt:now},{windowDurationMins:15}]){
+ assert.equal(snapshot({rateLimits:{primary:{...short,...bad}}}).status,'unavailable')
+}
+for(const invalid of [{rateLimits:{primary:short,secondary:short}},{rateLimitsByLimitId:{other:{primary:week}}},
+ {rateLimits:{limitId:'spark',primary:short}},{rateLimits:{individualLimit:{remainingPercent:50}}},null]){
+ assert.equal(snapshot(invalid).status,'unavailable')
+}
+assert.equal(snapshot({ordinaryUsageAllowed:false,rateLimits:{primary:short}}).restricted,true)
+console.log('PASS reject unknown, duplicate, non-Codex, provider spend and malformed windows')
+const exe='C:\\Program Files\\Codex\\codex.exe'
+for(const invalid of ['codex.exe','C:\\codex.cmd','C:\\x.exe','\\\\host\\share\\codex.exe'])assert(!valid(invalid))
+assert(valid(exe))
+// Real child process, synthetic stdio server. The fake rejects any methods outside the read handshake.
+const fake=String.raw`
+const readline=require('node:readline')
+const send=o=>console.log(JSON.stringify(o))
+let step=0
+const mode=process.argv[1]
+readline.createInterface({input:process.stdin}).on('line',line=>{
+ const r=JSON.parse(line)
+ const method=['initialize','initialized','account/rateLimits/read'][step++]
+ if(r.method!==method)process.exit(3)
+ if(step===1){
+   if(!r.params.clientInfo.name)process.exit(4)
+   send({method:'notice',params:{message:'private'}})
+   send({id:99,error:{message:'ignore'}})
+   process.stdout.write('{"id":1,')
+   setTimeout(()=>console.log('"result":{}}'),5)
+ }else if(step===2){
+   if(r.id!=null)process.exit(5)
+ }else{
+   if(mode==='hang')return
+   if(mode==='bad')return console.log('not-json')
+   if(mode==='oversize')return process.stdout.write('x'.repeat(1100000))
+   if(mode==='exit')return process.exit(6)
+   if(mode==='auth')return send({id:r.id,error:{message:'not logged in private info'}})
+   if(mode==='old')return send({id:r.id,error:{code:-32601}})
+   send({id:r.id,method:'request',params:{}})
+   send({id:r.id,result:{accountId:'private',rateLimits:{limitId:'codex',primary:{windowDurationMins:300,resetsAt:1900000000,usedPercent:35}}}})
+ }
+})`
+async function exercise(mode,expected){
+ const controller=new AbortController()
+ let child,closed
+ const result=await read(exe,controller.signal,{timeout:mode==='hang'?200:4000,launch:(file,args,options)=>{
+   assert.equal(file,exe)
+   assert.deepEqual(args,['-c','model_provider="openai"','app-server','--listen','stdio://'])
+   assert.equal(options.shell,false)
+   child=spawn(process.execPath,['-e',fake,mode==='abort'?'hang':mode],{stdio:options.stdio})
+   closed=once(child,'close')
+   if(mode==='abort')child.stdout.once('data',()=>controller.abort())
+   return child
+ }})
+ assert.equal(result.status,expected,mode)
+ assert(!JSON.stringify(result).includes('private'))
+ if(mode==='ok')assert.equal(result.windows[300].remaining,65)
+ await closed
+}
+async function testPanel(){
+ const fs=require('node:fs'),vm=require('node:vm')
+ let t=now,tick
+ const doc={hidden:false}
+ const ui=vm.runInNewContext(fs.readFileSync('./desktop/quota.js','utf8')+';paneQuota',{
+   module:{exports:{}},document:doc,Date:class extends Date{static now(){return t}},
+   setInterval(fn){tick=fn;return 1},clearInterval(){tick=null}})
+ const nodes={}
+ const $=k=>nodes[k]??={classList:{toggle(){}},checked:false,showModal(){this.open=true},close(){this.open=false;this.onclose?.()}}
+ const actions=[]
+ ui.attach($,{quota:async action=>{actions.push(action);return {...data,connected:true,updatedAt:t}}})
+ $('openQuota').onclick()
+ assert.deepEqual(actions,[])
+ await $('quotaStart').onclick()
+ t+=330000;tick()
+ assert.deepEqual(actions,['connect'])
+ $('quotaPoll').checked=true
+ doc.hidden=true;tick();assert.equal(actions.length,1)
+ doc.hidden=false;tick();tick()
+ assert.deepEqual(actions,['connect','refresh'])
+ await Promise.resolve()
+ t+=299000;tick();assert.equal(actions.length,2)
+ $('quotaClose').onclick()
+ assert.equal(tick,null)
+ assert.equal($('quotaPoll').checked,false)
+ assert.deepEqual(actions,['connect','refresh','disconnect'])
+ assert.match($('quotaValue0').textContent,/未知/)
+ console.log('PASS mock clock polling disabled by default, visible only, rate interval, close clears data and timer')
+}
+async function run(){
+ await testPanel()
+ for(const [mode,status] of Object.entries({ok:'ok',auth:'auth',old:'unsupported',bad:'protocol',exit:'failed',oversize:'protocol',hang:'timeout',abort:'cancelled'}))await exercise(mode,status)
+ const missing=await read(exe,new AbortController().signal,{launch:()=>spawn(require('node:path').join(__dirname,'test-missing-codex.exe'))})
+ assert.equal(missing.status,'missing')
+ console.log('PASS local stdio handshake, split JSON, notifications, auth, unsupported, exit, size limit, timeout, cancellation and child cleanup')
+ let count=0
+ const action=session(async()=>exe,{read:(file,signal)=>new Promise(resolve=>{
+   count++
+   signal.addEventListener('abort',()=>resolve({status:'cancelled'}))
+ })})
+ assert.equal((await action('refresh')).status,'offline')
+ const pending=action('connect')
+ await Promise.resolve()
+ assert.equal((await action('refresh')).status,'busy')
+ assert.equal((await action('disconnect')).connected,false)
+ assert.deepEqual(await pending,{status:'cancelled',connected:false})
+ assert.equal(count,1)
+ assert.equal((await action('refresh')).status,'offline')
+ let provide
+ const late=session(()=>new Promise(resolve=>{provide=resolve}),{read:()=>assert.fail('cancelled picker')})
+ const picker=late('connect')
+ await late('disconnect')
+ provide(exe)
+ assert.equal((await picker).connected,false)
+ assert.equal((await session(async()=>null)('connect')).status,'offline')
+ assert.equal((await session(async()=>'C:\\codex.cmd')('connect')).status,'invalid')
+ console.log('PASS opt-in only, no concurrent reads, cancellation during native picker and disconnect')
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

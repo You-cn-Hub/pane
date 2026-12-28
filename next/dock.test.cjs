@@ -13,7 +13,7 @@ $('dockFilter').append(element('span'))
 const state={apps:Array.from({length:35},(_,i)=>({id:i+1,exe:'C:/apps/tool'+i+'.exe',name:'app'+i,favorite:i===0})),groups:[{id:1,name:'A',ids:[1,4,8]},{id:2,name:'B',ids:[]}]}
 let now=1000,seq=0,frames=new Map(),storage=new Map(),managed=null
 const ctx={changeAppIcon:a=>managed=[a.id,"icon"],state,element,$,appIcon:a=>element('span',a.name),busy:false,section(){},applyGroup:id=>managed=id,
- run:fn=>fn(),api:{glass:r=>ctx.lastGlass=r,glassUnavailable:fn=>ctx.noGlass=fn,access(id,action){managed=[id,action]},sleep(){},appearance(){},dock(){}},document:{addEventListener(k,fn){this[k]=fn},querySelector(){return null},elementFromPoint(){return null}},
+ run:fn=>fn(),api:{dockRegion:r=>ctx.region=r,access(id,action){managed=[id,action]},sleep(){},appearance(){},dock(){}},document:{addEventListener(k,fn){this[k]=fn},querySelector(){return null},elementFromPoint(){return null}},
  window:{addEventListener(k,fn){this[k]=fn}},matchMedia:()=>({matches:false}),setInterval(){},innerWidth:974,
  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance:{now:()=>now},
  requestAnimationFrame:f=>{frames.set(++seq,f);return seq},cancelAnimationFrame:id=>frames.delete(id)}
@@ -26,7 +26,9 @@ function settle(){
  assert.equal(frames.size,0);now+=300
 }
 function boot(){
- const context=vm.createContext({...ctx})
+ const context=vm.createContext({...ctx,dragApp:null,applications:false})
+ const renderer=fs.readFileSync(dir+'renderer.js','utf8')
+ vm.runInContext(renderer.slice(renderer.indexOf('function dropZone'),renderer.indexOf('document.ondragover')),context)
  for(const f of ['search.js','groups.js','motion.js','dock.js'])vm.runInContext(fs.readFileSync(dir+f,'utf8'),context,{filename:f})
  $('dock').hidden=false;ctx.window.dockLayout(true);settle()
 }
@@ -44,6 +46,8 @@ for(const [i,b] of strip.children.entries()){
  b.offsetLeft=i*62
  b.focus=()=>{ctx.document.activeElement=b;strip.onfocusin({target:b})}
 }
+strip.firstChild.click()
+assert.deepEqual(managed,[1,'launchApp'])
 strip.firstChild.oncontextmenu({preventDefault(){},shiftKey:true})
 assert.deepEqual(managed,[1,'icon'])
 strip.firstChild.oncontextmenu({preventDefault(){},shiftKey:false})
@@ -79,7 +83,16 @@ wheel(248);const scrolled=strip.style.transform
 assert.equal(scrolled,'translate3d(-248px,0,0)')
 select(3)
 assert.deepEqual(Array.from(strip.children,b=>b['aria-label']),['app0','app3','app7'])
+let picked=null
+ctx.api.pick=(...args)=>{picked=args}
+assert.equal($('dockAdd').hidden,false)
+$('dockAdd').click()
+assert.deepEqual(picked,[1,true,true])
 select(4);assert.equal(strip.firstChild.firstChild.textContent,'＋')
+assert.equal($('dockAdd').hidden,true)
+strip.firstChild.click()
+assert.deepEqual(picked,[2,true,true])
+console.log('PASS Dock picker for populated and empty groups without leaving the Dock')
 wheel(100,true);assert.equal(strip.style.transform,scrolled)
 wheel(-100,true);assert.equal($('dockFilter').firstChild.textContent,'A')
 boot();assert.equal($('dockFilter').firstChild.textContent,'A')
@@ -186,18 +199,18 @@ assert.equal($('speed').value,130)
 $('alpha').oninput({target:{value:'91'}})
 $('blur').oninput({target:{value:'31'}})
 settle()
-assert.deepEqual({...ctx.lastGlass},{width:768,height:80,blur:31})
+assert.equal(ctx.region.width,768);assert.equal(ctx.region.height,80);assert.equal(ctx.window.dockPreferences().blur,31)
 assert.equal(ctx.window.dockPreferences().alpha,9)
 boot();assert.equal($('alpha').value,91);assert.equal($('blur').value,31)
 $('tint').onclick();settle();assert.equal($('dock').dataset.skin,'smoke')
-$('blur').oninput({target:{value:'0'}});settle();assert.equal(ctx.lastGlass,null)
+$('blur').oninput({target:{value:'0'}});settle();assert.equal(ctx.window.dockPreferences().blur,0);assert.equal(ctx.region.width,768)
 const stored=storage.get('dockStyle')
 $('customize').onclick();settle()
 $('alpha').oninput({target:{value:'64'}})
 $('blur').oninput({target:{value:'79'}})
 $('pixels').oninput({target:{value:'56'}})
 settle()
-assert.equal(ctx.lastGlass.blur,79)
+assert.equal(ctx.window.dockPreferences().blur,79)
 assert.equal(storage.get('dockStyle'),stored)
 key('Escape');settle()
 assert.equal(storage.get('dockStyle'),stored)
@@ -220,28 +233,76 @@ const css=new Map()
 $('dock').style.setProperty=(k,v)=>css.set(k,v)
 $('customize').onclick()
 $('bare').onclick();settle()
-assert.equal(ctx.lastGlass,null)
+assert.equal(ctx.window.dockPreferences().blur,0);assert.equal(ctx.region.width,768)
 assert.equal(css.get('--glass-edge'),'0')
 assert.equal(css.get('--glass-fill'),'0')
 assert.equal($('alpha').value,100)
 assert.equal($('bare')['aria-pressed'],'true')
 $('blur').oninput({target:{value:'42'}});settle()
-assert.equal(ctx.lastGlass.blur,42)
+assert.equal(ctx.window.dockPreferences().blur,42)
 assert.equal(css.get('--glass-edge'),'0')
 assert.equal($('bare')['aria-pressed'],'false')
 $('airy').onclick();settle()
 assert.equal($('alpha').value,88)
-assert.equal(ctx.lastGlass.blur,28)
+assert.equal(ctx.window.dockPreferences().blur,28)
 assert(Math.abs(css.get('--glass-fill')*css.get('--glass-edge')-.12)<.001)
 $('frost').onclick();settle()
 assert.equal($('alpha').value,68)
-assert.equal(ctx.lastGlass.blur,78)
+assert.equal(ctx.window.dockPreferences().blur,78)
 assert.equal($('dock').dataset.skin,'smoke')
 $('cancelStyle').onclick();settle()
 assert.equal($('blur').value,63)
 console.log('PASS bare Dock, independent blur, airy and frost presets')
-ctx.noGlass();assert(!$('glassWarning').hidden)
-console.log('PASS glass migration, independent sliders, persistence, tint, zero blur and fallback')
+{
+const region=require('./desktop/position.cjs').dockRegion
+const frame={width:974,height:198},box={width:445,height:80}
+const hits=(x,y,g=box)=>region(frame,g).some(r=>x>=r.x&&y>=r.y&&x<r.x+r.width&&y<r.y+r.height)
+assert(hits(486,145)&&hits(280,142)&&hits(680,150))
+assert(!hits(264,105)&&!hits(708,184)&&!hits(120,142)&&!hits(485,65))
+assert(hits(485,85,{...box,raised:true}))
+assert(hits(485,65,{...box,extras:[{x:455,y:50,width:60,height:20}]}))
+assert.deepEqual(region(frame,{...box,dialog:true}),[])
+assert.equal(region(frame,{...box,width:9999}),null)
+console.log('PASS native Dock hit region, transparent corners, hover, overlay and dialog')
+}
+console.log('PASS glass migration, independent sliders, persistence, tint, zero frost and hit region')
 console.log('PASS theme toggle, restart and reset')
 console.log('PASS duplicate targets and shortcut origins')
 console.log('PASS Dock renderer simulation: menu, wheel, empty group, anchor restore, reload, manage, fallback, search, IME, keyboard launch')
+
+state.groups=[{id:1,name:"A",ids:[1]}]
+boot()
+select(3)
+ctx.api.drop=(files,target,group,appDrop)=>managed=[files.length,target,group,appDrop]
+const drop=()=>$('dock').ondrop({preventDefault(){},dataTransfer:{files:['a.lnk','b.exe']}})
+drop()
+assert.deepEqual(managed,[2,null,1,true])
+$('dockFilter').onclick()
+$('dockQuery').value='test'
+drop()
+assert.deepEqual(managed,[2,null,0,true])
+console.log('PASS Dock single click, multi-drop group and global search fallback')
+
+for(const count of [0,1]){
+ state.apps=state.apps.slice(0,count)
+ if(count)state.apps=[{id:1,name:'Solo',exe:'sample.exe'}]
+ state.groups=[]
+ storage.set('dockGroup','0')
+ boot()
+ assert.equal(strip.children.length,1)
+ for(let size=32;size<=60;size+=2){
+   const width=size+16
+   $('rail').getBoundingClientRect=()=>({left:0,right:width})
+   ctx.window.applyDockPreferences({...ctx.window.dockPreferences(),size})
+   for(const x of [1,width/2,width-1]){
+     hover(x);settle()
+     const transform=strip.firstChild.firstChild.style.transform
+     assert(transform.startsWith('translate(0px,'),transform)
+     const scale=Number(transform.split('scale(')[1].split(')')[0])
+     assert(scale>1&&scale*size<=width+8.001)
+   }
+   strip.onpointerleave();settle()
+   assert.equal(strip.firstChild.firstChild.style.transform,'')
+ }
+}
+console.log('PASS centred single icon and empty-group add button across all 15 sizes')
