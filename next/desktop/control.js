@@ -26,7 +26,7 @@ function buttons(){
  for(const id of ['save','cancel'])$(id).disabled=!dirty||waiting
  $('undo').disabled=waiting||!state?.backup
  $('reload').disabled=waiting
- $('inspectUpgrade').disabled=waiting
+ for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
  $('importGroups').disabled=waiting
  $('importShelf').disabled=waiting||!$('shelfChoices').querySelector(':checked')
  $('importFavorites').disabled=waiting||!$('favoriteChoices').querySelector(':checked')
@@ -177,18 +177,35 @@ async function applyUpgrade(op){
    status(result.backup?'暂存引用导入完成，请核对投递目标':'没有可导入的有效引用')
    return
  }
- const changes=stars?' 个星标。已保留原有收藏和排序值。':apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'已按旧版顺序追加。请重新选择旧版 PaneData，再按需导入分组、收藏或暂存引用。':' 个分组。'
+ const changes=stars?' 个星标。已保留原有收藏和排序值。':apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'已按旧版顺序追加。请重新预览旧版 PaneData，再按需导入分组、收藏或暂存引用。':' 个分组。'
  out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
  status(stars?'收藏补齐完成':apps?'应用导入完成':'分组导入完成')
 }
-$('inspectUpgrade').onclick=async()=>{
+$('findPrevious').onclick=async()=>{
+ if(waiting)return
+ $('previousRow').hidden=true
+ const result=await send('previousVersions')
+ if(!result)return
+ const list=$('previousList')
+ list.replaceChildren(...result.versions.map(v=>new Option(v,v)))
+ $('previousRow').hidden=!list.length
+ status(list.length?'选择已退出的旧版，点击只读预览':'未找到同级旧版数据，可手动选择目录')
+}
+$('inspectPrevious').onclick=()=>inspectSource($('previousList').value)
+$('repeatUpgrade').onclick=()=>inspectSource('repeat')
+$('inspectUpgrade').onclick=()=>inspectSource()
+async function inspectSource(choice){
+ if(waiting)return
+ $('repeatUpgrade').hidden=true
  clearUpgrade()
  const out=$('upgradeReport')
  out.hidden=true
  out.textContent=''
- const result=await send('inspectUpgrade')
+ const result=await send('inspectUpgrade',choice)
  if(!result)return
  if(result.canceled)return status('已取消检查')
+ $('repeatUpgrade').textContent='重新预览 · '+result.sourceLabel
+ $('repeatUpgrade').hidden=false
  const {apps,groups,shelf,pins}=result
  const summary=(label,item,kind)=>label+' · 旧版 '+item.total+'，本机 '+item.current+'，'+kind+' '+item.duplicate
  const lines=[]

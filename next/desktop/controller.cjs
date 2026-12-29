@@ -2,7 +2,7 @@
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure){
- let panel,seq=0,editing=false,upgrade,inspecting=false
+ let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
  })
@@ -35,13 +35,14 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
    current.webContents.setWindowOpenHandler(()=>({action:'deny'}))
    current.webContents.on('will-navigate',e=>e.preventDefault())
    current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
-   current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null}})
+   current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null;lastSource=null}})
    current.loadFile(path.join(__dirname,'control.html'))
  }
  ipcMain.on('control-open',e=>{if(e.senderFrame===owner.webContents.mainFrame)open()})
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
+     if(op==='previousVersions')return {versions:(await require('./previous.cjs')(app.getPath('userData'))).map(v=>v.name)}
      if(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
@@ -50,10 +51,22 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
        try{
          const inspect=require('./upgrade.cjs')
          if(op==='inspectUpgrade'){
-           const choice=await dialog.showOpenDialog(panel,{title:'选择已退出的旧版 PaneData',properties:['openDirectory','dontAddToRecent']})
-           if(choice.canceled||!choice.filePaths.length||panel!==ownerPanel)return {canceled:true}
-           const source=choice.filePaths[0]
+           let source
+           if(value==='repeat')source=lastSource
+           else if(value){
+             const versions=await require('./previous.cjs')(current)
+             source=versions.find(v=>v.name===value)?.source
+           }else{
+             lastSource=null
+             const choice=await dialog.showOpenDialog(panel,{title:'选择已退出的旧版 PaneData',properties:['openDirectory','dontAddToRecent']})
+             if(choice.canceled||!choice.filePaths.length||panel!==ownerPanel)return {canceled:true}
+             source=choice.filePaths[0]
+           }
+           if(!source||panel!==ownerPanel)throw Error('请重新选择旧版目录')
            const result=await inspect(source,current)
+           if(panel!==ownerPanel)return {canceled:true}
+           lastSource=source
+           result.sourceLabel=path.basename(path.dirname(source))+' / '+path.basename(source)
            if((result.refs?.entries.length||result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
              upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
            return result
