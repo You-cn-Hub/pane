@@ -273,9 +273,10 @@ async function handle(event,msg){
          if(r.kind==='shell'||r.kind==='store')await require('./windows.cjs').open(r)
          else if(op==='launchApp'&&launcher.activate){
            picking=true
-           try{await launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch)}
+           try{if(await launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch)===false)return null}
            finally{picking=false}
          }else await launcher.launch(r)
+         win.webContents.send?.('recent-use',{type:'app',id:r.id,path:r.exe||r.source})
        }
        catch(e){
          picking=true
@@ -314,14 +315,16 @@ async function handle(event,msg){
  }else if(op==='openItem'||op==='locate'){
    picking=true
    try{
-     await require('./access.cjs')({id:ids?.[0],locate:op==='locate',core,shell,
+     const opened=await require('./access.cjs')({id:ids?.[0],locate:op==='locate',core,shell,
        confirm:async detail=>(await dialog.showMessageBox(win,{type:'question',message:'确认打开此项？',detail,buttons:['取消','打开'],defaultId:0,cancelId:0})).response===1})
+     if(opened)win.webContents.send?.('recent-use',{type:'file',id:ids[0],path:opened})
      return null
    }finally{picking=false}
  }else if(op==='open'){
    if(!pins.includes(target)||!fs.statSync(target).isDirectory())throw Error('目录不可用')
    const err=await shell.openPath(target)
    if(err)throw Error(err)
+   win.webContents.send?.('recent-use',{type:'dir',path:target})
    return null
  }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}

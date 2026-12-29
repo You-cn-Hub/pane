@@ -392,3 +392,20 @@ console.log('PASS centred single icon and empty-group add button across all 15 s
  assert.equal(JSON.stringify(saved),snapshot)
  console.log('PASS Dock mixed quick search, name and path ranking, same IDs, scope filters, hidden and unavailable references')
 }
+
+{
+ const {remember,quick}=require('./desktop/search.js')
+ const app={type:'app',id:3,path:'C:/editor.exe'},dir={type:'dir',path:'D:/音乐'},file={type:'file',path:'D:/音乐.txt',id:3}
+ const db={apps:[{id:3,name:'Editor',exe:app.path}],pins:[dir.path],rows:[{id:3,path:file.path,availability:'可用'}]}
+ let last=[]
+ for(const item of [dir,file,app,dir])last=remember(last,item)
+ assert.deepEqual(quick(db,'最近：',last).map(r=>r.type),['dir','app','file'])
+ assert.deepEqual(quick(db,'recent:yy',last).map(r=>r.type),['dir','file'])
+ assert.equal(quick(db,'最近:文件:yy',last).length,1)
+ assert.equal(quick(db,'最近:').length,0)
+ db.rows[0].path='changed'
+ assert.equal(quick(db,'最近:文件:',last).length,0)
+ for(let i=0;i<30;i++)last=remember(last,{...dir,path:String(i)})
+ assert.equal(last.length,20)
+ console.log('PASS recent session history, stale IDs, scope and phonetic search')
+}

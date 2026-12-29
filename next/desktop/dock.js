@@ -89,7 +89,8 @@
    if(!picker.hidden){e.stopImmediatePropagation();settings(false)}
  },true)
  const query=$('dockQuery'),hits=$('dockHits')
- let selected=0
+ let selected=0,history=[]
+ api.recent?.(entry=>{history=paneSearch.remember(history,entry)})
  function highlightHit(i){
    const count=hits.children.length
    if(!count)return
@@ -104,8 +105,8 @@
    hits.hidden=!q
    hits.replaceChildren()
    if(!q)return
-   const results=paneSearch.quick(state,q)
-   const details=results[0]?.app&&paneSearch.details(state.apps||[])
+   const results=paneSearch.quick(state,q,history)
+   const details=results.some(h=>h.app)&&paneSearch.details(state.apps||[])
    for(const hit of results){
      const b=element('button')
      if(hit.type==='app'){
@@ -121,7 +122,15 @@
        const label=hit.type==='file'?'暂存文件':'固定目录'
        const action=label+(hit.status?' · '+hit.status:'')+' · 架内查看'
        b.append(element('span',hit.name),element('small',hit.path),element('em',action))
-       b.title=action+'\n'+hit.path
+       b.title=action+' · Ctrl+回车打开\n'+hit.path
+       b.openDirect=()=>{
+         if(busy||document.querySelector('dialog[open]'))return
+         settings(false)
+         run(async()=>{
+           try{return await (hit.type==='dir'?api.open(hit.path):api.access(hit.id,'openItem'))}
+           catch(e){notifyImport(e.message.split('Error: ').pop());throw e}
+         })
+       }
        b.onclick=()=>{
          if(busy||document.querySelector('dialog[open]'))return
          settings(false)
@@ -523,7 +532,12 @@
        e.preventDefault();highlightHit(selected+(e.key==='ArrowDown'?1:-1))
      }else if(e.key==='Enter'){
        e.preventDefault()
-       if(!e.repeat)hits.children[selected]?.click()
+       const chosen=hits.children[selected]
+       if(!e.repeat&&chosen){
+         if(e.ctrlKey&&chosen.openDirect)chosen.openDirect()
+         else if(e.shiftKey&&!chosen.openDirect)chosen.onclick(e)
+         else chosen.click()
+       }
      }else if(e.key==='Escape'){
        e.preventDefault();query.value='';lookup()
      }

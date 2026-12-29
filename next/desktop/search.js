@@ -52,9 +52,14 @@ const paneSearch=(()=>{
    }
    return result
  }
- function quick(state,input){
+ function remember(list,item){
+   return [item,...list.filter(i=>i.type!==item.type||i.id!==item.id||i.path!==item.path)].slice(0,20)
+ }
+ function quick(state,input,history=[]){
    let q=input.trim().toLowerCase()
    if(!q)return []
+   const recent=/^(最近|recent)[:：]\s*/.exec(q)
+   if(recent)q=q.slice(recent[0].length)
    const prefix=/^(应用|文件|目录|app|file|dir)[:：]\s*/.exec(q)
    const scope=prefix?({应用:'app',文件:'file',目录:'dir'})[prefix[1]]||prefix[1]:null
    if(prefix)q=q.slice(prefix[0].length)
@@ -62,14 +67,15 @@ const paneSearch=(()=>{
    if(!scope||scope==='app'){
      for(const app of filter(state.apps||[],q))results.push({type:'app',app})
    }
-   if(scope==='app')return results
+   if(scope==='app'&&!recent)return results
    const needle=q.replaceAll('\\','/'),refs=[]
    function match(type,path,id,status){
      if(typeof path!=='string'||!path)return
      const normalized=path.replaceAll('\\','/')
-     if(!normalized.toLowerCase().includes(needle))return
+
      const name=normalized.split('/').filter(Boolean).pop()||path
      const label=name.toLowerCase()
+     if(!normalized.toLowerCase().includes(needle)&&!(/^[a-z0-9]+$/.test(needle)&&initials(name).includes(needle)))return
      const rank=!needle||label===needle?0:label.startsWith(needle)?1:label.includes(needle)?2:3
      refs.push({type,path,id,name,status,rank})
    }
@@ -84,8 +90,11 @@ const paneSearch=(()=>{
      const disabled=new Set(state.disabled||[])
      for(const path of state.pins||[])match('dir',path,null,disabled.has(path)?'不可用':'')
    }
-   return results.concat(refs.sort((a,b)=>a.rank-b.rank))
+   const all=results.concat(refs.sort((a,b)=>a.rank-b.rank))
+   if(!recent)return all
+   return history.map(entry=>all.find(h=>entry.type===h.type&&(h.type==='app'?
+     h.app.id===entry.id&&(h.app.exe||h.app.source)===entry.path:(h.type==='dir'||h.id===entry.id)&&h.path===entry.path))).filter(Boolean)
  }
- return {initials,filter,details,quick}
+ return {initials,filter,details,quick,remember}
 })()
 if(typeof module!=='undefined')module.exports=paneSearch

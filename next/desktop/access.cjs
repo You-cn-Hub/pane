@@ -22,4 +22,5 @@ module.exports=async function access({id,locate,core,shell,confirm}){
  }
  const error=await shell.openPath(row.path)
  if(error)throw Error(error)
+ return row.path
 }
