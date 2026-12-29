@@ -1,11 +1,11 @@
-const {app,BaseWindow,BrowserWindow,ipcMain,dialog,screen,Tray,Menu,nativeImage,globalShortcut,shell}=require('electron')
+const {app,BrowserWindow,ipcMain,dialog,screen,Tray,Menu,nativeImage,globalShortcut,shell}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs')
 const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
-let services,controls,inbox,inboxTimer,quota,glass,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+let services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let noticeUntil=0
 let dock=false,transparent=false,studio=false,watch=null,asleep=false
 const sidebar=require('./sidebar.cjs')
@@ -83,7 +83,6 @@ function watchDock(enabled,delay=1050){
    if(asleep!==hide){
      asleep=hide
      win.setShape([])
-     if(hide)glass?.hide()
      passThrough(hide)
      win.webContents.send('sleep',hide)
    }
@@ -105,7 +104,6 @@ function displayChanged(){
 function layout(value,display,bar=false){
  noticeUntil=0
  dock=!!bar&&!value
- glass?.hide()
  studio=false;watchDock(false)
  if(!win||win.isDestroyed())return
  folded=!!value
@@ -438,34 +436,6 @@ else{
      if(!r)return null
      return require('./icons.cjs').resolve(r,{app,shell,nativeImage})
    })
-   const canBlur=process.platform==='win32'&&Number(require('node:os').release().split('.')[2])>=22621
-   glass=require('./glass.cjs').backdrop(win,BaseWindow,canBlur)
-   win.on('hide',glass.hide)
-   win.on('minimize',glass.hide)
-   win.on('closed',glass.close)
-   win.webContents.on('render-process-gone',glass.hide)
-   let panelBlur=0
-   function syncPanelGlass(){
-     if(dock||folded||quitting||!panelBlur)return
-     const {width,height}=win.getBounds()
-     glass.update({width,height,side:placement.side,blur:panelBlur})
-   }
-   win.on('move',syncPanelGlass)
-   win.on('resize',syncPanelGlass)
-   win.on('restore',syncPanelGlass)
-   win.on('show',syncPanelGlass)
-   ipcMain.on('glass',(e,rect)=>{
-     if(e.senderFrame!==win.webContents.mainFrame||quitting)return
-     if(rect?.panel===true){
-       if(dock||folded)return
-       panelBlur=Number.isInteger(rect.blur)&&rect.blur>0&&rect.blur<=100?rect.blur:0
-       if(!canBlur&&panelBlur)e.sender.send('glass-unavailable')
-       if(panelBlur)syncPanelGlass()
-       else glass.hide()
-       return
-     }
-     // Dock uses only the renderer surface. DWM acrylic paints square corners.
-   })
    ipcMain.handle('finish-guide',(e,status,names)=>{
      if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
      welcome=false
@@ -560,7 +530,6 @@ else{
    clearInterval(inboxTimer);inbox?.close()
    quota?.('disconnect')
    agentSession('disconnect')
-   glass?.close()
    clearInterval(watch)
    globalShortcut.unregisterAll()
    core?.close()

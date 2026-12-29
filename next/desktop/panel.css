@@ -1,5 +1,5 @@
 *{box-sizing:border-box}body{margin:0;color:#21334c;font:13px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden}
-main{background:linear-gradient(155deg,#e2effff7,#f8fbfff7 53%,#e5f6f2f7);height:100vh;border:1px solid #b7cde5;border-radius:20px 0 0 20px}
+main{background:linear-gradient(155deg,#e2effff7,#f8fbfff7 53%,#e5f6f2f7);height:100vh;border:1px solid #b7cde5;border-radius:20px}
 main{display:flex;flex-direction:column;gap:10px;padding:17px}header,.line,.row{display:flex;gap:8px;align-items:center}
 i{width:15px;height:24px;background:#2764e4;transform:skewY(-11deg);border-radius:4px;box-shadow:9px 0 0 -2px #82aafa;margin-right:8px}
 strong{font-size:21px;letter-spacing:-.7px}small,footer,#count{color:#526987;font-size:12px}h2{font-size:16px;margin:0 auto 0 0}
@@ -22,8 +22,6 @@ footer{text-align:center}#edge,#movePanel{display:flex;align-items:center;justif
 #edge:focus-visible:after{outline:thin solid Highlight}
 #movePanel{gap:.5em;margin-right:auto;white-space:nowrap}
 #movePanel>*{pointer-events:none}
-body[data-side=left] main{border-radius:0 1.5em 1.5em 0}
-body[data-side=free] main{border-radius:1.5em}
 .classic main{background:#f5f6f8;gap:6px}.classic .row{padding:3px 0}.classic *{border-radius:3px}
 [hidden]{display:none!important}@media(max-height:570px){main{padding:8px;gap:4px}#pins{max-height:78px}footer{display:none}#items:empty+#hint{margin-top:0}}
 dialog{padding:18px;border:1px solid #d0dceb;border-radius:17px;width:calc(100% - 22px);max-width:360px;max-height:94vh;color:inherit;background:#f9fbff;overflow-wrap:anywhere}
@@ -118,7 +116,10 @@ body:not(.classic) main[data-glass]{
  --gap:8px;
  --curve:13px;
  color:var(--ink);
- background:linear-gradient(145deg,color-mix(in srgb,#fff 20%,transparent),transparent 42%,color-mix(in srgb,var(--accent) 9%,transparent)),color-mix(in srgb,var(--base) var(--pane-fill),transparent);
+ background:linear-gradient(145deg,color-mix(in srgb,#fff 20%,transparent),transparent 42%,color-mix(in srgb,var(--accent) 9%,transparent)),linear-gradient(var(--frost-tint),var(--frost-tint)),color-mix(in srgb,var(--base) var(--pane-fill),transparent);
+ --frost-tint:color-mix(in srgb,var(--base) var(--pane-frost,0%),transparent);
+ backdrop-filter:blur(var(--pane-softness,0px)) saturate(120%);
+ overflow:clip;
  border-color:var(--rim);
  box-shadow:inset 0 0 0 1px var(--line),inset 0 1px var(--rim);
 }

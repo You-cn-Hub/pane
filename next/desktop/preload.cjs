@@ -38,8 +38,6 @@ contextBridge.exposeInMainWorld('pane',{
  appearance:(open,auto,delay)=>ipcRenderer.send('appearance',open,auto,delay),
  dockReflow:fn=>ipcRenderer.on('dock-reflow',()=>fn()),
  sleep:fn=>ipcRenderer.on('sleep',(_,value)=>fn(value)),
- glass:rect=>ipcRenderer.send('glass',rect),
- glassUnavailable:fn=>ipcRenderer.on('glass-unavailable',()=>fn()),
  dock:value=>ipcRenderer.send('dock',value),
  holdNotice:shelf=>ipcRenderer.send('dock-notice',shelf),
  dockRegion:value=>ipcRenderer.send('dock-region',value),

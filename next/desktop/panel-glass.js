@@ -1,7 +1,6 @@
 'use strict'
 ;(()=>{
  const main=document.querySelector('main'),toggle=$('panelTint'),look=$('panelLook')
- let fallback=false
  function expand(open){
    look.hidden=!open
    toggle.setAttribute('aria-expanded',String(open))
@@ -32,10 +31,8 @@
    $('panePct').textContent=(100-alpha)+'%'
    $('paneBlur').value=blur
    $('paneBlurPct').textContent=blur+'%'
-   $('paneBlur').disabled=fallback
-   $('paneFallback').hidden=!fallback
-   if(!main.hidden)api.glass({panel:true,blur:classic||fallback?0:blur})
+   main.style.setProperty('--pane-frost',blur*.3+'%')
+   main.style.setProperty('--pane-softness',blur*.32+'px')
  }
- api.glassUnavailable(()=>{fallback=true;window.panelGlass()})
  window.panelGlass()
 })()
