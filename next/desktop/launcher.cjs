@@ -227,4 +227,4 @@ async function scan(roots,deep){
  for(const root of new Set(roots))await walk(root)
  return {files,errors}
 }
-module.exports={library,scan,launch,resolveLink,appOrder}
+module.exports={activate:require('./focus.cjs').activate,library,scan,launch,resolveLink,appOrder}

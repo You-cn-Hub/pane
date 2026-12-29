@@ -46,7 +46,7 @@ async function run(){
  for(const f of ['desktop','shelf.mjs','package.json','package-lock.json','THIRD-PARTY-NOTICES.md']){
    fs.cpSync(f,path.join(source,f),{recursive:true})
  }
- for(const helper of ['Picker.exe','IconReader.exe'])fs.writeFileSync(path.join(source,'desktop',helper),'fixture')
+ for(const helper of ['Picker.exe','IconReader.exe','Focus.exe'])fs.writeFileSync(path.join(source,'desktop',helper),'fixture')
  fs.writeFileSync(path.join(source,'desktop','unrelated.db'),'fixture')
  const app=stage(out,dist,source)
  assert(!fs.existsSync(path.join(out,'PaneData')))

@@ -110,12 +110,12 @@
      const b=element('button')
      if(hit.type==='app'){
        const a=hit.app
-       b.append(element('span',a.name),element('small',details.get(a.id)||a.exe||a.source),element('em','应用 · 启动'))
+       b.append(element('span',a.name),element('small',details.get(a.id)||a.exe||a.source),element('em','应用 · 切换或启动'))
        b.title=[a.exe,a.source].filter(Boolean).join('\n')
-       b.onclick=()=>{
+       b.onclick=e=>{
          if(busy)return
          settings(false)
-         run(()=>api.access(a.id,'launchApp'))
+         run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
        }
      }else{
        const label=hit.type==='file'?'暂存文件':'固定目录'
@@ -582,8 +582,8 @@
      b.setAttribute('aria-label',details.has(a.id)?a.name+' · '+details.get(a.id):a.name)
      b.classList.toggle('pinned',!!a.favorite)
      b.append(appIcon(a))
-     b.onclick=()=>run(()=>api.access(a.id,'launchApp'))
-     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'右键定位程序，Shift + 右键更换图标')
+     b.onclick=e=>run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
+     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
      b.oncontextmenu=e=>{
        e.preventDefault()
        if(busy||popup()||drag?.moved)return

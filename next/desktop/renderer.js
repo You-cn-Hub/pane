@@ -261,10 +261,10 @@ function paint(){
    $('total').textContent=entries.length+' 个应用'
    for(const a of entries){
      const row=element('div',undefined,'row')
-     const start=()=>run(()=>api.access(a.id,'launchApp'))
+     const start=e=>run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
      const b=button('',a.name+'\n'+(a.exe?a.exe+'\n来源：':'')+a.source,start)
      b.className='target application'
-     b.title+=!a.exe?'\n右键更换图标':'\n右键选择 EXE 图标、自定义图片或恢复自动提取'
+     b.title+=!a.exe?'\n右键更换图标':'\nShift + 单击新开，右键选择 EXE 图标、自定义图片或恢复自动提取'
      b.oncontextmenu=e=>{e.preventDefault();changeAppIcon(a)}
      b.append(appIcon(a),info(a.name,details.get(a.id)||(a.exe?name(a.exe):a.kind==='shell'?'系统入口':'商店应用'),b.title))
      if(!query&&!groupFilter)sortable(row,b,a)

@@ -182,7 +182,7 @@ async function handle(event,msg){
    const active=op==='saveGroup'?apps.saveGroup(msg.groupId,msg.title,ids):0
    if(op==='dropGroup')apps.dropGroup(msg.groupId)
    return {active,groups:apps.groups()}
- }else if(['desktop','folder','launchApp','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
+ }else if(['desktop','folder','launchApp','newApp','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
    if(op==='quitPane'){app.quit();return null}
    if(op==='desktop'||op==='folder'){
      picking=true
@@ -248,7 +248,11 @@ async function handle(event,msg){
            }finally{picking=false}
          }
          if(r.kind==='shell'||r.kind==='store')await require('./windows.cjs').open(r)
-         else await launcher.launch(r)
+         else if(op==='launchApp'&&launcher.activate){
+           picking=true
+           try{await launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch)}
+           finally{picking=false}
+         }else await launcher.launch(r)
        }
        catch(e){
          picking=true
@@ -500,7 +504,17 @@ else{
        if(!shell.writeShortcutLink(link,{target:process.execPath}))throw Error('shortcut')
        layout(false)
        await win.webContents.executeJavaScript("firstLoad.then(()=>document.getElementById('files').click())")
-       const state=await core.request({op:'drop',paths:[link,__filename]})
+       const offline=await win.webContents.executeJavaScript(`(()=>{
+           const get=id=>document.getElementById(id)
+           get('openAgent').click()
+           get('agentUrl').value=get('agentUrlB').value='http://127.0.0.1:8901'
+           get('agentUrlB').dispatchEvent(new Event('input'))
+           const result=get('agentCheck').textContent
+           get('agentClose').click()
+           return result
+         })()`)
+         if(!offline.includes('相同'))throw Error('A2A preflight')
+         const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
