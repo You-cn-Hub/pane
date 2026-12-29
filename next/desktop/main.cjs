@@ -514,6 +514,18 @@ else{
            return result
          })()`)
          if(!offline.includes('相同'))throw Error('A2A preflight')
+         layout(false,null,true)
+         const delivery=await win.webContents.executeJavaScript(`(async()=>{
+           const transfer=new DataTransfer()
+           transfer.items.add(new File(['demo'],'drawing.txt'))
+           document.getElementById('panelKey').dispatchEvent(new DragEvent('dragover',{dataTransfer:transfer,bubbles:true,cancelable:true}))
+           for(let i=0;i<40;i++){
+             await new Promise(r=>setTimeout(r,50))
+             if(document.getElementById('dock').hidden&&!document.getElementById('pins').hidden)return true
+           }
+           return false
+         })()`)
+         if(!delivery)throw Error('Dock file destinations')
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")

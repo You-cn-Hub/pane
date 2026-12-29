@@ -531,6 +531,7 @@ function moveHandle(handle){
 moveHandle($('edge'))
 moveHandle($('movePanel'))
 window.addEventListener('blur',()=>{
+ clearHover()
  if(windowGesture){windowGesture=null;api.sidebar('cancel')}
 })
 document.addEventListener('dragover',()=>{fileHoverUntil=Date.now()+1500},true)
@@ -556,7 +557,32 @@ $('edge').addEventListener('pointermove',e=>{
 for(const name of ['pointerleave','pointerdown','dragenter'])$('edge').addEventListener(name,stopWake)
 $('edge').onclick=()=>api.fold(false)
 function clearHover(){clearTimeout(timer);timer=null}
-$('edge').ondragover=e=>{e.preventDefault();if(!timer)timer=setTimeout(()=>{timer=null;api.fold(false)},delay)}
+function hoverDelivery(e,fromDock){
+ if(!e.dataTransfer?.types?.includes('Files')||busy||dragApp||document.querySelector('dialog[open]'))return
+ e.preventDefault()
+ if(timer)return
+ timer=setTimeout(()=>{
+   timer=null
+   if(busy||dragApp||document.querySelector('dialog[open]'))return
+   if(fromDock?$('dock').hidden:$('edge').hidden)return
+   applications=false
+   $('search').value=''
+   paint()
+   $('pins').scrollTop=0
+   note('松到固定目录直接复制，松到暂存架只添加引用。')
+   if(fromDock)api.dock(false)
+   else api.fold(false)
+ },delay)
+}
+const fileKey=$('panelKey')
+fileKey.title='拖文件到这里停留，展开固定目录和暂存架'
+fileKey.ondragover=e=>hoverDelivery(e,true)
+fileKey.ondragleave=e=>{if(!fileKey.contains(e.relatedTarget))clearHover()}
+fileKey.ondrop=clearHover
+
+document.addEventListener('drop',clearHover,true)
+document.addEventListener('dragend',clearHover,true)
+$('edge').ondragover=e=>hoverDelivery(e,false)
 $('edge').ondragleave=clearHover
 $('edge').ondrop=e=>{
  e.preventDefault()

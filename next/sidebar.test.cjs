@@ -87,7 +87,7 @@ console.log('PASS SQLite restart, preferred monitor and corrupt settings fallbac
  let modal=false,time=2000
  const $=id=>nodes[id]??={setPointerCapture(){},addEventListener(k,fn){this[k]=fn}}
  const listen=(k,fn)=>{events[k]=fn}
- const ctx=vm.createContext({$,Date:{now:()=>time},window:{addEventListener:listen},busy:false,dragApp:null,
+ const ctx=vm.createContext({$,clearTimeout,Date:{now:()=>time},window:{addEventListener:listen},busy:false,dragApp:null,
    document:{addEventListener:listen,querySelector:()=>modal,hasFocus:()=>false},
    api:{autoFold:f=>{events.auto=f},sidebarError(){},fold:(...args)=>calls.push(args),sidebar:a=>calls.push(a)}})
  vm.runInContext(src.slice(src.indexOf('let placement='),src.indexOf('api.layout(')),ctx)
@@ -111,4 +111,25 @@ console.log('PASS SQLite restart, preferred monitor and corrupt settings fallbac
  ctx.dragApp=null;events.auto(true)
  assert.deepEqual(calls,[[false],[true,true]])
  console.log('PASS renderer click versus drag, blur cancel, file hover, dialog, sort and busy guards')
+}
+
+{
+ const src=fs.readFileSync('./desktop/renderer.js','utf8')
+ const nodes={},$=id=>nodes[id]??={},sent=[]
+ let callback
+ const ctx={$,delay:160,busy:false,dragApp:null,applications:true,document:{querySelector(){},addEventListener(){}},window:{addEventListener(){}},
+   paint(){},note(){},api:{dock:v=>sent.push(['dock',v]),fold:v=>sent.push(['edge',v])},
+   setTimeout(fn){callback=fn;return 1},clearTimeout(){callback=null}}
+ vm.runInNewContext('let timer;'+src.slice(src.indexOf('function clearHover()'),src.indexOf("$('edge').ondrop=")),ctx)
+ const event={preventDefault(){},dataTransfer:{types:['Files']}}
+ $('panelKey').ondragover({...event,dataTransfer:{types:['text/plain']}})
+ assert(!callback)
+ $('panelKey').ondragover(event)
+ $('panelKey').ondrop()
+ assert(!callback)
+ $('panelKey').ondragover(event);callback()
+ $('edge').ondragover(event);callback()
+ assert.deepEqual(sent,[['dock',false],['edge',false]])
+ assert(!ctx.applications)
+ console.log('PASS drag dwell, immediate drop, text rejection and edge delivery')
 }
