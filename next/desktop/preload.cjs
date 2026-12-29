@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('pane',{
  finishGuide:(status,names)=>ipcRenderer.invoke('finish-guide',status,names),
  commitScan:(token,ids,groupId)=>call('commitScan',{token,ids,groupId}),
  cancelScan:token=>call('cancelScan',{token}),
+ scene:(groupId,ids,target)=>call('scene',{groupId,ids,target}),
  saveGroup:(groupId,title,ids)=>call('saveGroup',{groupId,title,ids}),
  dropGroup:groupId=>call('dropGroup',{groupId}),
  move:(id,target,after)=>call('moveApp',{ids:[id,target],after}),

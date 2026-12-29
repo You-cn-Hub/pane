@@ -52,7 +52,7 @@
 </section>
 <div class="line" id="actions"><button id="apps">应用</button><button id="openInbox">消息</button><button id="files">暂存架</button><button id="reload" title="重新检查引用">刷新</button><button id="pick">＋ 添加</button></div>
 <div class="line" id="imports"><button id="desktop" title="直接导入桌面快捷方式到当前分组">导入桌面</button><button id="folder" title="直接导入目录和子目录中的快捷方式">选文件夹</button><button id="systemEntries">系统入口</button><button id="storeEntries">商店应用</button><button id="auditApps">检查失效</button><span id="total"></span></div>
-<div id="groupBar" class="line"><select id="category" aria-label="按分组筛选"></select><button id="editGroup">编辑</button><button id="newGroup">＋ 分组</button></div>
+<div id="groupBar" class="line"><select id="category" aria-label="按分组筛选"></select><button id="scene" hidden title="按分组打开应用和项目目录">场景</button><button id="editGroup">编辑</button><button id="newGroup">＋ 分组</button></div>
 
 <div id="selectLine" class="line"><button id="all">全选</button><span id="count"></span></div>
 <section id="basket"><div id="items"></div><button id="hint" type="button">点击添加，或拖入文件和快捷方式</button></section>
@@ -75,6 +75,14 @@
 <div class="line"><input type="search" id="scanQuery" aria-label="筛选入口" placeholder="名称、拼音首字母或路径"><button id="scanOnly" title="清除其他勾选，只选择当前显示的可选项">只选当前</button></div>
 <div id="scanRows"></div>
 <div class="line"><span id="scanCount"></span><button class="solid" id="scanSave">添加所选</button></div>
+</dialog>
+<dialog id="sceneBox" aria-labelledby="sceneName">
+<h2 id="sceneName">工作场景</h2>
+<p>勾选要打开的应用，最多 8 项。运行中的程序会优先切回已有窗口。仅支持已核对且无启动参数的普通程序。</p>
+<div id="sceneList"></div>
+<label>项目目录<select id="sceneFolder"></select></label>
+<p id="sceneInfo" role="status"></p>
+<div class="line"><button id="sceneCancel" autofocus>取消</button><button id="sceneRun" class="solid">打开所选</button></div>
 </dialog>
 <dialog id="groupDialog" aria-labelledby="groupTitle">
 <div class="line"><h2 id="groupTitle">新建分组</h2><button id="groupCancel">取消</button></div>

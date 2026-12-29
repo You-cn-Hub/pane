@@ -23,7 +23,7 @@ async function activate(r,ask,launch,probe=native){
      const {response}=await ask({message:'选择窗口 · '+r.name,buttons,cancelId:0,defaultId:0,noLink:true,
        detail:slice.map((w,i)=>(i+offset+1)+' · '+w.title).join('\n')})
      if(response===1)return launch(r)
-     if(response<2)return
+     if(response<2)return false
      if(response===slice.length+2){offset=offset+4>=rows.length?0:offset+4;continue}
      item=slice[response-2]
      break

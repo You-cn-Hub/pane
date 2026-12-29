@@ -56,7 +56,7 @@ function library(home,shell){
  const list=()=>{
    // An upgrade worker may add importOrder while this connection is open.
    const fields=new Set(db.prepare('PRAGMA table_info(apps)').all().map(c=>c.name))
-   return db.prepare('SELECT id,name,exe,source,favorite,kind FROM apps ORDER BY '+appOrder(fields)).all()
+   return db.prepare("SELECT id,name,exe,source,favorite,kind,CASE WHEN review=0 AND kind IN ('exe','lnk') AND coalesce(args,'')='' THEN 1 ELSE 0 END AS sceneReady FROM apps ORDER BY "+appOrder(fields)).all()
  }
  function move(id,target,after){
    const rows=list(),source=rows.find(r=>r.id===id),dest=rows.find(r=>r.id===target)

@@ -177,6 +177,17 @@ async function handle(event,msg){
  }else if(op==='cancelScan'){
    if(token===scanId)pendingScan=null
    return null
+ }else if(op==='scene'){
+   picking=true
+   try{
+     const notice=await require('./scene.cjs')(msg,{apps,pins,
+       activate:r=>launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch),
+       open:async dir=>{
+         if(!fs.statSync(dir).isDirectory()||await shell.openPath(dir))throw Error('目录不可用')
+       }})
+     report={notice,cancelled:true}
+     request={op:'list'}
+   }finally{picking=false}
  }else if(op==='saveGroup'||op==='dropGroup'){
    if(!Number.isSafeInteger(msg.groupId))throw Error('分组编号无效')
    const active=op==='saveGroup'?apps.saveGroup(msg.groupId,msg.title,ids):0
@@ -526,6 +537,17 @@ else{
            return false
          })()`)
          if(!delivery)throw Error('Dock file destinations')
+         const sceneOk=await win.webContents.executeJavaScript(`(()=>{
+           const before=state
+           state={...before,apps:[{id:1,name:'Sample',exe:'sample.exe',sceneReady:1}],groups:[{name:'Studio',id:1,ids:[1]}]}
+           groupFilter=1
+           $('scene').click()
+           const ok=$('sceneBox').open&&$('sceneList').querySelector('input').checked&&!$('sceneRun').disabled
+           $('sceneCancel').click()
+           state=before;groupFilter=0
+           return ok
+         })()`)
+         if(!sceneOk)throw Error('Scene selection')
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")

@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path')
 const {execFileSync}=require('node:child_process')
 const {pathToFileURL}=require('node:url')
-const runtime=`focus.cjs Focus.exe IconReader.exe Picker.exe a2a.cjs access.cjs agent.js endpoint.js bridge.cjs codex.cjs config.mjs
+const runtime=`scene.cjs focus.cjs Focus.exe IconReader.exe Picker.exe a2a.cjs access.cjs agent.js endpoint.js bridge.cjs codex.cjs config.mjs
 conflicts.mjs dock.css dock.js glass.cjs groups.js guide.cjs icons.cjs index.html launcher.cjs main.cjs
 motion.js panel-glass.js panel.css position.cjs preload.cjs quota.cjs quota.js relay.cjs renderer.js search.js sidebar.cjs
 inbox.cjs inbox.js inbox.css notifications.ps1 windows.cjs terminal.js upgrade.cjs previous.cjs controller.cjs control-preload.cjs control.html control.js control.css services.cjs access-ui.js access-ui.css worker.mjs`.split(/\s+/)

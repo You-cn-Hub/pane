@@ -179,7 +179,7 @@ function groupView(){
  const current=filters.find(g=>g.id===groupFilter)||filters[0]
  $('category').replaceChildren(...filters.map(g=>new Option(g.name+' · '+g.rows.length,String(g.id))))
  $('category').value=String(current.id)
- $('editGroup').hidden=current.id<=0
+ $('scene').hidden=$('editGroup').hidden=current.id<=0
  return current.rows
 }
 function applyGroup(id){
@@ -229,6 +229,50 @@ async function commitGroup(remove){
  finally{$('groupSave').disabled=$('groupDelete').disabled=false}
 }
 $('category').onchange=()=>applyGroup(Number($('category').value))
+$('scene').onclick=()=>{
+ if(busy)return
+ const group=state.groups.find(g=>g.id===groupFilter)
+ if(!group)return
+ const list=$('sceneList'),folder=$('sceneFolder'),box=$('sceneBox'),go=$('sceneRun')
+ const key='scene-v1-'+group.id
+ let saved
+ try{saved=JSON.parse(localStorage.getItem(key))}catch{}
+ $('sceneName').textContent=group.name+' · 工作场景'
+ list.replaceChildren()
+ const ids=new Set(group.ids)
+ const rows=state.apps.filter(a=>ids.has(a.id))
+ for(const a of rows){
+   const label=element('label'),input=element('input')
+   input.type='checkbox';input.value=String(a.id)
+   input.disabled=!a.sceneReady
+   input.checked=!!a.sceneReady&&(saved?!!saved.items?.some(i=>i.id===a.id&&i.exe===a.exe):rows.length<=8)
+   label.append(input,info(a.name,a.sceneReady?a.exe:'请单独打开',a.exe||a.name))
+   list.append(label)
+ }
+ folder.replaceChildren(new Option('不打开目录',''),...state.pins.filter(p=>!state.disabled?.includes(p)).map(p=>new Option(name(p),p)))
+ folder.value=saved?.folder||''
+ if(folder.selectedIndex<0)folder.selectedIndex=0
+ const checked=()=>Array.from(list.querySelectorAll(':checked'),e=>Number(e.value))
+ function sync(){
+   const count=checked().length
+   folder.title=folder.value
+   $('sceneInfo').textContent='已选 '+count+' 个应用'+(folder.value?' · '+folder.value:'')
+   go.disabled=count>8||(!count&&!folder.value)
+ }
+ list.onchange=folder.onchange=sync;sync()
+ $('sceneCancel').onclick=()=>box.close()
+ go.onclick=()=>{
+   if(busy||go.disabled)return
+   const selected=checked(),dir=folder.value
+   box.close()
+   run(async()=>{
+     const result=await api.scene(group.id,selected,dir)
+     if(result)try{localStorage.setItem(key,JSON.stringify({items:rows.filter(a=>selected.includes(a.id)).map(a=>({id:a.id,exe:a.exe})),folder:dir}))}catch{}
+     return result
+   })
+ }
+ box.showModal()
+}
 $('newGroup').onclick=()=>openGroup()
 $('editGroup').onclick=()=>openGroup(state.groups?.find(g=>g.id===groupFilter))
 $('groupSearch').oninput=()=>{drawMembers();$('members').scrollTop=0}
