@@ -526,7 +526,7 @@ else{
    if(process.argv.includes('--pane-self-test')){
      try{
        const home=app.getPath('userData')
-       const link=path.join(home,'test.lnk')
+       const link=path.join(fs.realpathSync.native(home),'test.lnk')
        if(!shell.writeShortcutLink(link,{target:process.execPath}))throw Error('shortcut')
        layout(false)
        await win.webContents.executeJavaScript("firstLoad.then(()=>document.getElementById('files').click())")
