@@ -177,6 +177,18 @@ async function handle(event,msg){
  }else if(op==='cancelScan'){
    if(token===scanId)pendingScan=null
    return null
+ }else if(op==='captureNote'){
+   picking=true
+   try{
+     const picker=await dialog.showOpenDialog(win,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
+     if(picker.canceled||!picker.filePaths.length)return {canceled:true}
+     return await require('./capture.cjs')(picker.filePaths[0],msg.text,async(file,text,backup)=>{
+       const answer=await dialog.showMessageBox(win,{type:'question',message:'追加到这篇笔记末尾？',
+         detail:[file,'将在同一目录保留原文备份 '+backup,'','追加内容',text].join('\n'),
+         buttons:['取消','备份并追加'],defaultId:0,cancelId:0})
+       return answer.response===1
+     })
+   }finally{picking=false}
  }else if(op==='scene'){
    picking=true
    try{
@@ -548,6 +560,15 @@ else{
            return ok
          })()`)
          if(!sceneOk)throw Error('Scene selection')
+         const noteOk=await win.webContents.executeJavaScript(`(()=>{
+           $('quickNote').click()
+           $('noteDraft').value='sample'
+           $('noteDraft').dispatchEvent(new Event('input'))
+           const ok=$('noteBox').open&&!$('noteSave').disabled
+           $('noteCancel').click()
+           return ok
+         })()`)
+         if(!noteOk)throw Error('Note entry')
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")

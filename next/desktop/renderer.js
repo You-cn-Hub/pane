@@ -229,6 +229,27 @@ async function commitGroup(remove){
  finally{$('groupSave').disabled=$('groupDelete').disabled=false}
 }
 $('category').onchange=()=>applyGroup(Number($('category').value))
+const draftNote=$('noteDraft'),noteBox=$('noteBox'),saveNote=$('noteSave')
+$('quickNote').onclick=()=>{
+ if(busy)return
+ noteBox.showModal()
+ draftNote.focus()
+}
+draftNote.oninput=()=>{saveNote.disabled=!draftNote.value.trim();$('noteStatus').textContent=draftNote.value.length+' / 4000'}
+$('noteCancel').onclick=()=>noteBox.close()
+noteBox.oncancel=e=>{if(busy)e.preventDefault()}
+noteBox.onclose=()=>{draftNote.value='';draftNote.oninput()}
+saveNote.onclick=async()=>{
+ if(busy||!draftNote.value.trim())return
+ busy=draftNote.disabled=saveNote.disabled=$('noteCancel').disabled=true
+ try{
+   const result=await api.captureNote(draftNote.value)
+   if(result.canceled){$('noteStatus').textContent='未写入，已保留输入内容';return}
+   noteBox.close()
+   note('已追加到 '+result.name+' · 备份 '+result.backup)
+ }catch(e){$('noteStatus').textContent=e.message}
+ finally{busy=draftNote.disabled=$('noteCancel').disabled=false;saveNote.disabled=!draftNote.value.trim()}
+}
 $('scene').onclick=()=>{
  if(busy)return
  const group=state.groups.find(g=>g.id===groupFilter)

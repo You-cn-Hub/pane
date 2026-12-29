@@ -165,6 +165,9 @@ body main #imports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-height:640px){main{gap:.35em;padding:.7em}#pins{max-height:12vh}}
 #items>.row:focus,#pins>.row:focus{outline:thin solid currentColor;outline-offset:-.15em}
 
+#noteDraft{box-sizing:border-box;width:100%;resize:vertical;border:thin solid currentColor;border-radius:.6em;padding:.7em;font:inherit}
+#noteStatus,#sceneInfo{overflow-wrap:anywhere}
+#noteBox .line{justify-content:flex-end}
 #sceneBox[open]{display:flex;flex-direction:column;gap:.8em}
 #sceneList{overflow:auto;min-height:3em}
 #sceneList label{padding:.45em 0}

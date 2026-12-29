@@ -56,7 +56,7 @@
 
 <div id="selectLine" class="line"><button id="all">全选</button><span id="count"></span></div>
 <section id="basket"><div id="items"></div><button id="hint" type="button">点击添加，或拖入文件和快捷方式</button></section>
-<div id="dest" class="line"><h2>固定目的地</h2><button id="pin">＋ 选目录</button></div>
+<div id="dest" class="line"><h2>固定目的地</h2><button id="quickNote" title="将文字追加到 Obsidian 笔记">记笔记</button><button id="pin">＋ 选目录</button></div>
 <section id="pins"></section>
 <div id="msg" role="status">正在连接文件服务…</div>
 <button id="send" disabled>选择文件后复制</button>
@@ -75,6 +75,13 @@
 <div class="line"><input type="search" id="scanQuery" aria-label="筛选入口" placeholder="名称、拼音首字母或路径"><button id="scanOnly" title="清除其他勾选，只选择当前显示的可选项">只选当前</button></div>
 <div id="scanRows"></div>
 <div class="line"><span id="scanCount"></span><button class="solid" id="scanSave">添加所选</button></div>
+</dialog>
+<dialog id="noteBox" aria-labelledby="noteTitle">
+<h2 id="noteTitle">追加到 Obsidian</h2>
+<p>粘贴或输入文字。选定已有 Markdown 笔记后，确认才写入。不会监听剪贴板。</p>
+<textarea id="noteDraft" aria-label="笔记内容" rows="7" maxlength="4000" placeholder="在这里粘贴资料…" spellcheck="false"></textarea>
+<p id="noteStatus" role="status"></p>
+<div class="line"><button id="noteCancel">关闭</button><button id="noteSave" class="solid" disabled>选择笔记…</button></div>
 </dialog>
 <dialog id="sceneBox" aria-labelledby="sceneName">
 <h2 id="sceneName">工作场景</h2>
