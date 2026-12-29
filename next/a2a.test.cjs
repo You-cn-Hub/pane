@@ -95,3 +95,17 @@ async function test(){
  }finally{await use('disconnect');server.close();server.closeAllConnections()}
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
+
+;(()=>{
+ const {report}=require('./desktop/endpoint.js'),check=require('node:assert/strict')
+ const u='http://127.0.0.1:8123'
+ check.match(report(u,u+'/'),/相同/)
+ check.match(report(u,''),/待发现/)
+ check.match(report(u,u+'/b',{},{}),/核对身份/)
+ for(const bad of ['https://example.org',u+'?token=PRIVATE','http://127.0.0.1:99999']){
+   const msg=report(bad,'')
+   check.match(msg,/请填本机/)
+   check.doesNotMatch(msg,/PRIVATE/)
+ }
+ console.log('PASS offline A2A endpoint hints and redaction')
+})()

@@ -8,6 +8,7 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  function controls(){
+   $('agentCheck').textContent=paneEndpoint.report(url('A').value,url('B').value,cards.A,cards.B)
    const pair=!!(cards.A&&cards.B),selected=replies.get(source.value)
    const multi=Number(rounds.value)>1
    for(const k of slots){

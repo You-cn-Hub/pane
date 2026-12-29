@@ -1,12 +1,7 @@
 const http=require('node:http')
 const {Readable}=require('node:stream')
 const {randomUUID}=require('node:crypto')
-function address(raw){
- if(typeof raw!=='string'||raw.length>512||!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}(?:\/[a-zA-Z0-9_.~/-]*)?$/.test(raw))throw Error()
- const url=new URL(raw)
- if(!url.port||url.port<1024||url.href!==(raw===url.origin?raw+'/':raw))throw Error()
- return url
-}
+const {address}=require('./endpoint.js')
 // Use a direct numeric loopback connection with no proxy, cookies or redirects.
 function local(url,signal,body,type,max){
  return new Promise((resolve,reject)=>{

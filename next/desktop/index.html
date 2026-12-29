@@ -101,6 +101,8 @@
 <section id="agentCard" hidden></section>
 <div class="line"><label>B<input id="agentUrlB" placeholder="第二个本机地址（可选）" maxlength="512" autocomplete="off"></label><button id="agentFindB">确认发现 B</button></div>
 <section id="agentCardB" hidden></section>
+<details><summary>GPT 与 Muse 怎样接入？</summary><p>需要双方分别提供可信的本机 A2A 1.0 服务。聊天网页、MCP 地址和登录令牌不能直接接入。先填地址，再分别点发现，只读取服务说明。支持 JSON-RPC 流式响应。没有兼容服务时请手动传递文字。</p></details>
+<p id="agentCheck" aria-live="polite"></p>
 <p id="agentStatus" role="status"></p>
 <div id="agentLog" role="log"></div>
 <label>来源<select id="agentSource"><option value="">我输入的内容</option></select></label>
@@ -150,4 +152,4 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="dock.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="dock.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script></body></html>
