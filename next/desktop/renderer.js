@@ -313,21 +313,23 @@ function filterNotes(){
 vaultResults.onchange=()=>{saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
 vaultQuery.oninput=filterNotes
 function setNoteBusy(value){
- busy=$('clipText').disabled=$('clipLink').disabled=draftNote.disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
+ busy=$('clipText').disabled=$('clipLink').disabled=draftNote.disabled=$('refreshVault').disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
  saveNote.disabled=value||!draftNote.value.trim()
 }
-vaultPick.onclick=async()=>{
+vaultPick.onclick=()=>loadVault(false)
+$('refreshVault').onclick=()=>loadVault(true)
+async function loadVault(refresh){
  if(busy)return
  setNoteBusy(true)
  vaultPick.textContent='读取中…'
  try{
-   const data=await api.pickVault()
+   const data=await (refresh?api.refreshVault():api.pickVault())
    if(data.canceled)return
    vaultData=data
-   vaultQuery.value=''
+   if(!refresh)vaultQuery.value=''
    $('vaultSearch').hidden=false
    filterNotes()
-   $('noteStatus').textContent=''
+   $('noteStatus').textContent=refresh?'已刷新，请重新核对目标笔记':''
  }catch(e){$('noteStatus').textContent=e.message}
  finally{setNoteBusy(false);vaultPick.textContent=vaultData?'重选目录…':'选库检索…';if(vaultData)vaultQuery.focus()}
 }

@@ -224,10 +224,11 @@ async function handle(event,msg,notify=()=>{},child){
  }else if(op==='cancelScan'){
    if(token===scanId&&scanOwner===event.senderFrame)pendingScan=null
    return null
- }else if(op==='pickVault'){
+ }else if(op==='pickVault'||op==='refreshVault'){
    picking=true
    try{
      const vault=child?(child.vault??=require('./vault.cjs')()):mainVault
+     if(op==='refreshVault')return await vault.refresh()
      const picker=await dialog.showOpenDialog(parent,{title:'选择笔记目录 · 仅读取文件名',properties:['openDirectory','dontAddToRecent']})
      if(picker.canceled||!picker.filePaths.length)return {canceled:true}
      return await vault.scan(picker.filePaths[0])
@@ -732,9 +733,21 @@ else{
          win.focus()
          await win.webContents.executeJavaScript("$('quickNote').click();$('clipLink').focus()")
          await expectUI(win,"document.activeElement===$('clipLink')&&document.hasFocus()",'Note focus')
-         const point=await win.webContents.executeJavaScript("(()=>{const b=$('clipLink').getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}})()")
+         const point=await win.webContents.executeJavaScript(`(async()=>{
+           const button=$('clipLink')
+           button.scrollIntoView({block:'nearest'})
+           await Promise.allSettled($('noteBox').getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))
+           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+           const b=button.getBoundingClientRect()
+           return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}
+         })()`)
          for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1})
          await expectUI(win,"$('noteDraft').value==='<https://example.test/fixture>'",'Trusted link capture')
+         const noteDir=path.join(fs.realpathSync.native(home),'sample-vault')
+         fs.mkdirSync(noteDir)
+         fs.writeFileSync(path.join(noteDir,'设计.md'),'sample')
+         await mainVault.scan(noteDir)
+         fs.writeFileSync(path.join(noteDir,'设计二.md'),'sample')
          const noteOk=await win.webContents.executeJavaScript(`(async()=>{
            $('noteDraft').value='sample'
            $('noteDraft').dispatchEvent(new Event('input'))
@@ -746,8 +759,10 @@ else{
            $('vaultResults').value='a'
            $('vaultResults').dispatchEvent(new Event('change'))
            const ok=visible&&$('vaultResults').options.length===2&&$('noteSave').textContent.includes('核对')
+           await $('refreshVault').onclick()
+           const refreshed=$('vaultResults').options.length===3&&!$('vaultResults').value&&$('noteDraft').value==='sample'&&$('vaultQuery').value==='设计'
            $('noteCancel').click()
-           return ok
+           return ok&&refreshed
          })()`)
          if(!noteOk)throw Error('Note entry')
          const state=await core.request({op:'drop',paths:[link,__filename]})
