@@ -603,20 +603,32 @@ else{
            return result
          })()`)
          if(!offline.includes('相同'))throw Error('A2A preflight')
+         // Native bounds change before Chromium consumes the layout and route messages.
+         // Observe the two renderers independently, with one drag and no retries of the action.
+         async function expectUI(surface,expression,label){
+           const deadline=Date.now()+6000
+           do{
+             if(await surface.webContents.executeJavaScript(expression))return
+             await new Promise(resolve=>setTimeout(resolve,50))
+           }while(Date.now()<deadline)
+           throw Error(label)
+         }
          layout(true)
          await showBar()
+         await expectUI(win,"!$('edge').hidden",'Folded sidebar')
+         await expectUI(barWin,"!$('dock').hidden&&!busy",'Dock ready')
          if(!folded||!win.isVisible()||!barWin.isVisible())throw Error('Independent surfaces')
          await barWin.webContents.executeJavaScript(`(()=>{
            const transfer=new DataTransfer()
            transfer.items.add(new File(['demo'],'drawing.txt'))
            document.getElementById('panelKey').dispatchEvent(new DragEvent('dragover',{dataTransfer:transfer,bubbles:true,cancelable:true}))
          })()`)
-         for(let i=0;i<50&&folded;i++)await new Promise(r=>setTimeout(r,50))
-         if(folded||!await win.webContents.executeJavaScript("!$('pins').hidden&&!document.querySelector('main').hidden")||
-            !await barWin.webContents.executeJavaScript("!$('dock').hidden"))throw Error('Dock file destinations')
+         await expectUI(win,"!$('pins').hidden&&!document.querySelector('main').hidden",'Dock file destinations')
+         if(folded||!await barWin.webContents.executeJavaScript("!$('dock').hidden"))throw Error('Dock visibility after hover')
          layout(true)
+         await expectUI(win,"!$('edge').hidden",'Sidebar before four-square click')
          await barWin.webContents.executeJavaScript("$('panelKey').click()")
-         for(let i=0;i<20&&folded;i++)await new Promise(r=>setTimeout(r,50))
+         await expectUI(win,"!document.querySelector('main').hidden",'Pane restored by Dock')
          if(folded||!barWin.isVisible())throw Error('Dock and Pane coexistence')
          const sceneOk=await win.webContents.executeJavaScript(`(()=>{
            const before=state
@@ -648,12 +660,12 @@ else{
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")
-       if(!await barWin.webContents.executeJavaScript("state.rows.length===2"))throw Error('Shared shelf')
+       await expectUI(barWin,'state.rows.length===2','Shared shelf')
        await win.webContents.executeJavaScript("$('showDock').click()")
-       for(let i=0;i<20&&barWin;i++)await new Promise(r=>setTimeout(r,50))
+       await expectUI(win,"$('showDock').getAttribute('aria-pressed')==='false'",'Hide Dock')
        if(barWin||!win.isVisible())throw Error('Independent Dock toggle')
        await win.webContents.executeJavaScript("$('showDock').click()")
-       for(let i=0;i<40&&!barReady;i++)await new Promise(r=>setTimeout(r,50))
+       await expectUI(win,"$('showDock').getAttribute('aria-pressed')==='true'",'Show Dock')
        await barReady
        if(!barWin?.isVisible()||!win.isVisible())throw Error('Restore Dock')
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
