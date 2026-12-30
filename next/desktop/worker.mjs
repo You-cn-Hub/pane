@@ -10,11 +10,16 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
   let appliedDock,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
   if(!Array.isArray(paths)||!paths.every(p=>typeof p==='string'&&isAbsolute(p)))throw Error('路径无效')
+  if(op==='verify-pin'){
+    const pin=shelf.pins().find(p=>p.path===target)
+    if(!shelf.availablePin(pin))throw Error('目录不可用或已变化，请重新固定')
+    return true
+  }
   if(op==='ai-shelf')return {rows:shelf.list()}
   prefs.init(mode)
   if(op!=='resolve')pending=null
   const getPin=()=>{
-    if(!shelf.pins().some(p=>p.path===target&&p.token))throw Error('请先固定有效目的地')
+    if(!shelf.pins().some(p=>p.path===target&&shelf.availablePin(p)))throw Error('请先固定有效目的地')
     return target
   }
   function copy(dir,batch,skipExisting){
@@ -75,7 +80,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     default:throw Error('未知请求')
   }
   const pins=shelf.pins()
-  return {pins:pins.map(p=>p.path),disabled:pins.filter(p=>!p.token).map(p=>p.path),rows:shelf.list(),
+  return {pins:pins.map(p=>p.path),disabled:pins.filter(p=>!shelf.availablePin(p)).map(p=>p.path),rows:shelf.list(),
     results,added,errors,prompt,skipped,notice,appliedDock,cfg:prefs.current(),hasBackup:prefs.hasBackup()}
 }
 parentPort.on('message',msg=>{

@@ -382,7 +382,7 @@ $('scene').onclick=()=>{
    const selected=checked(),dir=folder.value
    box.close()
    run(async()=>{
-     const result=await api.scene(group.id,selected,dir)
+     const result=await api.scene(group.id,selected,dir,selected.map(id=>rows.find(a=>a.id===id)?.exe))
      if(result)try{localStorage.setItem(key,JSON.stringify({items:rows.filter(a=>selected.includes(a.id)).map(a=>({id:a.id,exe:a.exe})),folder:dir}))}catch{}
      return result
    })

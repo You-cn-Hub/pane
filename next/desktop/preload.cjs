@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('pane',{
  recent:fn=>ipcRenderer.on('recent-use',(_,entry)=>fn(entry)),
  pickVault:()=>call('pickVault'),refreshVault:()=>call('refreshVault'),
  captureNote:(text,noteId)=>call('captureNote',{text,noteId}),
- scene:(groupId,ids,target)=>call('scene',{groupId,ids,target}),
+ scene:(groupId,ids,target,expected)=>call('scene',{groupId,ids,target,expected}),
  saveGroup:(groupId,title,ids)=>call('saveGroup',{groupId,title,ids}),
  dropGroup:groupId=>call('dropGroup',{groupId}),
  move:(id,target,after)=>call('moveApp',{ids:[id,target],after}),

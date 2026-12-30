@@ -258,9 +258,10 @@ async function handle(event,msg,notify=()=>{},child){
    picking=true
    try{
      const notice=await require('./scene.cjs')(msg,{apps,pins,
+         verify:dir=>core.request({op:'verify-pin',target:dir}),
        activate:r=>launcher.activate(r,opts=>dialog.showMessageBox(parent,opts),launcher.launch),
        open:async dir=>{
-         if(!fs.statSync(dir).isDirectory()||await shell.openPath(dir))throw Error('目录不可用')
+         if(await shell.openPath(dir))throw Error('目录不可用')
        }})
      report={notice,cancelled:true}
      request={op:'list'}
@@ -397,7 +398,8 @@ async function handle(event,msg,notify=()=>{},child){
      return null
    }finally{picking=false}
  }else if(op==='open'){
-   if(!pins.includes(target)||!fs.statSync(target).isDirectory())throw Error('目录不可用')
+   if(!pins.includes(target))throw Error('目录不可用，请刷新并重新固定')
+   await core.request({op:'verify-pin',target})
    const err=await shell.openPath(target)
    if(err)throw Error(err)
    notify('recent-use',{type:'dir',path:target})
@@ -960,6 +962,10 @@ else{
          await $('send').onclick()
        })()`)
        if(fs.readdirSync(out).join()!=='first.bin')throw Error('Stop after current copy')
+       fs.renameSync(out,out+'-original')
+       fs.mkdirSync(out)
+       await win.webContents.executeJavaScript("$('reload').onclick()")
+       await expectUI(win,"state.disabled.length===1&&$('pins').textContent.includes('需重新固定')",'Replaced pin in file view')
        app.exit(0)
      }catch(e){console.error(e);app.exit(2)}
      return

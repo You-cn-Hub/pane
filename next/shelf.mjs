@@ -46,6 +46,11 @@ export class Shelf {
   }
   close(){this.db.close()}
   pins(){return this.db.prepare('SELECT * FROM pins ORDER BY rowid').all()}
+  availablePin(pin){
+    try{
+      return !!pin?.token&&folder(pin.path)===pin.path&&identity(pin.path)===pin.token
+    }catch{return false}
+  }
   pin(path){
     const dir=folder(path)
     this.db.prepare('INSERT OR REPLACE INTO pins VALUES (?,?)').run(dir,identity(dir))
@@ -80,7 +85,7 @@ export class Shelf {
       if(!item) continue
       let out='',reason='',tmp,owned=false,published=false
       try {
-        if(folder(dir)!==dir || identity(dir)!==pin.token) throw Error('目的地已变化，请重新固定')
+        if(!this.availablePin(pin)) throw Error('目的地已变化，请重新固定')
         if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请移除记录后重新添加')
         if(identity(dirname(item.path))===pin.token) throw Error('源文件已在目标目录')
         const space=fs.statfsSync(dir)
