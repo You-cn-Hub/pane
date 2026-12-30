@@ -666,7 +666,7 @@ function hoverDelivery(e,fromDock){
    paint()
    $('pins').scrollTop=0
    note('松到固定目录直接复制，松到暂存架只添加引用。')
-   if(fromDock)api.dock(false)
+   if(fromDock)api.dock(false,{files:true,drag:true})
    else api.fold(false)
  },delay)
 }
@@ -714,6 +714,25 @@ function revealShelfHit(){
  row.scrollIntoView({block:'nearest'})
  note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path)+(file?' · Esc 清空筛选':''))
 }
+api.peerState?.(update=>{
+ if(update.invalidateIcons)iconCache.clear()
+ for(const key of ['rows','pins','disabled','apps','groups','hasBackup'])if(update[key]!==undefined)state[key]=update[key]
+ if(update.cfg){classic=update.cfg.mode==='classic';delay=update.cfg.delay}
+ if(update.rows){
+   const valid=state.pins.filter(p=>!state.disabled?.includes(p))
+   if(!valid.includes(target))target=valid[0]
+   for(const id of selected)if(!state.rows.some(r=>r.id===id&&writable(r)))selected.delete(id)
+ }
+ paint()
+})
+api.paneRoute?.(route=>{
+ if(busy||document.querySelector('dialog[open]'))return
+ if(route?.hit){queueShelfHit(route.hit);revealShelfHit()}
+ else if(route?.files){
+   section(false);paint();$('pins').scrollTop=0
+   if(route.drag)note('松到固定目录直接复制，松到暂存架只添加引用。')
+ }else if(Number.isSafeInteger(route?.group)){section(true);applyGroup(route.group)}
+})
 api.layout((folded,shortcut,bar,settings)=>{
  stopWake()
  clearHover()

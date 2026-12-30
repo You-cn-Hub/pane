@@ -7,7 +7,7 @@ const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
 let services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let noticeUntil=0
-let dock=false,transparent=false,studio=false,watch=null,asleep=false
+let barWin,barReady,transparent=false,studio=false,watch=null,asleep=false
 const sidebar=require('./sidebar.cjs')
 let placement,dragWindow,sideWatch,sideDisplay
 function showSidebar(display){
@@ -19,7 +19,7 @@ function showSidebar(display){
 }
 function watchSidebar(){
  clearInterval(sideWatch)
- if(dock||!placement.auto||placement.side==='free')return
+ if(!placement.auto||placement.side==='free')return
  const ready=sidebar.watch(folded)
  sideWatch=setInterval(()=>{
    if(!win||win.isDestroyed()||quitting){clearInterval(sideWatch);return}
@@ -30,7 +30,7 @@ function watchSidebar(){
  },100)
 }
 function sidebarAction(e,action,options){
- if(e.senderFrame!==win.webContents.mainFrame||dock||picking||quitting)return
+ if(e.senderFrame!==win.webContents.mainFrame||picking||quitting)return
  const p=screen.getCursorScreenPoint()
  const current=()=>screen.getAllDisplays().find(d=>d.id===sideDisplay)
  if(action==='start'){
@@ -70,51 +70,86 @@ function sidebarAction(e,action,options){
 function watchDock(enabled,delay=1050){
  clearInterval(watch)
  asleep=false
- if(!dock||studio||!enabled)return
- const bounds=screen.getDisplayMatching(win.getBounds()).bounds
+ if(!barWin?.isVisible()||studio||!enabled)return
+ const bounds=screen.getDisplayMatching(barWin.getBounds()).bounds
  let outside=Date.now()
  watch=setInterval(()=>{
-   if(!win||win.isDestroyed()){clearInterval(watch);return}
-   const p=screen.getCursorScreenPoint(),r=win.getBounds()
+   if(!barWin||barWin.isDestroyed()){clearInterval(watch);return}
+   const p=screen.getCursorScreenPoint(),r=barWin.getBounds()
    const near=position.nearDock(p,r,bounds,asleep)
    if(near||picking)outside=Date.now()
    const hide=Date.now()>noticeUntil&&Date.now()-outside>delay
    if(hide)delay=1050
    if(asleep!==hide){
      asleep=hide
-     win.setShape([])
+     barWin.setShape([])
      passThrough(hide)
-     win.webContents.send('sleep',hide)
+     barWin.webContents.send('sleep',hide)
    }
  },65)
 }
 function passThrough(value){
  if(transparent===value)return
  transparent=value
- win.setIgnoreMouseEvents(value)
+ barWin.setIgnoreMouseEvents(value)
 }
 function displayChanged(){
  if(!win||win.isDestroyed())return
- if(!dock||!studio)return layout(folded,null,dock)
- // Re-entering layout cancels the open editor and discards unsaved preferences.
- const area=screen.getDisplayMatching(win.getBounds()).workArea
- win.setBounds(position(area,false,true,studio))
- win.webContents.send('dock-reflow')
+ layout(folded)
+ if(barWin?.isVisible()){
+   const area=screen.getDisplayMatching(barWin.getBounds()).workArea
+   barWin.setBounds(position(area,false,true,studio))
+   barWin.webContents.send('dock-reflow')
+   if(!studio)barWin.webContents.send('layout',false,shortcut,true,placement)
+ }
 }
-function layout(value,display,bar=false){
- noticeUntil=0
- dock=!!bar&&!value
- studio=false;watchDock(false)
+function layout(value,display){
  if(!win||win.isDestroyed())return
  folded=!!value
- const monitor=display||screen.getDisplayMatching(win.getBounds())
- passThrough(false)
  dragWindow=null
- if(dock){win.setShape([]);win.setBounds(position(monitor.workArea,folded,dock,studio))}
- else showSidebar(display)
+ showSidebar(display)
  watchSidebar()
- win.webContents.send('layout',folded,shortcut,dock,placement)
+ win.webContents.send('layout',folded,shortcut,false,placement)
  win.showInactive()
+}
+function fromBar(e){
+ return !!barWin&&!barWin.isDestroyed()&&e.senderFrame===barWin.webContents.mainFrame
+}
+function both(channel,data){
+ win.webContents.send(channel,data)
+ if(barWin&&!barWin.isDestroyed())barWin.webContents.send(channel,data)
+}
+function createSurface(img,bounds){
+ const surface=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,
+   hasShadow:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,icon:img,
+   webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ surface.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+ surface.webContents.on('will-navigate',e=>e.preventDefault())
+ return surface
+}
+async function showBar(){
+ if(barReady)return barReady
+ const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+ barWin=createSurface(icon(),position(area,false,true))
+ barWin.on('close',e=>{
+   if(!quitting){e.preventDefault();hideBar()}
+ })
+ barWin.on('closed',()=>{clearInterval(watch);barWin=null;barReady=null;transparent=false;studio=false})
+ barReady=(async()=>{
+   await barWin.loadFile(path.join(__dirname,'index.html'),{hash:'dock'})
+   await barWin.webContents.executeJavaScript('firstLoad.then(()=>true)')
+   if(quitting)return
+   barWin.showInactive()
+   barWin.webContents.send('layout',false,shortcut,true,placement)
+   win.webContents.send('bar-visible',true)
+ })()
+ try{await barReady}catch(err){barWin?.destroy();throw err}
+}
+function hideBar(){
+ if(!barWin||barWin.isDestroyed())return
+ barWin.destroy()
+ win.webContents.send('bar-visible',false)
+ win.webContents.send('dock-draft',false)
 }
 function reveal(){
  layout(false,screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
@@ -131,8 +166,8 @@ function icon(){
 }
 const vault=require('./vault.cjs')()
 let pendingScan,scanId=0
-async function handle(event,msg){
- if(event.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
+async function handle(event,msg,notify=()=>{}){
+ if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))throw Error('无效窗口')
  if(picking||core.busy())throw Error('请等待当前操作完成')
  const {op,target,ids,paths,mode,raw,token,choice}=msg
  let request,report
@@ -284,7 +319,7 @@ async function handle(event,msg){
            try{if(await launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch)===false)return null}
            finally{picking=false}
          }else await launcher.launch(r)
-         win.webContents.send?.('recent-use',{type:'app',id:r.id,path:r.exe||r.source})
+         notify('recent-use',{type:'app',id:r.id,path:r.exe||r.source})
        }
        catch(e){
          picking=true
@@ -325,14 +360,14 @@ async function handle(event,msg){
    try{
      const opened=await require('./access.cjs')({id:ids?.[0],locate:op==='locate',core,shell,
        confirm:async detail=>(await dialog.showMessageBox(win,{type:'question',message:'确认打开此项？',detail,buttons:['取消','打开'],defaultId:0,cancelId:0})).response===1})
-     if(opened)win.webContents.send?.('recent-use',{type:'file',id:ids[0],path:opened})
+     if(opened)notify('recent-use',{type:'file',id:ids[0],path:opened})
      return null
    }finally{picking=false}
  }else if(op==='open'){
    if(!pins.includes(target)||!fs.statSync(target).isDirectory())throw Error('目录不可用')
    const err=await shell.openPath(target)
    if(err)throw Error(err)
-   win.webContents.send?.('recent-use',{type:'dir',path:target})
+   notify('recent-use',{type:'dir',path:target})
    return null
  }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
@@ -376,26 +411,33 @@ else{
    placement=apps.sidebar.load()
    core=bridge(path.join(app.getPath('userData'),'p2-shelf'))
    const img=icon()
-   win=new BrowserWindow({...position(screen.getPrimaryDisplay().workArea,false),show:false,frame:false,transparent:true,
-    hasShadow:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,icon:img,
-    webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
-   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
-   win.webContents.on('will-navigate',e=>e.preventDefault())
+   win=createSurface(img,position(screen.getPrimaryDisplay().workArea,false))
    win.on('close',e=>{if(!quitting){e.preventDefault();layout(true)}})
-   ipcMain.handle('pane',handle)
+   ipcMain.handle('pane',async(e,msg)=>{
+     const bar=fromBar(e)
+     if(bar&&!['list','launchApp','newApp','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
+     const result=await handle(e,msg,both)
+     if(result?.rows||result?.groups){
+       const peer=bar?win:barWin
+       if(peer&&!peer.isDestroyed())peer.webContents.send('peer-state',result.rows?
+         {rows:result.rows,pins:result.pins,disabled:result.disabled,apps:result.apps,groups:result.groups,cfg:result.cfg,hasBackup:result.hasBackup}:
+         {groups:result.groups})
+     }
+     return result
+   })
    controls=require('./controller.cjs')(win,img,reveal,()=>placement,options=>{
      const next=sidebar.configure(placement,options)
      if(next.size===placement.size&&next.auto===placement.auto&&next.snap===placement.snap)return
      apps.sidebar.save(next)
      placement=next
-     if(!dock){showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)}
+     showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
    })
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    inbox=require('./inbox.cjs').create({dir:inboxHome,safeStorage:require('electron').safeStorage,onChange:s=>{
-     if(!win.isDestroyed()&&!quitting)win.webContents.send('inbox-changed',s)
+     if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)
    }})
    ipcMain.handle('inbox',async(e,op,value)=>{
-     if(e.senderFrame!==win.webContents.mainFrame||quitting)throw Error('无效窗口')
+     if((e.senderFrame!==win.webContents.mainFrame&&!fromBar(e))||quitting)throw Error('无效窗口')
      try{return await inbox.action(op,value)}
      catch(err){return {failure:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机存储权限'}}
    })
@@ -403,7 +445,7 @@ else{
    inbox.refresh()
    services=require('./services.cjs').create({
      home:app.getPath('userData'),apps,preferences:controls.preferences,
-     mode:()=>dock?'Dock':folded?'folded':'Pane',
+     mode:()=>folded?(barWin?'Dock':'folded'):'Pane',
      shelf:async()=> (await core.request({op:'ai-shelf'})).rows,
      unread:async()=> (await inbox.action('list')).items,
      launch:r=>['shell','store'].includes(r.kind)?require('./windows.cjs').open(r):launcher.launch(r)
@@ -416,7 +458,7 @@ else{
    })
    ipcMain.handle('agent',(e,action,value,token)=>{
      if(e.senderFrame!==win.webContents.mainFrame||quitting||!Number.isSafeInteger(token))throw Error('无效窗口')
-     if((folded||dock)&&action!=='disconnect')return {status:'请打开侧栏'}
+     if(folded&&action!=='disconnect')return {status:'请打开侧栏'}
      return agentSession(action,value,item=>{
        if(!win.isDestroyed()&&e.senderFrame===win.webContents.mainFrame)e.sender.send('agent-item',token,item)
      })
@@ -436,14 +478,14 @@ else{
    })
    ipcMain.handle('quota',(e,action)=>{
      if(e.senderFrame!==win.webContents.mainFrame||quitting)throw Error('无效窗口')
-     if((dock||folded)&&action!=='disconnect')return {status:'offline',connected:false}
+     if(folded&&action!=='disconnect')return {status:'offline',connected:false}
      return quota(action)
    })
    win.webContents.on('render-process-gone',()=>quota('disconnect'))
    win.webContents.on('did-start-loading',()=>quota('disconnect'))
    win.on('closed',()=>quota('disconnect'))
    ipcMain.handle('changeIcon',async(event,id)=>{
-     if(event.senderFrame!==win.webContents.mainFrame||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
+     if((event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
      picking=true
      try{
        const icons=require('./icons.cjs')
@@ -465,11 +507,12 @@ else{
          if(!src)throw Error('未读取到图标，原图标已保留')
        }
        apps.setIcon(id,src)
+       both('peer-state',{apps:apps.list(),invalidateIcons:true})
        return true
      }finally{picking=false}
    })
    ipcMain.handle('appIcon',async(event,id)=>{
-     if(event.senderFrame!==win.webContents.mainFrame||!Number.isSafeInteger(id))return null
+     if((event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))||!Number.isSafeInteger(id))return null
      const r=apps.get(id)
      if(!r)return null
      return require('./icons.cjs').resolve(r,{app,shell,nativeImage})
@@ -478,42 +521,53 @@ else{
      if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
      welcome=false
      const added=apps.guide.finish(status,names)
+     barWin?.webContents.send('peer-state',{groups:apps.groups()})
      return {added,groups:apps.groups()}
    })
-   ipcMain.on('dock',(e,value)=>{
-     if(welcome)return
-     if(e.senderFrame===win.webContents.mainFrame&&!picking)layout(false,null,value===true)
+   ipcMain.on('dock-draft',(e,active)=>{if(fromBar(e))win.webContents.send('dock-draft',active===true)})
+   ipcMain.on('control-open',e=>{if(fromBar(e))controls.open()})
+   ipcMain.on('dock',async(e,value,route)=>{
+     if(welcome||quitting||picking)return
+     if(fromBar(e)){
+       layout(false)
+       win.webContents.send('pane-route',route)
+       if(!route?.drag)win.focus()
+     }else if(e.senderFrame===win.webContents.mainFrame){
+       if(value===true){
+         try{await showBar()}catch{win.webContents.send('bar-visible',false)}
+       }else hideBar()
+     }
    })
    ipcMain.on('appearance',(e,open,auto,delay)=>{
-     if(!dock||e.senderFrame!==win.webContents.mainFrame)return
+     if(!fromBar(e))return
      const next=open==='inbox'?'inbox':open===true
      if(studio!==next){
        studio=next
-       win.setShape([])
-       const area=screen.getDisplayMatching(win.getBounds()).workArea
-       win.setBounds(position(area,false,true,studio))
+       barWin.setShape([])
+       const area=screen.getDisplayMatching(barWin.getBounds()).workArea
+       barWin.setBounds(position(area,false,true,studio))
      }
      passThrough(false)
      watchDock(auto===true,delay===2500?2500:1050)
    })
    // Use the native window region. Full-screen windows can suppress forwarded mousemove.
    ipcMain.on('dock-notice',(e,shelf)=>{
-     if(!dock||quitting||e.senderFrame!==win.webContents.mainFrame)return
+     if(quitting||!fromBar(e))return
      noticeUntil=Date.now()+(shelf===true?4400:2400)
      if(asleep){
        asleep=false
        passThrough(false)
-       win.webContents.send('sleep',false)
+       barWin.webContents.send('sleep',false)
      }
    })
    ipcMain.on('dock-region',(e,geometry)=>{
-     if(!dock||studio===true||asleep||quitting||e.senderFrame!==win.webContents.mainFrame)return
-     const rows=position.dockRegion(win.getBounds(),geometry)
-     if(rows)win.setShape(rows)
+     if(studio===true||asleep||quitting||!fromBar(e))return
+     const rows=position.dockRegion(barWin.getBounds(),geometry)
+     if(rows)barWin.setShape(rows)
    })
    ipcMain.on('sidebar',sidebarAction)
    ipcMain.on('fold',(e,value,automatic)=>{
-     if(e.senderFrame!==win.webContents.mainFrame||picking||dock)return
+     if(e.senderFrame!==win.webContents.mainFrame||picking)return
      if(automatic){
        if(dragWindow||value===folded||!placement.auto||placement.side==='free'||core.busy())return
        const p=screen.getCursorScreenPoint(),b=win.getBounds()
@@ -531,6 +585,7 @@ else{
    }
    for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,displayChanged)
    await win.loadFile(path.join(__dirname,'index.html'))
+   await win.webContents.executeJavaScript('firstLoad.then(()=>true)')
    if(process.argv.includes('--pane-self-test')){
      try{
        const home=app.getPath('userData')
@@ -548,18 +603,21 @@ else{
            return result
          })()`)
          if(!offline.includes('相同'))throw Error('A2A preflight')
-         layout(false,null,true)
-         const delivery=await win.webContents.executeJavaScript(`(async()=>{
+         layout(true)
+         await showBar()
+         if(!folded||!win.isVisible()||!barWin.isVisible())throw Error('Independent surfaces')
+         await barWin.webContents.executeJavaScript(`(()=>{
            const transfer=new DataTransfer()
            transfer.items.add(new File(['demo'],'drawing.txt'))
            document.getElementById('panelKey').dispatchEvent(new DragEvent('dragover',{dataTransfer:transfer,bubbles:true,cancelable:true}))
-           for(let i=0;i<40;i++){
-             await new Promise(r=>setTimeout(r,50))
-             if(document.getElementById('dock').hidden&&!document.getElementById('pins').hidden)return true
-           }
-           return false
          })()`)
-         if(!delivery)throw Error('Dock file destinations')
+         for(let i=0;i<50&&folded;i++)await new Promise(r=>setTimeout(r,50))
+         if(folded||!await win.webContents.executeJavaScript("!$('pins').hidden&&!document.querySelector('main').hidden")||
+            !await barWin.webContents.executeJavaScript("!$('dock').hidden"))throw Error('Dock file destinations')
+         layout(true)
+         await barWin.webContents.executeJavaScript("$('panelKey').click()")
+         for(let i=0;i<20&&folded;i++)await new Promise(r=>setTimeout(r,50))
+         if(folded||!barWin.isVisible())throw Error('Dock and Pane coexistence')
          const sceneOk=await win.webContents.executeJavaScript(`(()=>{
            const before=state
            state={...before,apps:[{id:1,name:'Sample',exe:'sample.exe',sceneReady:1}],groups:[{name:'Studio',id:1,ids:[1]}]}
@@ -590,6 +648,14 @@ else{
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")
+       if(!await barWin.webContents.executeJavaScript("state.rows.length===2"))throw Error('Shared shelf')
+       await win.webContents.executeJavaScript("$('showDock').click()")
+       for(let i=0;i<20&&barWin;i++)await new Promise(r=>setTimeout(r,50))
+       if(barWin||!win.isVisible())throw Error('Independent Dock toggle')
+       await win.webContents.executeJavaScript("$('showDock').click()")
+       for(let i=0;i<40&&!barReady;i++)await new Promise(r=>setTimeout(r,50))
+       await barReady
+       if(!barWin?.isVisible()||!win.isVisible())throw Error('Restore Dock')
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
        if(!['启动','打开','定位'].every(t=>ui.includes(t)))throw Error(ui)
        const calls=[]
@@ -604,7 +670,8 @@ else{
      }catch(e){console.error(e);app.exit(2)}
      return
    }
-   layout(false,null,dock)
+   layout(false)
+   if(!welcome&&await win.webContents.executeJavaScript("localStorage.getItem('dock')!=='off'"))await showBar()
    if(welcome){
      win.focus()
      win.webContents.send('welcome')

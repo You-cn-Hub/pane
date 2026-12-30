@@ -77,8 +77,9 @@ console.log('PASS SQLite restart, preferred monitor and corrupt settings fallbac
  action('cancel');assert.deepEqual(bounds.at(-1),position(a.workArea,true))
  p={x:1900,y:521};action('start');p={x:-800,y:200};action('move');action('end')
  assert.deepEqual(saved,[free]);assert.equal(events.length,1)
- context.dock=true
- action('start');action('end');assert.equal(saved.length,1)
+ context.barWin={webContents:{mainFrame:2}}
+ action('start',2);action('end',2);assert.equal(saved.length,1)
+ action('start');action('end');assert.equal(saved.length,2)
  console.log('PASS main-process gesture cancellation, one save per drop, sender check and Dock isolation')
 }
 {

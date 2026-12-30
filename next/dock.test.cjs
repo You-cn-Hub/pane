@@ -264,18 +264,19 @@ $('blur').oninput({target:{value:'37'}});settle()
  const code=main.slice(main.indexOf('function displayChanged()'),main.indexOf('function layout(value,'))
  const workArea={x:-1280,y:-260,width:1280,height:940}
  let bounds,relayout=0
- const sandbox={dock:true,studio:true,folded:false,position:require('./desktop/position.cjs'),
+ const sandbox={win:{isDestroyed:()=>false},shortcut:false,placement:{},studio:true,folded:false,position:require('./desktop/position.cjs'),
    screen:{getDisplayMatching:()=>({workArea})},layout(){relayout++},
-   win:{isDestroyed:()=>false,getBounds:()=>({}),setBounds(v){bounds=v},
-     webContents:{send(event){assert.equal(event,'dock-reflow');ctx.reflow()}}}}
+   barWin:{isVisible:()=>true,getBounds:()=>({}),setBounds(v){bounds=v},
+     webContents:{send(event){if(event==='layout')return;assert.equal(event,'dock-reflow');ctx.reflow()}}}}
  vm.runInNewContext(code,sandbox)
  sandbox.displayChanged();settle()
- assert.equal(relayout,0)
+ assert.equal(relayout,1)
  assert.deepEqual(bounds,{x:-1127,y:90,width:974,height:590})
  assert.equal($('studio').hidden,false)
  assert.equal(Number($('blur').value),37)
  sandbox.studio=false;sandbox.displayChanged()
- assert.equal(relayout,1)
+ assert.equal(relayout,2)
+ assert.equal(bounds.height,198)
  console.log('PASS display changes preserve open Dock editor and unsaved blur on negative coordinates')
 }
 $('defaults').onclick();ctx.window.dockLayout(false);ctx.window.dockLayout(true);settle()

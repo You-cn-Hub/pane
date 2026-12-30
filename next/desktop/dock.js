@@ -23,7 +23,7 @@
        if(busy)return
        out.hidden=true
        $('files').click()
-       switchView(false)
+       switchView(false,{files:true})
      }
      out.append(open)
    }
@@ -78,7 +78,7 @@
    if(busy)return
    settings(false)
    section(true);applyGroup(activeId)
-   switchView(false)
+   switchView(false,{group:activeId})
  }
  $('manageGroups').onclick=manage
  filter.onclick=()=>settings(picker.hidden,true)
@@ -135,7 +135,7 @@
          if(busy||document.querySelector('dialog[open]'))return
          settings(false)
          queueShelfHit(hit)
-         switchView(false)
+         switchView(false,{hit})
        }
      }
      hits.append(b)
@@ -248,7 +248,9 @@
    const source=saved&&draft?draft.prefs:prefs
    return Object.fromEntries(Object.keys(defaults).map(k=>[k,source[k]]))
  }
- window.hasDockDraft=()=>!!draft
+ let peerDraft=false
+ api.onDockDraft?.(v=>{peerDraft=v})
+ window.hasDockDraft=()=>!!draft||peerDraft
  window.applyDockPreferences=value=>{
    prefs={...defaults,...value}
    style()
@@ -258,6 +260,7 @@
    if(!draft)return
    const snapshot=draft
    draft=null
+   api.dockDraft?.(false)
    if(!save)prefs=snapshot.prefs
    style(save)
    if(!bar.hidden){
@@ -268,6 +271,7 @@
  function settings(open,groups=false){
    if(!open||groups)closeDraft()
    else if(!draft){
+     api.dockDraft?.(true)
      draft={prefs:{...prefs},position:offset/pitch}
      studio.scrollTop=0
    }
@@ -321,12 +325,30 @@
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
  }
  style(false)
- function switchView(show){
+ let barVisible=false
+ api.barVisible?.(visible=>{
+   barVisible=visible
+   $('showDock').setAttribute('aria-pressed',String(visible))
+   $('showDock').title=visible?'隐藏 Dock，保留 Pane':'显示 Dock，与 Pane 共存'
+   localStorage.setItem('dock',visible?'on':'off')
+ })
+ function switchView(show,route){
    if(busy||document.querySelector('dialog[open]'))return
-   localStorage.setItem('dock',show?'on':'off')
-   api.dock(show)
+   api.dock(show,route)
  }
- $('showDock').onclick=()=>switchView(true)
+ $('showDock').onclick=()=>{
+   if(peerDraft){note('请先保存或取消 Dock 外观预览');return}
+   switchView(!barVisible)
+ }
+ window.addEventListener('storage',e=>{
+   if(e.key!=='dockStyle'||draft||!e.newValue)return
+   try{
+     const saved=JSON.parse(e.newValue)
+     for(const key of Object.keys(defaults))if(typeof saved[key]===typeof defaults[key])prefs[key]=saved[key]
+     style(false)
+     if(!bar.hidden){reset();measure();api.appearance(false,prefs.auto)}
+   }catch{}
+ })
  $('panelKey').onclick=()=>switchView(false)
  $('tint').onclick=()=>{
    prefs.skin=isGlass()?(prefs.skin==='smoke'?'crystal':'smoke'):prefs.skin==='pearl'?prefs.dark:'pearl'
@@ -619,5 +641,5 @@
    measure(index+(prefs.snap?0:fraction))
  }
  window.addEventListener('resize',()=>{pointer=null;reset();measure()})
- if(localStorage.getItem('dock')!=='off')api.dock(true)
+
 })()

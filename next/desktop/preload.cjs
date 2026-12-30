@@ -42,7 +42,12 @@ contextBridge.exposeInMainWorld('pane',{
  appearance:(open,auto,delay)=>ipcRenderer.send('appearance',open,auto,delay),
  dockReflow:fn=>ipcRenderer.on('dock-reflow',()=>fn()),
  sleep:fn=>ipcRenderer.on('sleep',(_,value)=>fn(value)),
- dock:value=>ipcRenderer.send('dock',value),
+ dock:(value,route)=>ipcRenderer.send('dock',value,route),
+ barVisible:fn=>ipcRenderer.on('bar-visible',(_,v)=>fn(v)),
+ peerState:fn=>ipcRenderer.on('peer-state',(_,v)=>fn(v)),
+ paneRoute:fn=>ipcRenderer.on('pane-route',(_,v)=>fn(v)),
+ dockDraft:v=>ipcRenderer.send('dock-draft',v),
+ onDockDraft:fn=>ipcRenderer.on('dock-draft',(_,v)=>fn(v)),
  holdNotice:shelf=>ipcRenderer.send('dock-notice',shelf),
  dockRegion:value=>ipcRenderer.send('dock-region',value),
  layout:fn=>ipcRenderer.on('layout',(_,folded,shortcut,bar,placement)=>fn(folded,shortcut,bar,placement))
