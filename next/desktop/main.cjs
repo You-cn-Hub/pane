@@ -262,7 +262,7 @@ async function handle(event,msg,notify=()=>{},child){
    const active=op==='saveGroup'?apps.saveGroup(msg.groupId,msg.title,ids):0
    if(op==='dropGroup')apps.dropGroup(msg.groupId)
    return {active,groups:apps.groups()}
- }else if(['desktop','folder','launchApp','newApp','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
+ }else if(['desktop','folder','launchApp','newApp','manageWindow','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
    if(op==='quitPane'){app.quit();return null}
    if(op==='desktop'||op==='folder'){
      picking=true
@@ -292,6 +292,17 @@ async function handle(event,msg,notify=()=>{},child){
      if(!Number.isSafeInteger(id))throw Error('无效应用')
      const r=apps.get(id)
      if(!r)throw Error('应用已移除')
+     if(op==='manageWindow'){
+       picking=true
+       try{
+         const ask=opts=>dialog.showMessageBox(parent,opts)
+         const action=await require('./focus.cjs').manage(r,ask)
+         if(action==='close')await ask({message:'关闭请求已发出',detail:'请在原应用中核对保存提示和关闭结果。'})
+       }catch(e){
+         await dialog.showMessageBox(parent,{type:'warning',message:'未操作窗口',detail:/^[一-鿿]/.test(e.message)?e.message:'无法读取窗口，请检查应用权限'})
+       }finally{picking=false}
+       return null
+     }
      if(op==='moveApp'){apps.move(id,ids[1],msg.after===true);request={op:'list'}}
      else if(op==='favoriteApp'){apps.toggle(id);request={op:'list'}}
      else if(op==='removeApp'){apps.remove(id);request={op:'list'}}
@@ -502,7 +513,7 @@ else{
    ipcMain.handle('pane',async(e,msg)=>{
      const bar=fromBar(e),child=floats.source(e)
      if(quitting||(!child&&!bar&&e.senderFrame!==win.webContents.mainFrame))throw Error('无效窗口')
-     if(bar&&!['list','launchApp','newApp','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
+     if(bar&&!['list','launchApp','newApp','manageWindow','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
      if(child)msg=windows.request(child.key,msg)
      // The file worker only keeps one pending conflict. Hydrate new windows from the
      // last published snapshot so a second renderer cannot cancel another's prompt.
@@ -847,6 +858,31 @@ else{
        await files.webContents.executeJavaScript("$('floatClose').click()")
        await expectUI(win,"$('floatFiles').getAttribute('aria-pressed')==='false'",'Close child')
        if(floats.keys().length!==2||(await float('merge')).length||!win.isVisible()||!barWin?.isVisible())throw Error('Merge windows')
+       if(process.platform==='win32'){
+         const {native}=require('./focus.cjs')
+         const title='Pane fixture '+require('node:crypto').randomUUID()
+         const sample=new BrowserWindow({title,width:220,height:120,show:false,skipTaskbar:true})
+         const other=new BrowserWindow({title:title+' other',width:220,height:120,show:false,skipTaskbar:true})
+         try{
+           sample.showInactive()
+           other.showInactive()
+           const key=sample.getNativeWindowHandle().readBigUInt64LE()+'-'+process.pid+'-'
+           const row=(await native(process.execPath)).find(r=>r.id.startsWith(key)&&r.title===title)
+           if(!row)throw Error('Missing window fixture')
+           sample.setTitle(title+' changed')
+           await require('node:assert/strict').rejects(native(process.execPath,row.id,'close'))
+           if(sample.isDestroyed())throw Error('Stale title')
+           sample.setTitle(title)
+           await native(process.execPath,row.id,'minimize')
+           for(let i=0;i<40&&!sample.isMinimized();i++)await new Promise(r=>setTimeout(r,50))
+           if(!sample.isMinimized())throw Error('Native minimize')
+           await native(process.execPath,row.id,'close')
+           for(let i=0;i<40&&!sample.isDestroyed();i++)await new Promise(r=>setTimeout(r,50))
+           if(!sample.isDestroyed()||other.isDestroyed()||other.isMinimized())throw Error('Individual window close')
+         }finally{
+           for(const surface of [sample,other])if(!surface.isDestroyed())surface.destroy()
+         }
+       }
        const calls=[]
        const check=async (id,ok,locate=false)=>require('./access.cjs')({id,core,locate,confirm:async d=>ok&&d.includes(process.execPath),shell:{readShortcutLink:f=>shell.readShortcutLink(f),openPath:f=>{calls.push(f);return ''},showItemInFolder:f=>calls.push(f)}})
        const id=state.rows[0].id

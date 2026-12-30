@@ -559,8 +559,8 @@
      b.setAttribute('aria-label',details.has(a.id)?a.name+' · '+details.get(a.id):a.name)
      b.classList.toggle('pinned',!!a.favorite)
      b.append(appIcon(a))
-     b.onclick=e=>run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
-     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
+     b.onclick=e=>run(()=>api.access(a.id,a.exe&&e?.ctrlKey?'manageWindow':e?.shiftKey?'newApp':'launchApp'))
+     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Ctrl + 单击管理窗口，Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
      b.oncontextmenu=e=>{
        e.preventDefault()
        if(busy||popup()||drag?.moved)return

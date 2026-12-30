@@ -1,7 +1,7 @@
 const path=require('node:path')
 const call=require('node:util').promisify(require('node:child_process').execFile)
-async function native(exe,key){
- const args=key?[exe,key]:[exe]
+async function native(exe,key,action='focus'){
+ const args=key?[exe,key,action]:[exe]
  const {stdout}=await call(path.join(__dirname,'Focus.exe'),args,{timeout:2500,windowsHide:true})
  return stdout.trim().split(/\r?\n/).filter(Boolean).map(line=>{
    const [id,title]=line.split(' ')
@@ -31,4 +31,30 @@ async function activate(r,ask,launch,probe=native){
  }
  try{await probe(r.exe,item.id)}catch{throw Error('无法切回该窗口，请重新选择或按住 Shift 单击新开。')}
 }
-module.exports={activate,native}
+async function manage(r,ask,probe=native){
+ if(!r.exe||r.review||r.exe.toLowerCase()===process.execPath.toLowerCase())throw Error('请先核对应用入口，Pane 自身窗口请从托盘管理')
+ const rows=await probe(r.exe)
+ if(!rows.length)throw Error('未找到同路径的可见窗口，不会新开程序')
+ const prompt=opts=>ask({...opts,defaultId:0,cancelId:0,noLink:true})
+ let offset=0
+ for(;;){
+   const page=rows.slice(offset,offset+4)
+   const buttons=['取消',...page.map((w,i)=>(i+offset+1)+' · '+w.title.slice(0,42))]
+   if(rows.length>4)buttons.push(offset+4>=rows.length?'回首页':'下一页')
+   const pick=await prompt({message:'管理窗口 · '+r.name,detail:r.exe+'\n'+page.map((w,i)=>(i+offset+1)+' · '+w.title).join('\n'),buttons})
+   if(pick.response===0)return false
+   if(pick.response===page.length+1&&rows.length>4){offset=offset+4>=rows.length?0:offset+4;continue}
+   const selected=page[pick.response-1]
+   if(!selected)return false
+   const choice=await prompt({message:selected.title,detail:r.exe,buttons:['取消','切回','最小化','请求关闭…']})
+   const action=[null,'focus','minimize','close'][choice.response]
+   if(!action)return false
+   if(action==='close'){
+     const check=await prompt({type:'warning',message:'请求关闭这个窗口？',detail:selected.title+'\n'+r.exe+'\n请先保存工作。应用可能同时关闭其他标签页，或弹出保存提示。',buttons:['取消','请求关闭']})
+     if(check.response!==1)return false
+   }
+   try{await probe(r.exe,selected.id,action)}catch{throw Error('窗口已变化或系统拒绝操作，请重新选择')}
+   return action
+ }
+}
+module.exports={activate,native,manage}
