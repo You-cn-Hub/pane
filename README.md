@@ -36,7 +36,7 @@ Pane manages **any** Windows program — browsers, IDEs, game launchers, local s
 
 ### In development
 
-- **Pane Next** (`pane-next` branch, preview releases, currently P2.32): a glass desktop Dock, shortcut library, and a reworked file shelf. Preview builds are published as pre-releases; the stable line remains `main`.
+- **Pane Next** (`pane-next` branch, preview releases, currently P2.80): a glass desktop Dock, shortcut library, and a reworked file shelf. Preview builds are published as pre-releases; the stable line remains `main`.
 
 ### Planned (not implemented yet)
 
@@ -126,7 +126,7 @@ pane/
 ## Roadmap
 
 - **Now (`main`, v1.1.x):** stability fixes for window show/hide, tray restore, and the update channel.
-- **Next (`pane-next` preview, P2.32):** glass Dock, shortcut library, reworked file shelf — promoted to `main` only after it passes the same manual test bar as the stable line.
+- **Next (`pane-next` preview, P2.80):** glass Dock, shortcut library, reworked file shelf — promoted to `main` only after it passes the same manual test bar as the stable line.
 - **Later (planned):** clipboard history, Obsidian integration, plugin extensions, AI tool management.
 
 ## Changelog
@@ -177,7 +177,7 @@ Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING
 
 ### 开发中与规划中
 
-- **开发中**：Pane Next（`pane-next` 分支，预览版发布，当前 P2.32）——玻璃桌面 Dock、快捷方式库、重做的文件中转架。稳定线仍是 `main`。
+- **开发中**：Pane Next（`pane-next` 分支，预览版发布，当前 P2.80）——玻璃桌面 Dock、快捷方式库、重做的文件中转架。稳定线仍是 `main`。
 - **规划中（尚未实现）**：剪贴板管理、Obsidian 知识库集成、插件扩展、AI 工具管理。这些是方向，不是已交付功能。
 
 ### 安装与快速上手

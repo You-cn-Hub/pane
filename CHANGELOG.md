@@ -40,4 +40,4 @@ Changes on `main` since v1.1.0, not yet released as a stable build:
 
 Pane Next previews (glass Dock, shortcut library, reworked file shelf) are
 published from the `pane-next` branch as pre-releases, e.g.
-`next-p2.32-preview.1`. They are not part of the stable changelog above.
+`next-p2.80-preview.1`. They are not part of the stable changelog above.
