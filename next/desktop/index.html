@@ -17,7 +17,7 @@
 <output id="dockNotice" hidden role="status"></output>
 <section id="dockGroups" hidden aria-label="切换应用分组和搜索">
 <div class="line"><strong>分组与搜索</strong><button id="manageGroups">管理分组</button></div>
-<input id="dockQuery" type="search" autocomplete="off" aria-label="搜索应用、暂存文件和固定目录" placeholder="应用、文件、目录 · 输入 最近: 查看本次使用" title="拼音首字母搜索，Ctrl+回车打开文件或目录。可用 应用:、文件:、目录: 限定类型">
+<input id="dockQuery" type="search" autocomplete="off" aria-label="搜索应用、暂存文件、目录和网页" placeholder="应用、文件、目录、网页 · 最近:" title="拼音首字母搜索，Ctrl+回车打开文件或目录。可用 应用:、文件:、目录: 限定类型">
 <div id="dockHits" hidden></div>
 <div id="groupChoices"></div>
 </section>
@@ -54,7 +54,7 @@
 <button id="desktop">导入桌面快捷方式</button><button id="folder">从文件夹导入</button>
 <button id="systemEntries">添加系统入口</button><button id="storeEntries">添加商店应用</button></div>
 <div id="fileImports" hidden>
-<button id="pin">固定文件夹</button><button id="quickNote" title="追加到 Obsidian 笔记">记笔记</button></div>
+<button id="pin">固定文件夹</button><button id="quickNote" title="追加到 Obsidian 笔记">记笔记</button><button id="webManage">网页收藏</button></div>
 </div>
 <section id="workspace">
 <input id="search" type="search" placeholder="搜索软件" aria-label="搜索软件">
@@ -88,6 +88,16 @@
 <div class="line"><input type="search" id="scanQuery" aria-label="筛选入口" placeholder="名称、拼音首字母或路径"><button id="scanOnly" title="清除其他勾选，只选择当前显示的可选项">只选当前</button></div>
 <div id="scanRows"></div>
 <div class="line"><span id="scanCount"></span><button class="solid" id="scanSave">添加所选</button></div>
+</dialog>
+<dialog id="webBox" aria-labelledby="webHeading">
+<h2 id="webHeading">网页收藏</h2>
+<p>仅存本机，包括网址参数。请勿收藏含密钥的链接。</p>
+<input id="webUrl" placeholder="https://" aria-label="网址" maxlength="2048" autocomplete="off" spellcheck="false">
+<div class="line"><input id="webTitle" placeholder="标题（可选）" aria-label="标题" maxlength="100"><button id="webSave" class="solid">收藏</button></div>
+<p id="webStatus" role="status"></p>
+<input id="webQuery" type="search" aria-label="筛选网页" placeholder="标题、首字母或网址">
+<div id="webList"></div>
+<button id="webClose">关闭</button>
 </dialog>
 <dialog id="noteBox" aria-labelledby="noteTitle">
 <h2 id="noteTitle">追加到 Obsidian</h2>
@@ -192,4 +202,4 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>

@@ -455,6 +455,37 @@ else{
      if(action!=='list'&&(welcome||picking||core.busy()))throw Error('请先完成当前操作')
      return floats.action(action,key,atCursor,child)
    })
+   ipcMain.handle('web-bookmarks',async(e,op,value)=>{
+     const child=floats.source(e),bar=fromBar(e)
+     if(quitting||picking||(!bar&&child?.key!=='files'&&e.senderFrame!==win.webContents.mainFrame)||
+       (bar&&!['list','open'].includes(op)))return {error:'不可用'}
+     const parent=bar?barWin:child?.window||win
+     const confirm=async(message,detail,label)=>{
+       picking=true
+       try{
+         const answer=await dialog.showMessageBox(parent,{type:'question',message,detail,buttons:['取消',label],defaultId:0,cancelId:0})
+         return answer.response===1&&!parent.isDestroyed()&&!quitting
+       }finally{picking=false}
+     }
+     try{
+       if(op==='add')apps.web.add(value)
+       else if(op==='remove'){
+         const row=apps.web.get(value)
+         if(!await confirm('移除这个网页收藏？',row.url,'移除'))return {canceled:true}
+         apps.web.remove(row)
+       }else if(op==='open'){
+         const opened=await apps.web.open(value,url=>confirm('使用默认浏览器打开？',url,'打开'),url=>shell.openExternal(url))
+         if(!opened)return {canceled:true}
+       }else if(op!=='list')throw Error('无效操作')
+       const rows=apps.web.list()
+       if(op==='add'||op==='remove'){
+         for(const w of [win,barWin,...floats.entries().filter(c=>c.key==='files').map(c=>c.window)]){
+           if(w&&!w.isDestroyed())w.webContents.send('web-changed',rows)
+         }
+       }
+       return {rows}
+     }catch(err){return {error:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机收藏或默认浏览器'}}
+   })
    ipcMain.handle('note-clipboard',e=>{
      const child=floats.source(e)
      if(quitting||picking||!e.sender.isFocused()||
@@ -765,6 +796,14 @@ else{
            return ok&&refreshed
          })()`)
          if(!noteOk)throw Error('Note entry')
+         await win.webContents.executeJavaScript("$('webManage').click()")
+         await expectUI(win,"$('webList').textContent.includes('暂无')",'Bookmark list')
+         await win.webContents.executeJavaScript("$('webUrl').value='https://example.test/fixture';$('webTitle').value='网站样例';$('webSave').click()")
+         await expectUI(win,"$('webList').textContent.includes('网站样例')",'Bookmark saved')
+         await expectUI(barWin,"window.webEntries?.().length===1",'Bookmark sync')
+         await barWin.webContents.executeJavaScript("$('dockQuery').value='网页:样例';$('dockQuery').oninput()")
+         await expectUI(barWin,"$('dock').textContent.includes('网站样例')",'Bookmark Dock search')
+         await win.webContents.executeJavaScript("$('webClose').click()")
          const state=await core.request({op:'drop',paths:[link,__filename]})
        if(state.rows.length!==2)throw Error(JSON.stringify(state.errors))
        await win.webContents.executeJavaScript("document.getElementById('reload').onclick()")

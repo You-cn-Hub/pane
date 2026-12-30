@@ -55,13 +55,13 @@ const paneSearch=(()=>{
  function remember(list,item){
    return [item,...list.filter(i=>i.type!==item.type||i.id!==item.id||i.path!==item.path)].slice(0,20)
  }
- function quick(state,input,history=[]){
+ function quick(state,input,history=[],web=[]){
    let q=input.trim().toLowerCase()
    if(!q)return []
    const recent=/^(最近|recent)[:：]\s*/.exec(q)
    if(recent)q=q.slice(recent[0].length)
-   const prefix=/^(应用|文件|目录|app|file|dir)[:：]\s*/.exec(q)
-   const scope=prefix?({应用:'app',文件:'file',目录:'dir'})[prefix[1]]||prefix[1]:null
+   const prefix=/^(应用|文件|目录|网页|app|file|dir|web)[:：]\s*/.exec(q)
+   const scope=prefix?({应用:'app',文件:'file',目录:'dir',网页:'web'})[prefix[1]]||prefix[1]:null
    if(prefix)q=q.slice(prefix[0].length)
    const results=[]
    if(!scope||scope==='app'){
@@ -89,6 +89,13 @@ const paneSearch=(()=>{
    if(!scope||scope==='dir'){
      const disabled=new Set(state.disabled||[])
      for(const path of state.pins||[])match('dir',path,null,disabled.has(path)?'不可用':'')
+   }
+   if(!recent&&(!scope||scope==='web')){
+     for(const row of web){
+       const title=row.title.toLowerCase()
+       if(title.includes(q)||row.url.toLowerCase().includes(q)||initials(row.title).includes(q))
+         refs.push({type:'web',id:row.id,path:row.url,name:row.title,rank:title===q?0:2})
+     }
    }
    const all=results.concat(refs.sort((a,b)=>a.rank-b.rank))
    if(!recent)return all

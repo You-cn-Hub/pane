@@ -114,7 +114,7 @@
    hits.hidden=!q
    hits.replaceChildren()
    if(!q)return
-   const results=paneSearch.quick(state,q,history)
+   const results=paneSearch.quick(state,q,history,window.webEntries?.())
    const details=results.some(h=>h.app)&&paneSearch.details(state.apps||[])
    for(const hit of results){
      const b=element('button')
@@ -126,6 +126,17 @@
          if(busy)return
          showGroups(false)
          run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
+       }
+     }else if(hit.type==='web'){
+       b.append(element('span',hit.name),element('small',hit.path),element('em','网页 · 核对后打开'))
+       b.title=hit.path
+       b.onclick=async()=>{
+         if(busy)return
+         showGroups(false)
+         try{
+           const result=await api.web('open',hit.id)
+           if(result.error)notifyImport(result.error)
+         }catch{notifyImport('无法打开网页')}
        }
      }else{
        const label=hit.type==='file'?'暂存文件':'固定目录'
@@ -152,6 +163,7 @@
    if(!hits.children.length)hits.textContent='没有匹配的应用、暂存文件或固定目录'
    else highlightHit(0)
  }
+ window.refreshWebHits=()=>{if(!picker.hidden)lookup()}
  query.oninput=lookup
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  let tipTimer,hoverFrame=0,hoverButton=null,zoomed=new Set()

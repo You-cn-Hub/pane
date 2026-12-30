@@ -202,6 +202,12 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #noteDraft{box-sizing:border-box;width:100%;resize:vertical;border:thin solid currentColor;border-radius:.6em;padding:.7em;font:inherit}
 #noteStatus,#sceneInfo{overflow-wrap:anywhere}
 #vaultSearch>* ,#noteDraft{box-sizing:border-box;width:100%}
+#webBox input{box-sizing:border-box;width:100%;min-width:0}
+#webBox .line,#webList{margin-block:var(--p-gap)}
+#webList{overflow:auto;max-height:30vh}
+#webList button:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+#webList small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#webBox button{flex-shrink:0}
 #noteBox .line{justify-content:flex-end}
 #sceneBox[open]{display:flex;flex-direction:column;gap:.8em}
 #sceneList{overflow:auto;min-height:3em}
