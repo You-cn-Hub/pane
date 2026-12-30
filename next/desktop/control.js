@@ -187,9 +187,17 @@ $('findPrevious').onclick=async()=>{
  const result=await send('previousVersions')
  if(!result)return
  const list=$('previousList')
- list.replaceChildren(...result.versions.map(v=>new Option(v,v)))
+ const summaries=result.summaries||[]
+ const recommended=summaries.find(v=>v.apps>0)||summaries.find(v=>v.groups||v.items||v.pins)
+ list.replaceChildren(...result.versions.map(name=>{
+   const v=summaries.find(item=>item.name===name)
+   const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins===0?'空库':
+     v.apps+' 应用 · '+v.groups+' 组 · '+v.items+' 暂存 · '+v.pins+' 目录'
+   return new Option(name+'  ·  '+label,name)
+ }))
+ if(recommended)list.value=recommended.name
  $('previousRow').hidden=!list.length
- status(list.length?'选择已退出的旧版，点击只读预览':'未找到同级旧版数据，可手动选择目录')
+ status(list.length?'优先选中最近有应用的版本。数量含待核对项，实际可导入内容以只读预览为准。':'未找到同级旧版数据，可手动选择目录')
 }
 $('inspectPrevious').onclick=()=>inspectSource($('previousList').value)
 $('repeatUpgrade').onclick=()=>inspectSource('repeat')

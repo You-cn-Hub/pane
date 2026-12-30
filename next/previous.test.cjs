@@ -28,7 +28,14 @@ const assert=require('node:assert/strict'),previous=require('./desktop/previous.
  mod.exports({getBounds(){}}).open()
  assert((await action(event,'inspectUpgrade','repeat')).error)
  assert((await action(event,'inspectUpgrade','../P2.62')).error)
- assert((await action(event,'previousVersions')).versions.includes('P2.62'))
+ const snapshot=fs.readFileSync(path.join(old,'applications.db'))
+ const result=await action(event,'previousVersions')
+ assert(result.versions.includes('P2.62'))
+ assert.deepEqual(result.summaries.find(v=>v.name==='P2.62'),{name:'P2.62',apps:1,groups:0,pins:0,items:0})
+ assert(result.summaries.find(v=>v.name==='P2.65').unavailable)
+ assert(!JSON.stringify(result).includes(root))
+ assert.deepEqual(fs.readFileSync(path.join(old,'applications.db')),snapshot)
+ console.log('PASS read-only version counts, bad database isolation and no returned paths')
  fs.writeFileSync(path.join(current,'applications.db'),fs.readFileSync(path.join(old,'applications.db')))
  const first=await action(event,'inspectUpgrade','P2.62')
  assert(!first.error,first.error)
@@ -37,5 +44,17 @@ const assert=require('node:assert/strict'),previous=require('./desktop/previous.
  db2.exec("INSERT INTO apps VALUES(2,'other','two')")
  db2.close()
  assert.equal((await action(event,'inspectUpgrade','repeat')).apps.total,2)
+ const ui=fs.readFileSync('desktop/control.js','utf8')
+ const nodes={findPrevious:{},previousList:{replaceChildren(...items){this.items=items;this.length=items.length}},previousRow:{}}
+ const fixture={versions:['P2.67','P2.65','P2.62'],summaries:[{name:'P2.67',apps:0,groups:0,items:0,pins:0},...result.summaries]}
+ require('node:vm').runInNewContext(ui.slice(ui.indexOf("$('findPrevious').onclick"),ui.indexOf("$('inspectPrevious').onclick")),{
+   $:id=>nodes[id],waiting:false,send:async()=>fixture,status(){},Option:class{constructor(label,value){this.label=label;this.value=value}}
+ })
+ await nodes.findPrevious.onclick()
+ assert.equal(nodes.previousList.value,'P2.62')
+ assert.match(nodes.previousList.items[0].label,/空库/)
+ assert.match(nodes.previousList.items[1].label,/无法统计/)
+ assert.match(nodes.previousList.items[2].label,/1 应用/)
+ console.log('PASS prefer populated older version over newer empty and unsupported data')
  console.log('PASS previous portable versions sorted, empty/current/newer excluded')
 })()

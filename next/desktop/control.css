@@ -37,6 +37,8 @@ article>p{margin:.8em .2em}
 .group>*+*{border-top:thin solid var(--line)}
 .group :is(select,button,input,kbd),#status+button{margin-left:auto}
 .group select{min-width:10em}
+#previousRow{flex-wrap:wrap}
+#previousList{max-width:100%;min-width:0;margin-left:0}
 .group input[type=checkbox]{appearance:none;cursor:pointer;width:2.65em;height:1.55em;padding:.18em;border-radius:1em;background:#c4ccda}
 .group input[type=checkbox]:before{content:"";display:block;background:white;width:1.19em;height:1.19em;border-radius:50%;box-shadow:0 .1em .3em #0e1b4144}
 .group input:checked{background:var(--blue)}

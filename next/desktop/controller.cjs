@@ -42,7 +42,15 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
-     if(op==='previousVersions')return {versions:(await require('./previous.cjs')(app.getPath('userData'))).map(v=>v.name)}
+     if(op==='previousVersions'){
+     if(inspecting)throw Error('请等待当前升级操作完成')
+     inspecting=true
+     try{
+       const list=await require('./previous.cjs')(app.getPath('userData'))
+       const summaries=await require('./upgrade.cjs').summaries(list)
+       return {versions:list.map(v=>v.name),summaries}
+     }finally{inspecting=false}
+   }
      if(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')

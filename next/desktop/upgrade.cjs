@@ -57,7 +57,11 @@ function read(file,fn,lock){
      }
      return result
    }
-   const result=fn(fields,rows)
+   const count=name=>{
+     check(['apps','collections','items','pins'].includes(name))
+     return fields(name)?db.prepare('SELECT count(*) AS n FROM main.'+name+' NOT INDEXED').get().n:0
+   }
+   const result=fn(fields,rows,count)
    if(lock)lock.db=db
    return result
  }finally{if(!lock?.db)db.close()}
@@ -396,6 +400,26 @@ function compare(source,current,revision,locks,selected,helpers){
    pins:s&&conflicts(s.pins,local.shelf?.pins||[],'path')
  }
 }
+function summarize({name,source}){
+ try{
+   check(entry(path.dirname(source),true)&&entry(source,true))
+   check(fs.realpathSync.native(source).toLowerCase()===source.toLowerCase())
+   const apps=read(path.join(source,'applications.db'),(fields,rows,count)=>{
+     check(fields('apps')?.has('id'))
+     return {apps:count('apps'),groups:count('collections')}
+   })
+   const dir=path.join(source,'p2-shelf')
+   const shelf=entry(dir,true)&&read(path.join(dir,'shelf.db'),(fields,rows,count)=>{
+     check(fields('items')?.has('path'))
+     return {items:count('items'),pins:count('pins')}
+   })
+   check(apps||shelf)
+   return {name,apps:0,groups:0,items:0,pins:0,...apps,...shelf}
+ }catch{return {name,unavailable:true}}
+}
+if(!isMainThread&&workerData?.paneSummary){
+ parentPort.postMessage(workerData.paneSummary.map(summarize))
+}
 if(!isMainThread&&workerData?.paneUpgrade){
  const helpers=workerData.selected?.shelf?import('../shelf.mjs'):Promise.resolve()
  helpers.then(api=>parentPort.postMessage(execute(workerData,api))).catch(()=>parentPort.postMessage(null))
@@ -413,6 +437,15 @@ function dispatch(source,current,revision,selected){
 }
 
 module.exports=(source,current)=>dispatch(source,current)
+module.exports.summaries=versions=>new Promise(resolve=>{
+ if(!versions.length)return resolve([])
+ const worker=new Worker(__filename,{workerData:{paneSummary:versions},resourceLimits:{maxOldGenerationSizeMb:64}})
+ const timer=setTimeout(()=>worker.terminate(),5000)
+ const fallback=()=>resolve(versions.map(({name})=>({name,unavailable:true})))
+ worker.once('message',resolve)
+ worker.once('error',fallback)
+ worker.once('exit',()=>{clearTimeout(timer);fallback()})
+})
 module.exports.importGroups=async(source,current,revision)=>{
  if(typeof revision!=='string'||!/^([0-9a-f]{64}):([0-9a-f]{64})$/.test(revision))throw Error('请重新预览旧版目录')
  return dispatch(source,current,revision)
