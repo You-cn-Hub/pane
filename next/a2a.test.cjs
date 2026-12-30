@@ -63,9 +63,23 @@ async function test(){
  const send=()=>use('send','测试',e=>events.push(e.value))
  try{
    assert.match((await send()).status,/先发现/)
-   for(mode of ['redirect','oversize','auth','other','no-stream']){
-     assert(!(await use('discover',root)).card,mode)
+   const {preview}=require('./desktop/endpoint.js')
+   const cardText=patch=>JSON.stringify({name:'test',capabilities:{streaming:true},supportedInterfaces:[{protocolVersion:'1.0',protocolBinding:'JSONRPC',url:root+'/rpc'}],...patch})
+   assert.match(preview(root,cardText()),/未连接/)
+   assert.match(preview(root+'/wrong',cardText()),/同源/)
+   assert.match(preview(root,cardText({security:{}})),/认证/)
+   assert.match(preview(root,cardText({supportedInterfaces:[]})),/JSON-RPC/)
+   assert.match(preview(root,'界'.repeat(22000)),/64 KiB/)
+   assert.match(preview(root,'{"secret":"hidden"'),/JSON/)
+   assert.equal(requests.length,0)
+   console.log('PASS offline card validation, path binding, malformed auth and byte cap')
+   for(const [key,pattern] of Object.entries({redirect:/重定向/,oversize:/64 KiB/,auth:/认证/,other:/同源/,'no-stream':/SSE/})){
+     mode=key
+     const response=await use('discover',root)
+     assert(!response.card)
+     assert.match(response.status,pattern)
    }
+   console.log('PASS discovery explains compatibility failures without exposing response bodies')
    mode=''
    assert(!(await use('discover',root+'/other')).card)
    const {card}=await use('discover',root)

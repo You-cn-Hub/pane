@@ -665,10 +665,16 @@ else{
            get('agentUrl').value=get('agentUrlB').value='http://127.0.0.1:8901'
            get('agentUrlB').dispatchEvent(new Event('input'))
            const result=get('agentCheck').textContent
+           get('cardCheck').open=true
+           get('cardJson').value=JSON.stringify({name:'fixture',capabilities:{streaming:true},supportedInterfaces:[{protocolVersion:'1.0',protocolBinding:'JSONRPC',url:'http://127.0.0.1:8901/rpc'}]})
+           get('cardJson').dispatchEvent(new Event('input'))
+           if(!get('cardResult').textContent.includes('未连接')||!get('agentSend').disabled)throw Error('Offline card check')
            get('agentClose').click()
+
            return result
          })()`)
          if(!offline.includes('相同'))throw Error('A2A preflight')
+         await expectUI(win,"!$('cardJson').value&&!$('cardCheck').open",'Card cleared on close')
          // Native bounds change before Chromium consumes the layout and route messages.
          // Observe the two renderers independently, with one drag and no retries of the action.
          async function expectUI(surface,expression,label){

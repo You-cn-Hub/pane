@@ -186,7 +186,7 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #quotaBox .low{font-weight:900;text-decoration:underline}
 
 #agentUrl,#agentUrlB,#agentSource{flex:1;min-width:0}
-#agentText{width:100%;min-height:4em;resize:vertical;font:inherit}
+#agentText,#cardJson{box-sizing:border-box;width:100%;min-height:4em;resize:vertical;font:inherit}
 #agentCard,#agentCardB,#agentLog{white-space:pre-wrap;overflow:auto;max-height:22vh;overflow-wrap:anywhere;unicode-bidi:plaintext}
 #agentLog>div{margin-block-end:.6em}
 #agentCard,#agentCardB{border-inline-start:.2em solid currentColor;padding-inline-start:.7em}

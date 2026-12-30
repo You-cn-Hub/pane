@@ -33,11 +33,18 @@
      (multi&&(!pair||!share.checked))
    send.textContent=multi?'开始交替发送':'发送'
  }
+ const checkCard=()=>{
+   const data=$('cardJson').value
+   $('cardResult').textContent=data?'离线 · '+paneEndpoint.preview(url($('cardSlot').value).value,data):''
+ }
+ $('cardJson').oninput=$('cardSlot').onchange=checkCard
  function changed(){
+   checkCard()
    trust.checked=share.checked=false
    controls()
  }
  function reset(){
+   $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
    token++
    if(cards.A||cards.B||busy)api.agent('disconnect',null,token).catch(()=>{})
    busy=false

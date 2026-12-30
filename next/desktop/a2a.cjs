@@ -1,19 +1,22 @@
 const http=require('node:http')
 const {Readable}=require('node:stream')
 const {randomUUID}=require('node:crypto')
-const {address}=require('./endpoint.js')
+const {address,validate,CardError}=require('./endpoint.js')
 // Use a direct numeric loopback connection with no proxy, cookies or redirects.
 function local(url,signal,body,type,max){
  return new Promise((resolve,reject)=>{
    const req=http.request({hostname:'127.0.0.1',port:url.port,path:url.pathname,agent:false,signal,
      method:body?'POST':'GET',headers:{'A2A-Version':'1.0',Accept:type,...(body?{'Content-Type':'application/json'}:{})}},res=>{
      if(res.statusCode!==200||res.headers['content-type']?.split(';')[0].trim()!==type){
-       res.destroy();reject(Error());return
+       const code=res.statusCode
+       res.destroy()
+       reject(new CardError(code>=300&&code<400?'已拒绝重定向':code===401||code===403?'服务要求认证或拒绝访问':code===404?'未找到 /.well-known/agent-card.json':code===200?'服务未返回 JSON 卡片':'服务返回 HTTP '+code))
+       return
      }
      let size=0
      const stream=Readable.toWeb(res).pipeThrough(new TransformStream({transform(chunk,controller){
        size+=chunk.byteLength
-       if(size>max)throw Error()
+       if(size>max)throw new CardError('卡片超过 64 KiB')
        controller.enqueue(chunk)
      }}))
      resolve(new Response(stream,{headers:{'Content-Type':type}}))
@@ -24,21 +27,13 @@ function local(url,signal,body,type,max){
 }
 const clean=(value,n=4000)=>typeof value==='string'?value.slice(0,n).replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,''):''
 async function discover(raw,signal){
- const input=address(raw)
+ let input
+ try{input=address(raw)}catch{throw new CardError('请填写有效的本机地址')}
  const response=await local(new URL('/.well-known/agent-card.json',input),signal,null,'application/json',65536)
  const card=await response.json()
+ const endpoint=validate(input,card)
  const name=clean(card.name,80).trim()
- if(!name||!Array.isArray(card.supportedInterfaces)||card.capabilities?.streaming!==true||
-    card.securityRequirements?.length||card.security?.length||card.capabilities.extensions?.some(e=>e.required))throw Error()
- const matched=card.supportedInterfaces.find(i=>{
-   if(i?.protocolBinding!=='JSONRPC'||i.protocolVersion!=='1.0'||i.tenant)return false
-   try{
-     const target=address(i.url)
-     return target.origin===input.origin&&(input.pathname==='/'||target.pathname===input.pathname)
-   }catch{return false}
- })
- if(!matched)throw Error()
- const endpoint=address(matched.url)
+ if(!name)throw new CardError('无有效代理名称')
  const {JsonRpcTransportFactory}=await import('@a2a-js/sdk/client')
  const transport=await new JsonRpcTransportFactory({fetchImpl:(url,init)=>{
    if(url!==endpoint.href||init.method!=='POST')throw Error()
@@ -144,7 +139,11 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      if(job.controller.signal.aborted)throw Error()
      if(remember&&job.context&&['已收到回复','已完成'].includes(status))agent.context=job.context
      return {status,reply:job.reply}
-   }catch{
+   }catch(e){
+     if(find&&!job.controller.signal.aborted){
+       const reason=e instanceof CardError?e.message:e.code==='ECONNREFUSED'?'本机服务未监听此端口':e instanceof SyntaxError?'卡片 JSON 无效':'无法读取兼容卡片'
+       return {status:'发现失败 · '+reason}
+     }
      return {status:expired?'已超时，代理可能仍在运行':job.controller.signal.aborted?'已停止接收':
        find?'发现失败，请检查本机地址、无认证的 A2A 1.0 与流式能力':'响应错误或流中断，未确认任务完成'}
    }finally{

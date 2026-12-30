@@ -18,6 +18,34 @@ function report(a,b,ca,cb){
  if(x===y&&x.startsWith('http:'))return '两端地址相同，请分别填写两个服务地址'
  return 'A · '+describe(x,ca)+' ｜ B · '+describe(y,cb)+(ca&&cb?' ｜ 请核对身份后再授权':'')
 }
-return {address,report}
+class CardError extends Error{}
+function validate(input,card){
+ const fail=message=>{throw new CardError(message)}
+ if(typeof card?.name!=='string'||!card.name.trim()||!Array.isArray(card.supportedInterfaces))fail('缺少代理名称或 A2A 接口列表')
+ for(const key of ['securityRequirements','security']){
+   if(card[key]!==undefined&&(!Array.isArray(card[key])||card[key].length))fail('存在认证要求，请勿在此输入密钥')
+ }
+ const flags=card.capabilities
+ if(flags?.streaming!==true)fail('未声明支持 SSE 流式回复')
+ if(flags.extensions!==undefined&&(!Array.isArray(flags.extensions)||flags.extensions.some(e=>!e||e.required)))fail('不支持此扩展要求')
+ const compatible=card.supportedInterfaces.filter(i=>i?.protocolBinding==='JSONRPC'&&i.protocolVersion==='1.0'&&!i.tenant)
+ if(!compatible.length)fail('需要无租户的 A2A 1.0 JSON-RPC 接口')
+ for(const i of compatible){
+   try{
+     const target=address(i.url)
+     if(target.origin===input.origin&&(input.pathname==='/'||target.pathname===input.pathname))return target
+   }catch{}
+ }
+ fail('接口须与输入的本机地址同源，指定路径时也须一致')
+}
+function preview(raw,text){
+ let input,card
+ try{input=address(raw.trim())}catch{return '请先填写有效的本机地址'}
+ if(typeof text!=='string'||new TextEncoder().encode(text).length>65536)return '卡片超过 64 KiB'
+ try{card=JSON.parse(text)}catch{return '请粘贴完整的 JSON 卡片'}
+ try{validate(input,card);return '声明兼容，未连接，未核实身份或流式回复'}
+ catch(e){return e instanceof CardError?e.message:'卡片格式无效'}
+}
+return {address,report,validate,preview,CardError}
 })()
 if(typeof module!=='undefined')module.exports=paneEndpoint
