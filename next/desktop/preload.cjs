@@ -18,6 +18,8 @@ window.addEventListener('DOMContentLoaded',()=>{
 })
 const call=(op,data={})=>ipcRenderer.invoke('pane',{op,...data})
 contextBridge.exposeInMainWorld('pane',{
+ copyProgress:fn=>ipcRenderer.on('copy-progress',(_,v)=>fn(v)),
+ stopCopy:id=>ipcRenderer.send('stop-copy',id),
  openControl:()=>ipcRenderer.send('control-open'),
  controlJob:fn=>ipcRenderer.on('control-job',(_,id,op,value)=>fn(id,op,value)),
  controlReply:(id,result)=>ipcRenderer.send('control-reply',id,result),

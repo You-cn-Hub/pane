@@ -130,11 +130,26 @@ function summary(){
  $('auditApps').disabled=busy
  $('hint').disabled=$('pick').disabled=busy;$('settings').disabled=busy
  $('send').textContent=busy?'正在处理…':!target?'先固定目的地':rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
+ if(typeof transfer!=='undefined'&&transfer)paintTransfer()
  const {visible,hidden}=shelfSelection()
  if(hidden)$('count').textContent+=' · 隐藏已选 '+hidden+' 项'
  $('all').disabled=!visible.length
  const clear=visible.length&&visible.every(r=>selected.has(r.id))
  $('all').textContent=$('search').value.trim()?(clear?'取消可见':'全选可见'):(clear?'取消全选':'全选')
+}
+let transfer=null
+function paintTransfer(){
+ const button=$('send')
+ button.disabled=transfer.stopping||transfer.index===transfer.total
+ button.textContent='复制 '+transfer.index+' / '+transfer.total+
+   (transfer.stopping?' · 当前项完成后停止':transfer.index===transfer.total?' · 最后一项':' · 停止后续复制')
+}
+function sendOrStop(){
+ if(!transfer)return sendSelection()
+ if(transfer.stopping||transfer.index===transfer.total)return
+ transfer.stopping=true
+ paintTransfer()
+ api.stopCopy(transfer.id)
 }
 let cursor=0,dragApp=null
 function highlight(scroll=false){
@@ -621,7 +636,15 @@ $('folder').onclick=()=>run(()=>api.folder(importGroup()))
 
 $('pin').onclick=()=>run(api.pin)
 $('reload').onclick=()=>{iconCache.clear();return run(api.list)}
-$('send').onclick=sendSelection
+api.copyProgress?.(progress=>{
+ if(progress.finished){
+   if(transfer?.id===progress.id){transfer=null;summary()}
+   return
+ }
+ transfer={...progress,stopping:transfer?.id===progress.id&&transfer.stopping}
+ paintTransfer()
+})
+$('send').onclick=sendOrStop
 $('all').onclick=()=>{
  const rows=filtered().filter(writable),clear=rows.every(r=>selected.has(r.id))
  for(const r of rows)if(clear)selected.delete(r.id);else selected.add(r.id)

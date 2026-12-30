@@ -5,7 +5,7 @@ import {plan} from './conflicts.mjs'
 import {settings,preview} from './config.mjs'
 const shelf=new Shelf(workerData.home),prefs=settings(shelf)
 let pending
-function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false}){
+function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag}){
   const errors=[],added=[]
   let appliedDock,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
@@ -17,6 +17,23 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.pins().some(p=>p.path===target&&p.token))throw Error('请先固定有效目的地')
     return target
   }
+  function copy(dir,batch,skipExisting){
+    if(!flag)return shelf.send(dir,batch,undefined,skipExisting)
+    const unique=[...new Set(batch)]
+    let index=0,last=-Infinity
+    const result=shelf.send(dir,unique,undefined,skipExisting,()=>{
+      if(Atomics.load(flag,0))return false
+      const now=performance.now()
+      index++
+      if(now-last>=100||index===unique.length){
+        last=now
+        parentPort.postMessage({progress:{index,total:unique.length}})
+      }
+      return true
+    })
+    if(index<unique.length)notice='已停止，剩余 '+(unique.length-index)+' 项未开始'
+    return result
+  }
   function send(batch){
     getPin()
     if(interactive){
@@ -27,7 +44,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
         return
       }
     }
-    results=shelf.send(target,batch,undefined,interactive)
+    results=copy(target,batch,interactive)
   }
   switch(op){
     case 'list':break
@@ -45,7 +62,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       if(choice==='cancel'){notice='已取消，文件仍在暂存架';break}
       const skip=new Set(choice==='skip'?p.conflicts.map(c=>c.id):[])
       skipped=skip.size
-      results=shelf.send(p.target,p.ids.filter(i=>!skip.has(i)),undefined,choice==='skip')
+      results=copy(p.target,p.ids.filter(i=>!skip.has(i)),choice==='skip')
       break
     }
     case 'drop':

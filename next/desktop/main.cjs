@@ -395,7 +395,14 @@ async function handle(event,msg,notify=()=>{},child){
      }finally{picking=false}
    }
  }
- const state=await core.request(request)
+ const copying=request.op==='send'||request.op==='resolve'||(request.op==='drop'&&request.target)
+ let state
+ if(copying){
+   const id=require('node:crypto').randomUUID(),frame=event.senderFrame
+   const progress=data=>{if(frame&&!frame.detached)frame.send('copy-progress',{id,...data})}
+   try{state=await core.request(request,{id,frame,progress})}
+   finally{progress({finished:true})}
+ }else state=await core.request(request)
  state.apps=apps.list()
  state.groups=apps.groups()
  state.templates=apps.guide?.templates
@@ -455,6 +462,7 @@ else{
      if(text.length>4000)return {error:'剪贴板超过 4000 字，请手动选取需要的部分'}
      return {text}
    })
+   ipcMain.on('stop-copy',(e,id)=>{if(e.senderFrame)core.cancel(e.senderFrame,id)})
    let lastState,promptOwner
    ipcMain.handle('pane',async(e,msg)=>{
      const bar=fromBar(e),child=floats.source(e)
@@ -790,6 +798,27 @@ else{
        fs.appendFileSync(link,'x')
        await require('assert').rejects(check(id,true),/变化/)
        await require('assert').rejects(check(-1,true),/失效/)
+       const out=path.join(home,'batch-out')
+       fs.mkdirSync(out)
+       await core.request({op:'pin',paths:[out]})
+       const sources=['first.bin','second.bin'].map((name,i)=>{
+         const file=path.join(home,name)
+         fs.writeFileSync(file,Buffer.alloc(i?16:16777216))
+         return file
+       })
+       const batch=await core.request({op:'drop',paths:sources})
+       await win.webContents.executeJavaScript(`(async()=>{
+         await $('reload').onclick()
+         $('files').click()
+         selected.clear()
+         for(const id of ${JSON.stringify(batch.added)})selected.add(id)
+         summary()
+         api.copyProgress(p=>{
+           if(p.index===1&&$('send').textContent.includes('停止后续复制'))$('send').click()
+         })
+         await $('send').onclick()
+       })()`)
+       if(fs.readdirSync(out).join()!=='first.bin')throw Error('Stop after current copy')
        app.exit(0)
      }catch(e){console.error(e);app.exit(2)}
      return

@@ -69,13 +69,13 @@ export class Shelf {
       return {...row,availability}
     })
   }
-  send(dir,ids,signal,skipExisting=false){
+  send(dir,ids,signal,skipExisting=false,begin){
     const pin=this.db.prepare('SELECT * FROM pins WHERE path=?').get(dir)
     if(!pin) throw Error('请先固定目的地')
     const batch=randomUUID(), results=[]
     const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='' WHERE id=? AND state IN ('ready','failed') RETURNING *")
     for(const id of new Set(ids)){
-      if(signal?.aborted) break
+      if(signal?.aborted||(begin&&!begin())) break
       const item=claim.get(batch,id)
       if(!item) continue
       let out='',reason='',tmp,owned=false,published=false

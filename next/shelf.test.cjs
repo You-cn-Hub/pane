@@ -117,6 +117,34 @@ async function test(){
  await core.request({op:'remove',ids:[rows[2].id]})
  await assert.rejects(run(rows[2].id,true),/失效/)
  assert.equal(calls.length,4)
+ const destination=path.join(home,'cancel-batch')
+ fs.mkdirSync(destination)
+ await core.request({op:'pin',paths:[destination]})
+ const paths=['large.bin','second.txt','third.txt'].map((n,i)=>{
+   const f=path.join(home,n);fs.writeFileSync(f,Buffer.alloc(i?32:16777216,i));return f
+ })
+ const idsToSend=(await core.request({op:'drop',paths})).added
+ const frame={},key='test-job',seen=[]
+ const job={frame,id:key,progress:p=>{
+   seen.push(p.index)
+   if(p.index===1)core.cancel(frame,key)
+ }}
+ const send=()=>core.request({op:'send',target:destination,ids:idsToSend},job)
+ const first=send()
+ assert(!core.cancel({},key))
+ assert(!core.cancel(frame,'stale'))
+ assert(core.cancel(frame,key))
+ assert.equal((await first).results.length,0)
+ const partial=await send()
+ assert.deepEqual(seen,[1])
+ assert.match(partial.notice,/剩余 2/)
+ assert.equal(partial.results[0].state,'done')
+ assert.deepEqual(fs.readdirSync(destination),['large.bin'])
+ assert(!core.cancel(frame,key))
+ const rest=await core.request({op:'send',target:destination,ids:idsToSend.slice(1)})
+ assert.equal(rest.results.filter(r=>r.state==='done').length,2)
+ assert.equal(fs.readdirSync(destination).length,3)
+ console.log('PASS stop before first or after current file, sender isolation, verified output and resume')
  console.log('PASS: drop, persistence, cancel, shortcut, document, exe, locate, changed, invalid, removed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>core.close())
