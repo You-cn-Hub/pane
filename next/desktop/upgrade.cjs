@@ -61,13 +61,22 @@ function read(file,fn,lock){
      check(['apps','collections','items','pins'].includes(name))
      return fields(name)?db.prepare('SELECT count(*) AS n FROM main.'+name+' NOT INDEXED').get().n:0
    }
-   const result=fn(fields,rows,count)
+   const preference=(table,key)=>{
+     try{
+       check((table==='prefs'&&key==='body')||(table==='sidebar'&&key==='settings'))
+       const cols=fields(table)
+       if(!cols?.has('id')||!cols.has(key))return
+       const values=db.prepare('SELECT '+key+' AS raw FROM main.'+table+' NOT INDEXED WHERE id=1 AND length(CAST('+key+' AS blob))<=4096 LIMIT 2').all()
+       if(values.length===1&&typeof values[0].raw==='string')return JSON.parse(values[0].raw)
+     }catch{}
+   }
+   const result=fn(fields,rows,count,preference)
    if(lock)lock.db=db
    return result
  }finally{if(!lock?.db)db.close()}
 }
 function inventory(root,lock){
- const apps=read(path.join(root,'applications.db'),(fields,rows)=>{
+ const apps=read(path.join(root,'applications.db'),(fields,rows,count,preference)=>{
    const cols=fields('apps')
    const options=['favorite','sortKey','importOrder','kind','exe','args','cwd'].filter(k=>cols?.has(k))
    const items=rows('apps',['id','name','source',...options])
@@ -79,7 +88,10 @@ function inventory(root,lock){
    check(links.every(r=>Number.isSafeInteger(r.g)&&Number.isSafeInteger(r.a)))
    const ids=new Set(items.map(r=>r.id)),gids=new Set(groups.map(r=>r.id))
    check(ids.size===items.length&&gids.size===groups.length)
-   return {items,groups,members:links,links:links.length,orphans:links.filter(r=>!ids.has(r.a)||!gids.has(r.g)).length,
+   const config=preference('sidebar','settings')
+   const edge=[32,40,48].includes(config?.size)&&typeof config.snap==='boolean'&&typeof config.auto==='boolean'?
+     {size:config.size,snap:config.snap,auto:config.auto}:null
+   return {edge,items,groups,members:links,links:links.length,orphans:links.filter(r=>!ids.has(r.a)||!gids.has(r.g)).length,
      legacy:!cols.has('favorite')||!cols.has('sortKey')||!fields('collections')||!fields('membership'),
      sorted:items.filter(r=>Number.isSafeInteger(r.sortKey)).length,favorites:items.filter(r=>r.favorite===1).length}
  },lock)
@@ -92,9 +104,11 @@ function inventory(root,lock){
 function shelfInventory(root,lock){
  const dir=path.join(root,'p2-shelf')
  if(!entry(dir,true))return null
- return read(path.join(dir,'shelf.db'),(fields,rows)=>{
+ return read(path.join(dir,'shelf.db'),(fields,rows,count,preference)=>{
    const items=fields('items'),pins=fields('pins')
+   const config=preference('prefs','body')
    return {
+     delay:config?.schemaVersion===1&&[160,320,500].includes(config.delay)?config.delay:null,
      items:rows('items',['path','state',...['stamp','bytes'].filter(k=>items?.has(k))]),
      pins:pins?rows('pins',pins.has('token')?['path','token']:['path']):[]
    }
@@ -393,6 +407,7 @@ function compare(source,current,revision,locks,selected,helpers){
    refs.entries=refs.entries.map(({id,pin,path})=>({id,pin,path}))
  }
  return {
+   paneOptions:{edge:a?.edge||null,delay:s?.delay||null},
    refs,revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},

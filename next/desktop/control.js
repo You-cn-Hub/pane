@@ -26,6 +26,7 @@ function buttons(){
  $('undo').disabled=waiting||!state?.backup
  $('reload').disabled=waiting
  for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
+ $('stagePane').disabled=waiting||dirty||!state
  $('importGroups').disabled=waiting
  $('importShelf').disabled=waiting||!$('shelfChoices').querySelector(':checked')
  $('importFavorites').disabled=waiting||!$('favoriteChoices').querySelector(':checked')
@@ -128,8 +129,22 @@ async function load(op='read',value,msg){
 $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
-let upgradeRevision,shelfRevision
+let upgradeRevision,shelfRevision,oldPane
+$('stagePane').onclick=()=>{
+ if(!oldPane||waiting||dirty||!state)return
+ const {edge,delay}=oldPane
+ if(edge){
+   $('length').value=String(edge.size)
+   $('edgeSnap').checked=edge.snap
+   $('edgeAuto').checked=edge.auto
+ }
+ if(delay)$('delay').value=String(delay)
+ $('length').oninput()
+ navigate('pane')
+ status('旧版设置已填入，确认后保存，或取消还原。位置和显示器保持本机设置。')
+}
 function clearUpgrade(){
+ oldPane=null;$('stagePane').hidden=true
  shelfRevision=upgradeRevision=null
  $('importGroups').hidden=$('upgradeApps').hidden=$('upgradeFavorites').hidden=true
  $('upgradeShelf').hidden=true
@@ -210,6 +225,15 @@ async function inspectSource(choice){
  const {apps,groups,shelf,pins}=result
  const summary=(label,item,kind)=>label+' · 旧版 '+item.total+'，本机 '+item.current+'，'+kind+' '+item.duplicate
  const lines=[]
+ const opts=result.paneOptions
+ if(opts?.edge||opts?.delay){
+   oldPane=opts
+   const e=opts.edge
+   if(e)lines.push('侧栏线段 '+({32:'短',40:'标准',48:'长'})[e.size]+' · 吸附'+(e.snap?'开':'关')+' · 自动收起'+(e.auto?'开':'关'))
+   if(opts.delay)lines.push('拖入展开延迟 '+opts.delay+' 毫秒')
+   $('stagePane').hidden=false
+   buttons()
+ }
  if(apps){
    lines.push(summary('应用',apps,'同来源')+'，同名不同来源 '+apps.sameName,
      '自定义排序 '+apps.sorted+'，收藏 '+apps.favorites,

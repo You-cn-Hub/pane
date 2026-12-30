@@ -60,7 +60,7 @@ async function test(){
    const event={senderFrame:control.getWindow().webContents.mainFrame}
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
-     if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{}}
+     if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{size:40,snap:false,auto:false},delay:160}
      assert(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op))
      return action(event,op,value)
    })
@@ -186,6 +186,21 @@ async function test(){
    assert.deepEqual(answers,[])
    assert.deepEqual(picks,[])
    console.log('PASS Chromium shelf-only profile, unchecked references, native confirmation stub, cancel, selected file and pin, re-preview')
+   db(old,`CREATE TABLE sidebar(id INTEGER PRIMARY KEY,settings TEXT); INSERT INTO sidebar VALUES(1,'{"size":48,"snap":true,"auto":true}')`)
+   picks.push(old)
+   await button.click()
+   const stage=page.locator('#stagePane')
+   await stage.waitFor()
+   assert(await stage.isDisabled())
+   await page.locator('#cancel').click()
+   await stage.click()
+   assert.equal(await page.locator('#length').inputValue(),'48')
+   assert(await page.locator('#edgeSnap').isChecked())
+   assert(await page.locator('#edgeAuto').isChecked())
+   await page.locator('#cancel').click()
+   assert.equal(await page.locator('#length').inputValue(),'40')
+   assert(!await page.locator('#edgeSnap').isChecked())
+   console.log('PASS Chromium old sidebar draft, dirty guard and cancel')
    assert.deepEqual(errors,[])
    console.log('PASS Chromium unchecked app selection, cancel, explicit one-item import and duplicate exclusion')
    console.log('PASS Chromium settings search, controller sender guard, picker, report, cancel, error, draft preservation, explicit group consent and refresh')
