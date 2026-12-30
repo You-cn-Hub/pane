@@ -11,7 +11,7 @@ let barWin,barReady,barShape,transparent=false,studio=false,watch=null,asleep=fa
 const sidebar=require('./sidebar.cjs')
 const windows=require('./floats.cjs')
 let floats
-let placement,dragWindow,sideWatch,sideDisplay
+let placement,dragWindow,sideWatch,sideDisplay,dockDisplay=null
 function showSidebar(display){
  const d=display||sidebar.monitor(placement,screen.getAllDisplays(),screen.getPrimaryDisplay())
  sideDisplay=d.id
@@ -95,14 +95,22 @@ function passThrough(value){
  transparent=value
  barWin.setIgnoreMouseEvents(value)
 }
+function dockTarget(fallback){
+ return dockDisplay===null?fallback:sidebar.monitor({display:dockDisplay},screen.getAllDisplays(),screen.getPrimaryDisplay())
+}
+function positionDock(display){
+ if(!barWin?.isVisible())return
+ barShape=null
+ passThrough(true)
+ barWin.setBounds(position(display.workArea,false,true))
+ barWin.webContents.send('dock-reflow')
+ if(!studio)barWin.webContents.send('layout',false,shortcut,true,placement)
+}
 function displayChanged(){
  if(!win||win.isDestroyed())return
  layout(folded)
  if(barWin?.isVisible()){
-   const area=screen.getDisplayMatching(barWin.getBounds()).workArea
-   barWin.setBounds(position(area,false,true))
-   barWin.webContents.send('dock-reflow')
-   if(!studio)barWin.webContents.send('layout',false,shortcut,true,placement)
+   positionDock(dockTarget(screen.getDisplayMatching(barWin.getBounds())))
  }
 }
 function layout(value,display){
@@ -137,7 +145,7 @@ function createSurface(img,bounds,alwaysOnTop=true){
 }
 async function showBar(){
  if(barReady)return barReady
- const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+ const area=dockTarget(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea
  barWin=createSurface(icon(),position(area,false,true))
  barWin.on('close',e=>{
    if(!quitting){e.preventDefault();hideBar()}
@@ -441,6 +449,7 @@ else{
    apps=launcher.library(app.getPath("userData"),shell)
    let welcome=apps.guide.welcome&&!process.argv.includes('--pane-self-test')
    placement=apps.sidebar.load()
+   dockDisplay=apps.sidebar.loadDock()
    core=bridge(path.join(app.getPath('userData'),'p2-shelf'))
    const img=icon()
    win=createSurface(img,position(screen.getPrimaryDisplay().workArea,false))
@@ -705,12 +714,43 @@ else{
    tray=new Tray(img)
    tray.setToolTip('Pane Next')
    tray.on('click',reveal)
-   tray.setContextMenu(Menu.buildFromTemplate([{label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},{label:'退出 Pane',click:()=>app.quit()}]))
+   function chooseScreen(kind,id){
+     if(quitting||picking||dragWindow)return
+     const display=screen.getAllDisplays().find(d=>d.id===id)
+     if(!display&&id!==null)return
+     try{
+       if(kind==='pane'){
+         const next={...placement,display:id}
+         apps.sidebar.save(next)
+         placement=next
+         layout(folded,display)
+       }else{
+         apps.sidebar.saveDock(id)
+         dockDisplay=id
+         positionDock(display||screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
+       }
+     }catch{dialog.showErrorBox('Pane','屏幕选择未完成，请重新检查显示器和保存权限。')}
+   }
+   function trayMenu(){
+     const primary=screen.getPrimaryDisplay().id
+     const displays=screen.getAllDisplays()
+     const options=kind=>displays.map((d,i)=>({
+       label:(i+1)+' · '+(d.label||'显示器').replaceAll('&','&&')+(d.id===primary?' · 主屏':'')+' · '+Math.round(d.scaleFactor*100)+'%',
+       click:()=>chooseScreen(kind,d.id)
+     }))
+     tray.setContextMenu(Menu.buildFromTemplate([
+       {label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},
+       {label:'Pane 所在屏幕',submenu:options('pane')},
+       {label:'Dock 所在屏幕',submenu:[...options('dock'),{type:'separator'},{label:'启动时跟随鼠标',click:()=>chooseScreen('dock',null)}]},
+       {label:'退出 Pane',click:()=>app.quit()}
+     ]))
+   }
+   trayMenu()
    for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
    for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>{
-     if(!quitting){displayChanged();floats.reflow()}
+     if(!quitting){displayChanged();floats.reflow();trayMenu()}
    })
    await win.loadFile(path.join(__dirname,'index.html'))
    await win.webContents.executeJavaScript('firstLoad.then(()=>true)')
@@ -752,6 +792,14 @@ else{
          await expectUI(win,"!$('edge').hidden",'Folded sidebar')
          await expectUI(barWin,"!$('dock').hidden&&!busy",'Dock ready')
          if(!folded||!win.isVisible()||!barWin.isVisible())throw Error('Independent surfaces')
+         const monitorId=screen.getPrimaryDisplay().id
+         chooseScreen('dock',monitorId)
+         chooseScreen('pane',monitorId)
+         if(apps.sidebar.loadDock()!==monitorId||apps.sidebar.load().display!==monitorId||
+            screen.getDisplayMatching(barWin.getBounds()).id!==monitorId)throw Error('Monitor selection')
+         chooseScreen('dock',null)
+         if(apps.sidebar.loadDock()!==null)throw Error('Dock pointer reset')
+         await expectUI(barWin,"!$('dock').hidden&&!busy",'Dock reposition')
          await barWin.webContents.executeJavaScript(`(()=>{
            const transfer=new DataTransfer()
            transfer.items.add(new File(['demo'],'drawing.txt'))

@@ -238,10 +238,10 @@ assert.equal(storage.get('dockStyle'),stored)
 console.log('PASS cross-window glass synchronization preserves active search without echo')
 {
  const main=fs.readFileSync(dir+'main.cjs','utf8')
- const code=main.slice(main.indexOf('function displayChanged()'),main.indexOf('function layout(value,'))
+ const code=main.slice(main.indexOf('function dockTarget('),main.indexOf('function layout(value,'))
  const workArea={x:-1280,y:-260,width:1280,height:940}
  let bounds,relayout=0
- const sandbox={win:{isDestroyed:()=>false},shortcut:false,placement:{},studio:true,folded:false,position:require('./desktop/position.cjs'),
+ const sandbox={dockDisplay:null,passThrough(){},barShape:null,win:{isDestroyed:()=>false},shortcut:false,placement:{},studio:true,folded:false,position:require('./desktop/position.cjs'),
    screen:{getDisplayMatching:()=>({workArea})},layout(){relayout++},
    barWin:{isVisible:()=>true,getBounds:()=>({}),setBounds(v){bounds=v},
      webContents:{send(event){if(event==='layout')return;assert.equal(event,'dock-reflow');ctx.reflow()}}}}
@@ -257,6 +257,23 @@ console.log('PASS cross-window glass synchronization preserves active search wit
  sandbox.studio=false;sandbox.displayChanged()
  assert.equal(relayout,2)
  assert.equal(bounds.height,590,'Opening a menu must not resize the native Dock')
+ const primary={id:1,scaleFactor:1,workArea:{x:0,y:0,width:1920,height:1040}}
+ const side={id:2,scaleFactor:1.5,workArea}
+ sandbox.sidebar=require('./desktop/sidebar.cjs')
+ sandbox.dockDisplay=2
+ sandbox.screen.getPrimaryDisplay=()=>primary
+ sandbox.screen.getAllDisplays=()=>[primary,side]
+ sandbox.displayChanged()
+ assert.equal(bounds.x,-1127)
+ sandbox.screen.getAllDisplays=()=>[primary]
+ sandbox.displayChanged()
+ assert.equal(bounds.x,473)
+ assert.equal(sandbox.dockDisplay,2)
+ sandbox.screen.getAllDisplays=()=>[side,primary]
+ sandbox.displayChanged()
+ assert.equal(bounds.x,-1127)
+ assert.equal(bounds.y,90)
+ console.log('PASS simulated 100/150 percent DIP placement, disconnect, reordered reconnect and negative origin')
  console.log('PASS display changes preserve Dock search and appearance on negative coordinates')
 }
 ctx.window.dockLayout(false);ctx.window.dockLayout(true);settle()

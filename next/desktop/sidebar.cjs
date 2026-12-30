@@ -59,12 +59,21 @@ function watch(small){
 }
 function storage(db){
  db.exec('CREATE TABLE IF NOT EXISTS sidebar(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL)')
+ db.exec('CREATE TABLE IF NOT EXISTS dock_display(id INTEGER PRIMARY KEY CHECK(id=1),screen INTEGER)')
  const read=db.prepare('SELECT settings FROM sidebar WHERE id=1')
  const write=db.prepare('INSERT OR REPLACE INTO sidebar(id,settings) VALUES(1,?)')
  return {
    load(){
      const data=read.get()?.settings
      try{return normalize(data&&JSON.parse(data))}catch{return normalize()}
+   },
+   loadDock(){
+     const id=db.prepare('SELECT screen FROM dock_display WHERE id=1').get()?.screen
+     return Number.isSafeInteger(id)?id:null
+   },
+   saveDock(id){
+     if(id!==null&&!Number.isSafeInteger(id))throw Error('无效屏幕')
+     db.prepare('INSERT OR REPLACE INTO dock_display VALUES(1,?)').run(id)
    },
    save(s){write.run(JSON.stringify(normalize(s)))}
  }
