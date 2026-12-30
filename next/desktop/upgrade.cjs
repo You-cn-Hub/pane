@@ -58,7 +58,7 @@ function read(file,fn,lock){
      return result
    }
    const count=name=>{
-     check(['apps','collections','items','pins'].includes(name))
+     check(['apps','collections','items','pins','bookmarks'].includes(name))
      return fields(name)?db.prepare('SELECT count(*) AS n FROM main.'+name+' NOT INDEXED').get().n:0
    }
    const preference=(table,key)=>{
@@ -91,7 +91,8 @@ function inventory(root,lock){
    const config=preference('sidebar','settings')
    const edge=[32,40,48].includes(config?.size)&&typeof config.snap==='boolean'&&typeof config.auto==='boolean'?
      {size:config.size,snap:config.snap,auto:config.auto}:null
-   return {edge,items,groups,members:links,links:links.length,orphans:links.filter(r=>!ids.has(r.a)||!gids.has(r.g)).length,
+   const bookmarks=fields('bookmarks')?rows('bookmarks',['id','title','url']):[]
+   return {bookmarks,edge,items,groups,members:links,links:links.length,orphans:links.filter(r=>!ids.has(r.a)||!gids.has(r.g)).length,
      legacy:!cols.has('favorite')||!cols.has('sortKey')||!fields('collections')||!fields('membership'),
      sorted:items.filter(r=>Number.isSafeInteger(r.sortKey)).length,favorites:items.filter(r=>r.favorite===1).length}
  },lock)
@@ -334,6 +335,34 @@ function backupLibrary(current,target,scope){
  check(fs.readFileSync(file).equals(bytes))
  return backup
 }
+function webPlan(old,current){
+ const {webAddress}=require('./bookmarks.cjs')
+ const known=new Set(current.map(row=>row.url)),ids=new Set(),entries=[]
+ let invalid=0,duplicate=0
+ for(const row of old){
+   try{
+     check(Number.isSafeInteger(row.id)&&row.id>0&&!ids.has(row.id))
+     ids.add(row.id)
+     const url=webAddress(row.url)
+     check(typeof row.title==='string'&&row.title.trim()&&row.title.length<=100&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(row.title))
+     if(known.has(url)){duplicate++;continue}
+     known.add(url)
+     entries.push({id:row.id,title:row.title,url})
+   }catch{invalid++}
+ }
+ return {entries,duplicate,invalid,total:old.length}
+}
+function commitWeb(current,target,plan,selection){
+ const wanted=new Set(selection)
+ const chosen=plan.entries.filter(r=>wanted.has(r.id)).sort((a,b)=>a.id-b.id)
+ check(chosen.length&&chosen.length===selection.length)
+ const backup=backupLibrary(current,target,'bookmarks')
+ const web=require('./bookmarks.cjs').library(target.db)
+ check(web.list().length+chosen.length<=500)
+ for(const row of chosen)web.add(row)
+ target.db.exec('COMMIT')
+ return {added:chosen.length,backup}
+}
 function commitGroups(current,target,add){
  check(add.length)
  const {db}=target,backup=backupLibrary(current,target,'groups')
@@ -389,9 +418,11 @@ function compare(source,current,revision,locks,selected,helpers){
  const plan=a&&local.apps?groupPlan(a,local.apps):null
  const appPlan=plan?candidates(a,local.apps):null
  const favorites=plan?favoritePlan(a,local.apps):null
+ const web=a&&local.apps?webPlan(a.bookmarks,local.apps.bookmarks):null
  const fingerprint=origin.hash+':'+target.hash
  if(target.write){
    check(plan&&revision===fingerprint)
+   if(selected?.bookmarks)return commitWeb(current,target,web,selected.bookmarks)
    if(selected?.favorites)return commitFavorites(current,target,favorites,selected.favorites)
    if(selected){
      check(local.apps.items.length+selected.length<=10000)
@@ -407,7 +438,7 @@ function compare(source,current,revision,locks,selected,helpers){
    refs.entries=refs.entries.map(({id,pin,path})=>({id,pin,path}))
  }
  return {
-   paneOptions:{edge:a?.edge||null,delay:s?.delay||null},
+   web,paneOptions:{edge:a?.edge||null,delay:s?.delay||null},
    refs,revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
@@ -421,7 +452,7 @@ function summarize({name,source}){
    check(fs.realpathSync.native(source).toLowerCase()===source.toLowerCase())
    const apps=read(path.join(source,'applications.db'),(fields,rows,count)=>{
      check(fields('apps')?.has('id'))
-     return {apps:count('apps'),groups:count('collections')}
+     return {apps:count('apps'),groups:count('collections'),bookmarks:count('bookmarks')}
    })
    const dir=path.join(source,'p2-shelf')
    const shelf=entry(dir,true)&&read(path.join(dir,'shelf.db'),(fields,rows,count)=>{
@@ -429,7 +460,7 @@ function summarize({name,source}){
      return {items:count('items'),pins:count('pins')}
    })
    check(apps||shelf)
-   return {name,apps:0,groups:0,items:0,pins:0,...apps,...shelf}
+   return {name,apps:0,groups:0,bookmarks:0,items:0,pins:0,...apps,...shelf}
  }catch{return {name,unavailable:true}}
 }
 if(!isMainThread&&workerData?.paneSummary){
@@ -483,6 +514,10 @@ module.exports.importFavorites=async(source,current,revision,ids)=>{
  return dispatch(source,current,revision,{favorites:ids})
 }
 
+module.exports.importWeb=async(source,current,revision,ids)=>{
+ if(typeof revision!=='string'||!Array.isArray(ids)||!ids.length||ids.length>500)throw Error('请重新预览并选择网页')
+ return dispatch(source,current,revision,{bookmarks:ids})
+}
 module.exports.importShelf=async(source,current,revision,ids)=>{
  if(typeof revision!=='string'||!Array.isArray(ids)||!ids.length)throw Error('请重新预览并选择引用')
  return dispatch(source,current,revision,{shelf:ids})

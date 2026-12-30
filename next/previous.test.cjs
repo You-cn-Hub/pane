@@ -31,7 +31,7 @@ const assert=require('node:assert/strict'),previous=require('./desktop/previous.
  const snapshot=fs.readFileSync(path.join(old,'applications.db'))
  const result=await action(event,'previousVersions')
  assert(result.versions.includes('P2.62'))
- assert.deepEqual(result.summaries.find(v=>v.name==='P2.62'),{name:'P2.62',apps:1,groups:0,pins:0,items:0})
+ assert.deepEqual(result.summaries.find(v=>v.name==='P2.62'),{name:'P2.62',apps:1,groups:0,bookmarks:0,pins:0,items:0})
  assert(result.summaries.find(v=>v.name==='P2.65').unavailable)
  assert(!JSON.stringify(result).includes(root))
  assert.deepEqual(fs.readFileSync(path.join(old,'applications.db')),snapshot)

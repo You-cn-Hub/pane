@@ -455,6 +455,11 @@ else{
      if(action!=='list'&&(welcome||picking||core.busy()))throw Error('请先完成当前操作')
      return floats.action(action,key,atCursor,child)
    })
+   function webChanged(rows=apps.web.list()){
+         for(const w of [win,barWin,...floats.entries().filter(c=>c.key==='files').map(c=>c.window)]){
+           if(w&&!w.isDestroyed())w.webContents.send('web-changed',rows)
+         }
+   }
    ipcMain.handle('web-bookmarks',async(e,op,value)=>{
      const child=floats.source(e),bar=fromBar(e)
      if(quitting||picking||(!bar&&child?.key!=='files'&&e.senderFrame!==win.webContents.mainFrame)||
@@ -479,9 +484,7 @@ else{
        }else if(op!=='list')throw Error('无效操作')
        const rows=apps.web.list()
        if(op==='add'||op==='remove'){
-         for(const w of [win,barWin,...floats.entries().filter(c=>c.key==='files').map(c=>c.window)]){
-           if(w&&!w.isDestroyed())w.webContents.send('web-changed',rows)
-         }
+         webChanged(rows)
        }
        return {rows}
      }catch(err){return {error:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机收藏或默认浏览器'}}
@@ -532,7 +535,7 @@ else{
      apps.sidebar.save(next)
      placement=next
      showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
-   })
+   },webChanged)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    inbox=require('./inbox.cjs').create({dir:inboxHome,safeStorage:require('electron').safeStorage,onChange:s=>{
      if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)

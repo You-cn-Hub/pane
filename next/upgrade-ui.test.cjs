@@ -28,7 +28,10 @@ async function test(){
      dialog:{showMessageBox:async(_,options)=>{
        assert.equal(options.defaultId,0)
        assert.equal(options.cancelId,0)
-       if(options.title==='确认导入暂存引用'){
+       if(options.title==='确认导入网页'){
+         assert.match(options.detail,/example[.]test/)
+         assert(!options.detail.includes('file:///'))
+       }else if(options.title==='确认导入暂存引用'){
          assert.match(options.message,/检查所选 2 条路径/)
          assert.match(options.detail,/selected.txt/)
          assert.match(options.detail,/destination/)
@@ -61,7 +64,7 @@ async function test(){
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
      if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{size:40,snap:false,auto:false},delay:160}
-     assert(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op))
+     assert(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf','importWeb'].includes(op))
      return action(event,op,value)
    })
    await page.addInitScript(()=>{window.control={invoke:window.invoke,changed(){},editing(){}}})
@@ -201,6 +204,25 @@ async function test(){
    assert.equal(await page.locator('#length').inputValue(),'40')
    assert(!await page.locator('#edgeSnap').isChecked())
    console.log('PASS Chromium old sidebar draft, dirty guard and cancel')
+   await page.locator('[data-id="backup"]').click()
+   db(old,`CREATE TABLE bookmarks(id INTEGER PRIMARY KEY,title TEXT,url TEXT);
+   INSERT INTO bookmarks VALUES(1,'Example','https://example.test/'),(2,'Duplicate','https://EXAMPLE.test'),(3,'Reject','file:///C:/private')`)
+   picks.push(old,old,old)
+   answers.push(0,1)
+   for(const cancel of [true,false]){
+     await button.click()
+     const choices=page.locator('#webChoices input')
+     await choices.first().waitFor()
+     assert.equal(await choices.count(),1)
+     assert(!await choices.first().isChecked())
+     await choices.first().check()
+     await page.locator('#importWeb').click()
+     await page.getByText(cancel?'已取消导入':'网页收藏导入完成').waitFor()
+   }
+   await button.click()
+   await page.getByText(/网页收藏 · 可选 0/).waitFor()
+   assert(fs.readdirSync(current).some(n=>n.startsWith('applications.before-bookmarks-')))
+   console.log('PASS Chromium bookmark consent, cancel, duplicate and unsafe scheme exclusion, backup and repeat')
    assert.deepEqual(errors,[])
    console.log('PASS Chromium unchecked app selection, cancel, explicit one-item import and duplicate exclusion')
    console.log('PASS Chromium settings search, controller sender guard, picker, report, cancel, error, draft preservation, explicit group consent and refresh')

@@ -27,6 +27,7 @@ function buttons(){
  $('reload').disabled=waiting
  for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
  $('stagePane').disabled=waiting||dirty||!state
+ $('importWeb').disabled=waiting||!$('webChoices').querySelector(':checked')
  $('importGroups').disabled=waiting
  $('importShelf').disabled=waiting||!$('shelfChoices').querySelector(':checked')
  $('importFavorites').disabled=waiting||!$('favoriteChoices').querySelector(':checked')
@@ -147,6 +148,7 @@ function clearUpgrade(){
  oldPane=null;$('stagePane').hidden=true
  shelfRevision=upgradeRevision=null
  $('importGroups').hidden=$('upgradeApps').hidden=$('upgradeFavorites').hidden=true
+ $('upgradeWeb').hidden=true;$('webChoices').replaceChildren()
  $('upgradeShelf').hidden=true
  $('shelfChoices').replaceChildren()
  $('upgradeChoices').replaceChildren()
@@ -158,27 +160,32 @@ function showChoices(entries,root,section){
    box.type='checkbox'
    box.value=r.id
    const text=document.createElement('span')
-   text.textContent=r.path?(r.pin?'固定目录 · ':'暂存文件 · ')+r.path:r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
+   text.textContent=r.url?r.title+' · '+r.url:r.path?(r.pin?'固定目录 · ':'暂存文件 · ')+r.path:r.name+' · '+r.kind+' · '+r.source+(r.kind==='lnk'?' → '+r.exe:'')
    label.append(text,box)
    $(root).append(label)
  }
  $(section).hidden=false
  buttons()
 }
-$('shelfChoices').onchange=$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
-for(const op of ['importApps','importGroups','importFavorites','importShelf'])$(op).onclick=()=>applyUpgrade(op)
+$('webChoices').onchange=$('shelfChoices').onchange=$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
+for(const op of ['importApps','importGroups','importFavorites','importShelf','importWeb'])$(op).onclick=()=>applyUpgrade(op)
 async function applyUpgrade(op){
- const refs=op==='importShelf',revision=refs?shelfRevision:upgradeRevision
+ const web=op==='importWeb',refs=op==='importShelf',revision=refs?shelfRevision:upgradeRevision
  if(!revision||waiting)return
  const apps=op==='importApps',stars=op==='importFavorites'
- const root=$(refs?'shelfChoices':stars?'favoriteChoices':'upgradeChoices')
+ const root=$(web?'webChoices':refs?'shelfChoices':stars?'favoriteChoices':'upgradeChoices')
  const ids=Array.from(root.querySelectorAll(':checked'),el=>Number(el.value))
- if((apps||stars||refs)&&!ids.length)return
+ if((web||apps||stars||refs)&&!ids.length)return
  clearUpgrade()
- const result=await send(op,apps||stars||refs?{revision,ids}:revision)
+ const result=await send(op,web||apps||stars||refs?{revision,ids}:revision)
  const out=$('upgradeReport')
  if(!result){out.hidden=true;return}
  if(result.canceled){out.hidden=true;return status('已取消导入，未更改数据')}
+ if(web){
+   out.textContent='已新增 '+result.added+' 个网页收藏。备份位于当前 PaneData 下的 '+result.backup
+   status('网页收藏导入完成')
+   return
+ }
  if(refs){
    out.textContent=['已追加暂存文件 '+result.files+' 个，固定目录 '+result.pins+' 个。跳过 '+result.skipped.length+' 条。',
      ...(result.backup?['备份位于当前 PaneData 下的 '+result.backup]:[]),...result.skipped].join('\n')
@@ -196,11 +203,11 @@ $('findPrevious').onclick=async()=>{
  if(!result)return
  const list=$('previousList')
  const summaries=result.summaries||[]
- const recommended=summaries.find(v=>v.apps>0)||summaries.find(v=>v.groups||v.items||v.pins)
+ const recommended=summaries.find(v=>v.apps>0)||summaries.find(v=>v.groups||v.items||v.pins||v.bookmarks)
  list.replaceChildren(...result.versions.map(name=>{
    const v=summaries.find(item=>item.name===name)
-   const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins===0?'空库':
-     v.apps+' 应用 · '+v.groups+' 组 · '+v.items+' 暂存 · '+v.pins+' 目录'
+   const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins+(v.bookmarks||0)===0?'空库':
+     v.apps+' 应用 · '+v.groups+' 组 · '+v.items+' 暂存 · '+v.pins+' 目录'+(v.bookmarks?' · '+v.bookmarks+' 网页':'')
    return new Option(name+'  ·  '+label,name)
  }))
  if(recommended)list.value=recommended.name
@@ -225,6 +232,14 @@ async function inspectSource(choice){
  const {apps,groups,shelf,pins}=result
  const summary=(label,item,kind)=>label+' · 旧版 '+item.total+'，本机 '+item.current+'，'+kind+' '+item.duplicate
  const lines=[]
+ if(result.web?.total){
+   const {entries,duplicate,invalid}=result.web
+   lines.push('网页收藏 · 可选 '+entries.length+'，重复 '+duplicate+'，无效 '+invalid)
+   if(entries.length){
+     upgradeRevision=result.revision
+     showChoices(entries,'webChoices','upgradeWeb')
+   }
+ }
  const opts=result.paneOptions
  if(opts?.edge||opts?.delay){
    oldPane=opts

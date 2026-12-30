@@ -1,7 +1,7 @@
 'use strict'
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
-module.exports=function controller(owner,icon,showPane,placement,configure){
+module.exports=function controller(owner,icon,showPane,placement,configure,webChanged){
  let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
@@ -51,7 +51,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
        return {versions:list.map(v=>v.name),summaries}
      }finally{inspecting=false}
    }
-     if(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf'].includes(op)){
+     if(['inspectUpgrade','importGroups','importApps','importFavorites','importWeb','importShelf'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
        upgrade=null
@@ -75,8 +75,8 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
            if(panel!==ownerPanel)return {canceled:true}
            lastSource=source
            result.sourceLabel=path.basename(path.dirname(source))+' / '+path.basename(source)
-           if((result.refs?.entries.length||result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
-             upgrade={source,current,ownerPanel,revision:result.revision,plan:result.plan,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
+           if((result.web?.entries.length||result.refs?.entries.length||result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
+             upgrade={source,current,ownerPanel,web:result.web?.entries||[],revision:result.revision,plan:result.plan,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
            return result
          }
          if(op==='importShelf'){
@@ -98,6 +98,19 @@ module.exports=function controller(owner,icon,showPane,placement,configure){
          }
          if(!pending||pending.ownerPanel!==panel||pending.current!==current||(op==='importGroups'?value:value?.revision)!==pending.revision)throw Error('请重新预览旧版目录')
          const {source,plan,revision}=pending
+         if(op==='importWeb'){
+           const ids=value.ids
+           if(!Array.isArray(ids)||!ids.length||ids.length>500)throw Error('请选择网页')
+           const wanted=new Set(ids),chosen=pending.web.filter(r=>wanted.has(r.id))
+           if(chosen.length!==ids.length)throw Error('网页选择失效，请重新预览')
+           const answer=await dialog.showMessageBox(panel,{type:'question',title:'确认导入网页',message:'备份并追加 '+chosen.length+' 个网页收藏？',
+             detail:['不会访问网页。请检查网址中的敏感参数。',source,...chosen.map(r=>r.url)].join('\n'),
+             buttons:['取消','导入网页'],defaultId:0,cancelId:0})
+           if(answer.response!==1||panel!==ownerPanel)return {canceled:true}
+           const result=await inspect.importWeb(source,current,revision,ids)
+           webChanged?.()
+           return result
+         }
          if(op==='importApps'||op==='importFavorites'){
            const stars=op==='importFavorites'
            const entries=stars?pending.favorites:pending.entries
