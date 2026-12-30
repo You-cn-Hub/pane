@@ -1,6 +1,6 @@
-module.exports=({x,y,width,height},folded,dock=false,studio=false)=>{
+module.exports=({x,y,width,height},folded,dock=false)=>{
  if(dock&&!folded){
-   const w=Math.min(width,974),h=Math.min(height,studio?590:198)
+   const w=Math.min(width,974),h=Math.min(height,590)
    return {x:x+Math.floor((width-w)/2),y:y+height-h,width:w,height:h}
  }
  const sidebar=require('./sidebar.cjs')
@@ -27,7 +27,7 @@ module.exports.dockRegion=function dockRegion(bounds,g){
  // Pad for fractional DIP centering and antialiasing. The surface alone draws the border.
  const rows=require('./glass.cjs').shape(g.width+4,g.height+4).map(r=>({...r,x:r.x+x-2,y:r.y+y-2}))
  if(g.raised)rows.push({x,y:y-36,width:g.width,height:36})
- if(Array.isArray(g.extras))for(const r of g.extras.slice(0,3)){
+ if(Array.isArray(g.extras))for(const r of g.extras.slice(0,4)){
    if(!r||![r.x,r.y,r.width,r.height].every(Number.isSafeInteger)||r.width<=0||r.height<=0)continue
    const left=Math.max(0,r.x),top=Math.max(0,r.y)
    const width=Math.min(bounds.width,r.x+r.width)-left,height=Math.min(bounds.height,r.y+r.height)-top

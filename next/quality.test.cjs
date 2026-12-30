@@ -32,7 +32,7 @@ async function run(){
  const button={}
  let group=5,called
  const ctx={applications:true,$:()=>button,importGroup:()=>group,run:fn=>{group=9;fn()},api:{pick:(...args)=>{called=args}}}
- vm.runInNewContext(renderer.slice(renderer.indexOf("$('hint').onclick"),renderer.indexOf("$('apps').onclick")),ctx)
+ vm.runInNewContext(renderer.slice(renderer.indexOf("$('pick').onclick"),renderer.indexOf("$('apps').onclick")),ctx)
  button.onclick();assert.deepEqual(called,[5,true])
  ctx.applications=false;group=0
  button.onclick();assert.deepEqual(called,[0,false])

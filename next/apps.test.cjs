@@ -327,7 +327,7 @@ const $=key=>{assert(nodes.has(key),key);return nodes.get(key)}
 const src=fs.readFileSync('./desktop/renderer.js','utf8')
 {
  let time=0,calls=0
- const make=tag=>({tag,isConnected:true,classList:{add(){}},replaceChildren(img){this.img=img},set src(v){if(v==='data:image/png;bad')this.onerror();else this.onload()}})
+ const make=tag=>({tag,isConnected:true,classList:{add(){}},replaceChildren(img){this.img=img},set src(v){if(v==='data:image/png;bad')this.onerror();else this.onload?.()}})
  const api={icon:async()=>++calls===1?'data:image/png;bad':'data:image/png;ok'}
  const code=src.slice(src.indexOf('const iconCache='),src.indexOf('const selected=new Set()'))
  const {appIcon,pruneIcons,iconCache}=vm.runInNewContext(code+'\n;({appIcon,pruneIcons,iconCache})',{Date:{now:()=>time},setTimeout:()=>{},api,element:make})
@@ -339,6 +339,8 @@ const src=fs.readFileSync('./desktop/renderer.js','utf8')
    time=5100
    const b=appIcon(item)
    await new Promise(done=>setImmediate(done));assert.equal(b.img.tag,'img')
+   assert.equal(appIcon(item).img.tag,'img','cached icon is present before the next paint')
+   assert.equal(calls,2)
    pruneIcons([item]);assert.equal(iconCache.size,1)
    pruneIcons([]);assert.equal(iconCache.size,0)
    console.log('PASS damaged image fallback, retry and cache cleanup')
@@ -362,7 +364,7 @@ const src=fs.readFileSync('./desktop/renderer.js','utf8')
  assert.equal(context.importGroup(),0)
  console.log('PASS async scan group snapshot and default filters')
 }
-const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.indexOf('async function run('))+';chooseScan',{$,element,paneSearch,document:{createElement:element},state:{groups:[{id:2,name:'test'}]},groupFilter:2,Option:function(t,v){return {t,v}}})
+const scan=vm.runInNewContext(src.slice(src.indexOf('function chooseScan'),src.indexOf('async function run('))+';chooseScan',{$,element,paneSearch,document:{createElement:element},state:{groups:[{id:2,name:'test'}]},groupFilter:2,floatGroup:0,Option:function(t,v){return {t,v}}})
 ;(async()=>{
  const result=scan({audit:true,scan:[{name:'one',status:'可修复',args:'abc',exe:'new',source:'link',previous:'old',cwd:'cwd'},{name:'two',status:'需检查',error:'missing'}]})
  assert($('scanGroup').hidden&&$('scanSave').disabled)

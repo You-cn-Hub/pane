@@ -3,11 +3,18 @@ const api=window.pane,$=id=>document.getElementById(id)
 const name=p=>p.split(/[\\/]/).filter(Boolean).pop()||p
 const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
 const labels={done:'已复制',failed:'失败',sending:'中断待核对',ready:'待发送'}
-let state={rows:[],pins:[]},busy=false,target=localStorage.getItem('target'),classic=localStorage.getItem('mode')==='classic'
-let applications=localStorage.getItem('section')!=='files'
+const floatKey=new URLSearchParams(location.hash.slice(1)).get('float')||''
+const floatGroup=Number(floatKey.split(':')[1])||0
+const isDock=location.hash==='#dock'
+if(isDock)document.querySelector('main').hidden=true
+if(floatKey)document.body.dataset.float=floatKey
+let state={rows:[],pins:[]},busy=false,target=localStorage.getItem('target')
+let applications=floatKey?floatKey.startsWith('apps'):localStorage.getItem('section')!=='files'
 function section(value){
+ if(floatKey)return
+ if($('inbox').open&&!isDock)$('inbox').close()
  applications=value
- localStorage.setItem('section',value?'apps':'files')
+ if(!isDock)localStorage.setItem('section',value?'apps':'files')
  $('search').value=''
 }
 const iconCache=new Map()
@@ -33,6 +40,13 @@ function appIcon(a,existing=null){
  if(!entry||entry.retryAt<=Date.now()){
    entry={request:api.icon(a.id).catch(()=>null),retryAt:Infinity}
    iconCache.set(key,entry)
+ }
+ // Reuse decoded images synchronously during a repaint so the initial never flashes through.
+ if(entry.loaded){
+   const img=element('img')
+   img.draggable=false;img.alt='';img.src=entry.loaded
+   tile.replaceChildren(img);tile.classList.add('loaded')
+   return tile
  }
  entry.request.then(src=>{
    if(iconCache.get(key)!==entry||!tile.isConnected)return
@@ -61,6 +75,7 @@ function appIcon(a,existing=null){
    img.onerror=failed
    img.onload=()=>{
      if(tile.isConnected&&iconCache.get(key)===entry){
+       entry.loaded=src
        tile.replaceChildren(img);tile.classList.add('loaded')
      }
    }
@@ -172,18 +187,24 @@ function sortable(row,b,a){
  }
  b.onpointerup=b.onpointercancel=b.onlostpointercapture=finish
 }
-let groupFilter=Number(localStorage.getItem('paneGroup'))||0,editingGroup=0
+let groupFilter=floatKey?floatGroup:Number(localStorage.getItem('paneGroup'))||0,editingGroup=0
 const chosenMembers=new Set()
 function groupView(){
  const filters=paneGroups.filters(state.apps,state.groups)
  const current=filters.find(g=>g.id===groupFilter)||filters[0]
  $('category').replaceChildren(...filters.map(g=>new Option(g.name+' · '+g.rows.length,String(g.id))))
  $('category').value=String(current.id)
- $('scene').hidden=$('editGroup').hidden=current.id<=0
+ $('scene').hidden=current.id<=0
+ $('editGroup').hidden=$('floatGroup').hidden=!!floatKey||current.id<=0
+ if(floatGroup){
+   $('paneTitle').textContent=current.id===floatGroup?current.name:'分组已解散'
+   if(current.id!==floatGroup)return []
+ }
  return current.rows
 }
 function applyGroup(id){
- groupFilter=id;localStorage.setItem('paneGroup',String(id))
+ if(floatGroup)return
+ groupFilter=id;if(!floatKey)localStorage.setItem('paneGroup',String(id))
  cursor=0;$('search').value='';$('basket').scrollTop=0;paint()
  note(id===0?'在全部应用中拖动排序':'在当前分组搜索 · 切回全部可拖动排序')
 }
@@ -338,23 +359,25 @@ $('groupSave').onclick=()=>commitGroup(false)
 $('groupDelete').onclick=()=>commitGroup(true)
 function paint(){
  window.drawDock?.()
- document.body.classList.toggle('classic',classic)
+
  window.panelGlass?.()
 
 
  $('items').replaceChildren()
  for(const id of ['selectLine','dest','pins','send'])$(id).hidden=applications
- $('groupBar').hidden=$('imports').hidden=!applications
- $('apps').classList.toggle('solid',applications)
- $('files').classList.toggle('solid',!applications)
- $('search').placeholder=applications?'搜索应用名称、首字母或路径':'搜索文件名或路径'
+ $('groupBar').hidden=!applications||!!floatGroup
+ $('softwareImports').hidden=!applications
+ $('fileImports').hidden=applications
+ $('pick').textContent=applications?'选择应用':'添加文件'
+ window.updateWorkspace?.()
+ $('search').placeholder=applications?'搜索软件、首字母或路径':'搜索文件名或路径'
  $('search').setAttribute('aria-label',$('search').placeholder)
- $('hint').textContent=applications?'点击添加，或拖入 EXE 和快捷方式':'点击添加，或拖入文件'
+ $('hint').textContent=$('search').value.trim()?'没有匹配项，点击清空搜索':applications?'拖入软件或快捷方式':'拖入文件，保留原件'
  if(applications){
    const query=$('search').value.trim().toLowerCase()
    const entries=paneSearch.filter(groupView(),query)
    const details=paneSearch.details(state.apps)
-   $('total').textContent=entries.length+' 个应用'
+   $('total').textContent=entries.length+' 个软件'
    for(const a of entries){
      const row=element('div',undefined,'row')
      const start=e=>run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
@@ -396,7 +419,7 @@ function paint(){
  if(!state.pins.length)$('pins').textContent='选择一个已有目录作为投递目标。'
  for(const dir of state.pins){
    const row=element('div',undefined,'row')
-   const b=button('',dir,()=>{target=dir;localStorage.setItem('target',dir);paint()})
+   const b=button('',dir,()=>{target=dir;if(!floatKey)localStorage.setItem('target',dir);paint()})
    b.className='target'+(target===dir?' active':'')
    const disabled=state.disabled?.includes(dir)
    b.disabled=disabled
@@ -417,7 +440,7 @@ function chooseScan({scan,audit=false,catalog},initialGroup=groupFilter){
  query.value=''
  const chosen=new Set(),rows=scan.map((r,i)=>({...r,i,keywords:[r.name,paneSearch.initials(r.name),r.source,r.exe,r.previous].join('\n').toLowerCase()}))
  dest.replaceChildren(new Option('不加入分组','0'),...(state.groups||[]).map(g=>new Option('加入 · '+g.name,g.id)))
- dest.hidden=audit
+ dest.hidden=audit||!!floatGroup
  dest.value=String(!audit&&initialGroup>0?initialGroup:0)
  $('scanTitle').textContent=audit?'失效应用检查':catalog==='shell'?'添加系统入口':catalog==='store'?'添加商店应用':'导入预览'
  $('scanSave').textContent=audit?'修复所选':'添加所选'
@@ -491,13 +514,13 @@ async function run(fn){
    const valid=next.pins.filter(p=>!next.disabled?.includes(p))
    const newPin=fn===api.list||!state.pins.length?undefined:valid.find(p=>!state.pins.includes(p))
    if(next.appliedDock)window.applyDockPreferences(next.appliedDock)
-   if(next.cfg){classic=next.cfg.mode==='classic';delay=next.cfg.delay}
-   if(next.imported){iconCache.clear();groupFilter=next.group||0;localStorage.setItem('paneGroup',String(groupFilter));section(true)}
+   if(next.cfg)delay=next.cfg.delay
+   if(next.imported){iconCache.clear();if(!floatKey){groupFilter=next.group||0;localStorage.setItem('paneGroup',String(groupFilter));section(true)}}
    else if(next.added.length||(fn!==api.list&&next.pins.length>state.pins.length))section(false)
    pruneIcons(next.apps||[])
    state=next
    if(!valid.includes(target)||(newPin&&!next.notice))target=newPin||valid[0]
-   if(target)localStorage.setItem('target',target)
+   if(target&&!floatKey)localStorage.setItem('target',target)
    for(const id of state.added)selected.add(id)
    for(const id of selected)if(!state.rows.some(r=>r.id===id&&writable(r)))selected.delete(id)
    const done=state.results.filter(x=>x.state==='done').length
@@ -505,7 +528,7 @@ async function run(fn){
    const completed=new Set(state.results.map(r=>r.id))
    const prior=new Set(state.rows.filter(r=>!writable(r)&&!completed.has(r.id)).map(r=>r.id))
    const skipped=state.added.filter(id=>prior.has(id)).length
-   note([state.notice,state.skipped?'跳过重名 '+state.skipped+' 项':'',state.results.length?'已复制 '+done+' 项':'',errors.length?'异常 '+errors.length+' 项 · '+errors[0]:'',skipped?'已处理或待核对 '+skipped+' 项':''].filter(Boolean).join(' / ')||''+(applications?'分组筛选 · 右键换图标 · ↑ ↓ 选择，回车启动':'拖到目录直接复制，拖到暂存架稍后发送。')+'')
+   note([state.notice,state.skipped?'跳过重名 '+state.skipped+' 项':'',state.results.length?'已复制 '+done+' 项':'',errors.length?'异常 '+errors.length+' 项 · '+errors[0]:'',skipped?'已处理或待核对 '+skipped+' 项':''].filter(Boolean).join(' / '))
  }catch(e){note(e.message.split("Error: ").pop())}
  finally{busy=false;paint()}
 }
@@ -522,7 +545,7 @@ function dropZone(el,dir,dockGroup){
  el.ondragover=e=>{
    if(dragApp){e.preventDefault();e.dataTransfer.dropEffect='none';return}
    e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy'
-   if(!busy){el.classList.add('over');note(dir?'复制到 '+dir:applications||dockGroup?'导入应用，其他文件加入暂存架':'导入快捷方式，其他文件加入暂存架')}
+   if(!busy){el.classList.add('over');note(dir?'复制到 '+dir:applications||dockGroup?(floatKey?'导入 EXE 或快捷方式':'导入应用，其他文件加入暂存架'):(floatKey?'加入暂存架，保留原件':'导入快捷方式，其他文件加入暂存架'))}
  }
  el.ondragleave=e=>{if(dragApp)return;if(!el.contains(e.relatedTarget)){el.classList.remove('over');if(!busy)note('松手前可按 Esc 取消')}}
  el.ondrop=e=>{
@@ -548,12 +571,13 @@ function dropZone(el,dir,dockGroup){
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>e.preventDefault()
 dropZone($('basket'))
-$('hint').onclick=$('pick').onclick=()=>{
+$('pick').onclick=()=>{
  const group=importGroup(),appDrop=applications
  run(()=>api.pick(group,appDrop))
 }
-$('apps').onclick=()=>{section(true);paint();note('输入关键词搜索 · 回车打开应用')}
-$('files').onclick=()=>{section(false);paint();note('拖到目录直接复制，拖到暂存架稍后发送。')}
+$('apps').onclick=()=>{section(true);paint();note('')}
+$('files').onclick=()=>{section(false);paint();note('')}
+$('hint').onclick=()=>$('search').value.trim()?clearSearch():$('pick').click()
 function renameEntry(a){
  if(busy)return
  const box=$('renameBox'),input=$('entryName')
@@ -580,7 +604,11 @@ $('all').onclick=()=>{
 $('search').onfocus=()=>highlight(true)
 $('search').onblur=()=>highlight()
 $('search').oninput=()=>{cursor=0;paint();$('basket').scrollTop=0}
-api.focusSearch(()=>{if(document.querySelector('dialog[open]'))return;$('search').focus();$('search').select()})
+api.focusSearch(()=>{
+ if(document.querySelector('dialog:modal'))return
+ const field=$('inbox').open?$('inboxQuery'):$('search')
+ field.focus();field.select()
+})
 function clearSearch(){
  cursor=0
  $('search').value=''
@@ -633,7 +661,7 @@ window.addEventListener('blur',()=>{
 document.addEventListener('dragover',()=>{fileHoverUntil=Date.now()+1500},true)
 api.autoFold(small=>{
  if(!busy&&!dragApp&&!windowGesture&&!timer&&Date.now()>fileHoverUntil&&
-   !document.querySelector('dialog[open]')&&
+   !document.querySelector('dialog[open],:popover-open')&&
    !(small&&document.hasFocus()&&document.activeElement?.matches('input,textarea,select')))
    api.fold(small,true)
 })
@@ -654,12 +682,12 @@ for(const name of ['pointerleave','pointerdown','dragenter'])$('edge').addEventL
 $('edge').onclick=()=>api.fold(false)
 function clearHover(){clearTimeout(timer);timer=null}
 function hoverDelivery(e,fromDock){
- if(!e.dataTransfer?.types?.includes('Files')||busy||dragApp||document.querySelector('dialog[open]'))return
+ if(!e.dataTransfer?.types?.includes('Files')||busy||dragApp||document.querySelector('dialog:modal'))return
  e.preventDefault()
  if(timer)return
  timer=setTimeout(()=>{
    timer=null
-   if(busy||dragApp||document.querySelector('dialog[open]'))return
+   if(busy||dragApp||document.querySelector('dialog:modal'))return
    if(fromDock?$('dock').hidden:$('edge').hidden)return
    applications=false
    $('search').value=''
@@ -717,7 +745,7 @@ function revealShelfHit(){
 api.peerState?.(update=>{
  if(update.invalidateIcons)iconCache.clear()
  for(const key of ['rows','pins','disabled','apps','groups','hasBackup'])if(update[key]!==undefined)state[key]=update[key]
- if(update.cfg){classic=update.cfg.mode==='classic';delay=update.cfg.delay}
+ if(update.cfg)delay=update.cfg.delay
  if(update.rows){
    const valid=state.pins.filter(p=>!state.disabled?.includes(p))
    if(!valid.includes(target))target=valid[0]
@@ -726,7 +754,9 @@ api.peerState?.(update=>{
  paint()
 })
 api.paneRoute?.(route=>{
- if(busy||document.querySelector('dialog[open]'))return
+ if(busy||document.querySelector('dialog:modal'))return
+ if(route?.inbox){$('sourceSettings').click();return}
+ if($('inbox').open)$('inbox').close()
  if(route?.hit){queueShelfHit(route.hit);revealShelfHit()}
  else if(route?.files){
    section(false);paint();$('pins').scrollTop=0
@@ -744,6 +774,7 @@ api.layout((folded,shortcut,bar,settings)=>{
  window.dockLayout?.(bar)
  $('edge').hidden=!folded;document.querySelector('main').hidden=folded||bar
  window.panelGlass?.()
+ if(folded)document.querySelector(':popover-open')?.hidePopover()
  if(!folded&&!bar&&pendingShelfHit)revealShelfHit()
  $('help').textContent=shortcut||'托盘唤起'
  $('help').title=shortcut?'快捷键唤起 Pane':'快捷键不可用，请使用托盘'
@@ -768,12 +799,12 @@ function openGuide(first=false){
  const dialog=$('guide'),back=$('guideBack'),next=$('guideNext'),choices=$('guideChoices')
  if(dialog.open)return
  const steps=[
-   ['把常用应用放进 Pane','把可信的 EXE 或快捷方式拖到应用列表。点「导入桌面」或「选文件夹」会直接导入快捷方式，包括启动参数。','单击图标启动。搜索支持名称、拼音首字母或 EXE 路径，回车打开选中项。'],
+   ['把常用应用放进 Pane','把可信的 EXE 或快捷方式拖到应用列表。点「＋」选择桌面或文件夹，会直接导入快捷方式，包括启动参数。','单击图标启动。搜索支持名称、拼音首字母或 EXE 路径，回车打开选中项。'],
    ['拖到当前分组','先选「游戏」等具体分组，再拖入一个或多个应用。把同一来源拖到另一组时，原组也会保留。','全部、星标、未分组和搜索视图不会自动分组。批量导入前先选好目标分组。'],
-   ['添加系统和商店应用','在「应用」页点「系统入口」，勾选此电脑或回收站。点「商店应用」可搜索开始菜单里已安装的打包应用，例如 ChatGPT。','选择目标组后点「添加所选」。点 × 仅移除 Pane 入口，不卸载应用，也不会清空回收站。'],
-   ['切换 Dock 和侧栏','点「Dock」切到程序坞，点 ＋ 直接添加应用到当前分组。滚轮浏览，Ctrl + F 搜索。左侧四格按钮返回侧栏，齿轮打开独立设置终端。','拖动标题或收起后的线段可移动位置。悬停或单击线段展开。在设置的悬浮页可调整线段长度、左右吸附与自动收起。'],
-   ['暂存文件，保留原件','把文件拖到「暂存架」先保存引用。固定目的地后选中文件发送，或拖到目录直接复制。移动原文件会使引用失效。','应用列表和导览选择保存在本机。导出设置默认不含固定目录，勾选后会包含本机路径。请勿公开 PaneData。'],
-   ['选择初始分组','按需勾选，也可以留空。已存在的同名分组会保留。以后可在「编辑」中改名或解散分组。','可随时从侧栏「设置」重新查看导览或添加模板。']
+   ['添加系统和商店应用','在「软件」页点「＋」再选「添加系统入口」，勾选此电脑或回收站。点「商店应用」可搜索开始菜单里已安装的打包应用，例如 ChatGPT。','选择目标组后点「添加所选」。点 × 仅移除 Pane 入口，不卸载应用，也不会清空回收站。'],
+   ['拆出独立小窗','软件、文件和消息可在同一窗切换。把页签拖到窗外，即可独立显示。点右上角的更多按钮，可把所有小窗收回。','拖动标题或收起后的线段可移动位置。悬停或单击线段展开。点 Dock 四格展开 Pane，Ctrl + K 打开设置。'],
+   ['暂存文件，保留原件','把文件拖到「文件」页先保存引用。固定目的地后选中文件发送，或拖到目录直接复制。移动原文件会使引用失效。','应用列表和导览选择保存在本机。导出设置默认不含固定目录，勾选后会包含本机路径。请勿公开 PaneData。'],
+   ['选择初始分组','按需勾选，也可以留空。已存在的同名分组会保留。以后可在「编辑」中改名或解散分组。','可随时从「···」里的设置重新查看导览或添加模板。']
  ]
  let index=0,saving=false
  const existing=new Set((state.groups||[]).map(g=>g.name))
@@ -828,5 +859,5 @@ function openGuide(first=false){
  next.focus()
 }
 $('replayGuide').onclick=()=>{openGuide()}
-const firstLoad=run(()=>api.list(classic?'classic':'glass'))
+const firstLoad=run(api.list)
 api.welcome(()=>firstLoad.then(()=>openGuide(true)))

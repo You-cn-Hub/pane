@@ -1,28 +1,25 @@
 'use strict'
 ;(()=>{
- const open=()=>{if(!busy&&!document.querySelector('dialog[open]'))api.openControl()}
+ if(floatKey)return
+ const open=()=>{if(!busy&&!document.querySelector('dialog:modal'))api.openControl()}
  $('settings').onclick=open
  document.addEventListener('keydown',e=>{
-   if(!e.ctrlKey||e.isComposing||document.querySelector('dialog[open]'))return
+   if(!e.ctrlKey||e.isComposing||document.querySelector('dialog:modal'))return
    if(e.key.toLowerCase()==='k'){e.preventDefault();open()}
    if(e.key.toLowerCase()==='f'&&!document.querySelector('main').hidden){
-     e.preventDefault();$('search').focus();$('search').select()
+     e.preventDefault();const field=$('inbox').open?$('inboxQuery'):$('search');field.focus();field.select()
    }
  })
  function snapshot(){
-   return {mode:classic?'classic':'glass',delay,dock:window.dockPreferences(true),backup:!!state.hasBackup,
+   return {mode:'glass',delay,dock:window.dockPreferences(true),backup:!!state.hasBackup,
      apps:state.apps?.length||0,files:state.rows.length,shortcut:$('help').textContent}
  }
  api.controlJob(async(id,op,v)=>{
    try{
      if(busy)throw Error('Pane 正在处理任务，请稍后重试')
-     if(['save','import','undo'].includes(op)&&window.hasDockDraft()){
-       api.controlReply(id,{error:'请先保存或取消 Dock 外观预览',code:'DOCK_DRAFT'})
-       return
-     }
      let result
      if(op==='go'){
-       if(document.querySelector('dialog[open]'))throw Error('请先关闭 Pane 中的对话框')
+       if(document.querySelector('dialog:modal'))throw Error('请先关闭 Pane 中的对话框')
        if(v==='add'||v==='file'){$(v==='add'?'apps':'files').click();$('pick').click()}
        else{
          if(['newGroup','desktop','folder','auditApps','systemEntries','storeEntries'].includes(v))$('apps').click()
@@ -31,7 +28,7 @@
        }
        result={}
      }else if(op==='export'){
-       const cfg={schemaVersion:1,mode:classic?'classic':'glass',delay,dock:window.dockPreferences(true)}
+       const cfg={schemaVersion:1,mode:'glass',delay,dock:window.dockPreferences(true)}
        if(v)cfg.pins=state.pins
        result={saved:await api.export(JSON.stringify(cfg))}
      }else if(op==='preview')result=await api.preview(v)

@@ -33,6 +33,6 @@ console.log('PASS Pane acrylic follows bounds, respects docked corners, zero blu
 const read=file=>require('node:fs').readFileSync('desktop/'+file,'utf8')
 assert.doesNotMatch(read('main.cjs'),/\.backdrop\(|setBackgroundMaterial\(/)
 assert.doesNotMatch(read('panel-glass.js'),/api\.glass/)
-assert.match(read('panel.css'),/main\{[^}]*border-radius:20px\}/)
+assert.match(read('panel.css'),/main\{[^}]*border-radius:var\(--p-radius\)/)
 assert.doesNotMatch(read('panel.css'),/data-side=[^\]]+\] main\{[^}]*border-radius/)
 console.log('PASS Pane uses one rounded surface on both edges and when floating')

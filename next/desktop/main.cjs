@@ -7,8 +7,10 @@ const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
 let services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let noticeUntil=0
-let barWin,barReady,transparent=false,studio=false,watch=null,asleep=false
+let barWin,barReady,barShape,transparent=false,studio=false,watch=null,asleep=false
 const sidebar=require('./sidebar.cjs')
+const windows=require('./floats.cjs')
+let floats
 let placement,dragWindow,sideWatch,sideDisplay
 function showSidebar(display){
  const d=display||sidebar.monitor(placement,screen.getAllDisplays(),screen.getPrimaryDisplay())
@@ -82,8 +84,8 @@ function watchDock(enabled,delay=1050){
    if(hide)delay=1050
    if(asleep!==hide){
      asleep=hide
-     barWin.setShape([])
-     passThrough(hide)
+     if(hide){barShape=null;barWin.setShape([])}
+     passThrough(hide||!barShape)
      barWin.webContents.send('sleep',hide)
    }
  },65)
@@ -98,7 +100,7 @@ function displayChanged(){
  layout(folded)
  if(barWin?.isVisible()){
    const area=screen.getDisplayMatching(barWin.getBounds()).workArea
-   barWin.setBounds(position(area,false,true,studio))
+   barWin.setBounds(position(area,false,true))
    barWin.webContents.send('dock-reflow')
    if(!studio)barWin.webContents.send('layout',false,shortcut,true,placement)
  }
@@ -115,13 +117,19 @@ function layout(value,display){
 function fromBar(e){
  return !!barWin&&!barWin.isDestroyed()&&e.senderFrame===barWin.webContents.mainFrame
 }
-function both(channel,data){
- win.webContents.send(channel,data)
- if(barWin&&!barWin.isDestroyed())barWin.webContents.send(channel,data)
+function both(channel,data,except){
+ const send=w=>{if(w&&!w.isDestroyed()&&w.webContents!==except)w.webContents.send(channel,data)}
+ send(win)
+ send(barWin)
+ for(const e of floats.entries()){
+   if(channel==='inbox-changed'&&e.key!=='inbox')continue
+   if(e.key==='inbox'&&channel!=='inbox-changed'&&channel!=='floats-changed')continue
+   send(e.window)
+ }
 }
-function createSurface(img,bounds){
+function createSurface(img,bounds,alwaysOnTop=true){
  const surface=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,
-   hasShadow:false,resizable:false,alwaysOnTop:true,skipTaskbar:true,icon:img,
+   hasShadow:false,resizable:false,alwaysOnTop,skipTaskbar:true,icon:img,
    webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
  surface.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  surface.webContents.on('will-navigate',e=>e.preventDefault())
@@ -134,11 +142,12 @@ async function showBar(){
  barWin.on('close',e=>{
    if(!quitting){e.preventDefault();hideBar()}
  })
- barWin.on('closed',()=>{clearInterval(watch);barWin=null;barReady=null;transparent=false;studio=false})
+ barWin.on('closed',()=>{clearInterval(watch);barShape=null;barWin=null;barReady=null;transparent=false;studio=false})
  barReady=(async()=>{
    await barWin.loadFile(path.join(__dirname,'index.html'),{hash:'dock'})
    await barWin.webContents.executeJavaScript('firstLoad.then(()=>true)')
    if(quitting)return
+   passThrough(true)
    barWin.showInactive()
    barWin.webContents.send('layout',false,shortcut,true,placement)
    win.webContents.send('bar-visible',true)
@@ -149,7 +158,6 @@ function hideBar(){
  if(!barWin||barWin.isDestroyed())return
  barWin.destroy()
  win.webContents.send('bar-visible',false)
- win.webContents.send('dock-draft',false)
 }
 function reveal(){
  layout(false,screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
@@ -164,11 +172,12 @@ function icon(){
  }
  return nativeImage.createFromBitmap(data,{width:32,height:32})
 }
-const vault=require('./vault.cjs')()
-let pendingScan,scanId=0
-async function handle(event,msg,notify=()=>{}){
- if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))throw Error('无效窗口')
+const mainVault=require('./vault.cjs')()
+let pendingScan,scanId=0,scanOwner
+async function handle(event,msg,notify=()=>{},child){
+ if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event)&&!child)throw Error('无效窗口')
  if(picking||core.busy())throw Error('请等待当前操作完成')
+ const parent=child?.window||win
  const {op,target,ids,paths,mode,raw,token,choice}=msg
  let request,report
  async function importLinks(files,unreadable=0){
@@ -187,6 +196,7 @@ async function handle(event,msg,notify=()=>{}){
    picking=true
    try{
      pendingScan=await apps.catalog(msg.kind)
+     scanOwner=event.senderFrame
      return {scan:pendingScan,catalog:msg.kind,token:++scanId}
    }finally{picking=false}
  }else if(op==='renameEntry'){
@@ -198,12 +208,13 @@ async function handle(event,msg,notify=()=>{}){
    try{
      const rows=await apps.audit()
      pendingScan={audit:rows}
+     scanOwner=event.senderFrame
      return {audit:true,token:++scanId,scan:rows.map(({old,next,error})=>({
        name:old.name,source:old.source,previous:old.exe,exe:next?.exe,args:next?.args,cwd:next?.cwd,error,status:error?'需检查':'可修复'
      }))}
    }finally{picking=false}
  }else if(op==='commitScan'){
-   if(!pendingScan||token!==scanId)throw Error('预览已过期，请重新扫描')
+   if(!pendingScan||token!==scanId||scanOwner!==event.senderFrame)throw Error('预览已过期，请重新扫描')
    if(pendingScan.audit){
      report=apps.repairBatch(pendingScan.audit,ids)
      report.repaired=true
@@ -211,22 +222,24 @@ async function handle(event,msg,notify=()=>{}){
    pendingScan=null
    request={op:'list'}
  }else if(op==='cancelScan'){
-   if(token===scanId)pendingScan=null
+   if(token===scanId&&scanOwner===event.senderFrame)pendingScan=null
    return null
  }else if(op==='pickVault'){
    picking=true
    try{
-     const picker=await dialog.showOpenDialog(win,{title:'选择笔记目录 · 仅读取文件名',properties:['openDirectory','dontAddToRecent']})
+     const vault=child?(child.vault??=require('./vault.cjs')()):mainVault
+     const picker=await dialog.showOpenDialog(parent,{title:'选择笔记目录 · 仅读取文件名',properties:['openDirectory','dontAddToRecent']})
      if(picker.canceled||!picker.filePaths.length)return {canceled:true}
      return await vault.scan(picker.filePaths[0])
    }finally{picking=false}
  }else if(op==='captureNote'){
    picking=true
    try{
-     const picker=msg.noteId!==undefined?{filePaths:[vault.resolve(msg.noteId)]}:await dialog.showOpenDialog(win,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
+     const vault=child?(child.vault??=require('./vault.cjs')()):mainVault
+     const picker=msg.noteId!==undefined?{filePaths:[vault.resolve(msg.noteId)]}:await dialog.showOpenDialog(parent,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
      if(picker.canceled||!picker.filePaths.length)return {canceled:true}
      return await require('./capture.cjs')(picker.filePaths[0],msg.text,async(file,text,backup)=>{
-       const answer=await dialog.showMessageBox(win,{type:'question',message:'追加到这篇笔记末尾？',
+       const answer=await dialog.showMessageBox(parent,{type:'question',message:'追加到这篇笔记末尾？',
          detail:[file,'将在同一目录保留原文备份 '+backup,'','追加内容',text].join('\n'),
          buttons:['取消','备份并追加'],defaultId:0,cancelId:0})
        return answer.response===1
@@ -236,7 +249,7 @@ async function handle(event,msg,notify=()=>{}){
    picking=true
    try{
      const notice=await require('./scene.cjs')(msg,{apps,pins,
-       activate:r=>launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch),
+       activate:r=>launcher.activate(r,opts=>dialog.showMessageBox(parent,opts),launcher.launch),
        open:async dir=>{
          if(!fs.statSync(dir).isDirectory()||await shell.openPath(dir))throw Error('目录不可用')
        }})
@@ -264,7 +277,7 @@ async function handle(event,msg,notify=()=>{}){
            counts.set(dir,(counts.get(dir)||0)+1)
          }
          const preferred=[...counts].filter(([dir,n])=>n>1&&/^[a-z]:/i.test(dir)&&fs.existsSync(dir)).sort((a,b)=>b[1]-a[1])[0]
-         const d=await dialog.showOpenDialog(win,{properties:['openDirectory'],defaultPath:preferred?.[0]||roots[0],
+         const d=await dialog.showOpenDialog(parent,{properties:['openDirectory'],defaultPath:preferred?.[0]||roots[0],
            title:'直接导入本目录及子目录的快捷方式'})
          if(d.canceled)return null
          found=await launcher.scan(d.filePaths,true)
@@ -287,7 +300,7 @@ async function handle(event,msg,notify=()=>{}){
        picking=true
        try{
          const fixed=await apps.repair(id,async(old,next)=>{
-           const answer=await dialog.showMessageBox(win,{
+           const answer=await dialog.showMessageBox(parent,{
              type:'question',message:'找不到 '+old.name+'，是否更新启动位置？',
              detail:['原程序：'+old.exe,'快捷方式：'+old.source,'新程序：'+next.exe,'参数：'+(next.args||'无'),'工作目录：'+next.cwd,'只更新记录，再次点击才会启动。'].join('\n'),
              buttons:['取消','更新位置'],defaultId:0,cancelId:0})
@@ -296,7 +309,7 @@ async function handle(event,msg,notify=()=>{}){
          if(!fixed)return null
          request={op:'list'}
        }catch(e){
-         await dialog.showMessageBox(win,{type:'warning',message:'未更新 '+r.name,detail:e.message})
+         await dialog.showMessageBox(parent,{type:'warning',message:'未更新 '+r.name,detail:e.message})
          return null
        }finally{picking=false}
      }
@@ -306,7 +319,7 @@ async function handle(event,msg,notify=()=>{}){
          if(r.review){
            picking=true
            try{
-             const answer=await dialog.showMessageBox(win,{type:'question',message:'首次核对导入的程序 · '+r.name,
+             const answer=await dialog.showMessageBox(parent,{type:'question',message:'首次核对导入的程序 · '+r.name,
                detail:[r.source,r.exe,'参数：'+r.args,'工作目录：'+r.cwd,'仅信任已确认来源的启动方式。以后单击直接启动。'].join('\n'),
                buttons:['取消','信任并启动'],defaultId:0,cancelId:0})
              if(answer.response!==1)return null
@@ -316,14 +329,14 @@ async function handle(event,msg,notify=()=>{}){
          if(r.kind==='shell'||r.kind==='store')await require('./windows.cjs').open(r)
          else if(op==='launchApp'&&launcher.activate){
            picking=true
-           try{if(await launcher.activate(r,opts=>dialog.showMessageBox(win,opts),launcher.launch)===false)return null}
+           try{if(await launcher.activate(r,opts=>dialog.showMessageBox(parent,opts),launcher.launch)===false)return null}
            finally{picking=false}
          }else await launcher.launch(r)
          notify('recent-use',{type:'app',id:r.id,path:r.exe||r.source})
        }
        catch(e){
          picking=true
-         try{await dialog.showMessageBox(win,{type:'warning',message:'启动失败 · '+r.name,detail:e.message})}
+         try{await dialog.showMessageBox(parent,{type:'warning',message:'启动失败 · '+r.name,detail:e.message})}
          finally{picking=false}
        }
        return null
@@ -346,11 +359,11 @@ async function handle(event,msg,notify=()=>{}){
      let result
      if(op==='pick' && process.platform==='win32'){
        const execFile=require('node:util').promisify(require('node:child_process').execFile)
-       const owner=win.getNativeWindowHandle().readUInt32LE(0).toString()
+       const owner=parent.getNativeWindowHandle().readUInt32LE(0).toString()
        const {stdout}=await execFile(path.join(__dirname,'Picker.exe'),msg.appsOnly===true?[owner,'apps']:[owner],{windowsHide:true,encoding:'utf8'})
        if(!stdout)return null
        result={filePaths:stdout.split('\n')}
-     }else result=await dialog.showOpenDialog(win,{properties:op==='pin'?['openDirectory']:['openFile','multiSelections']})
+     }else result=await dialog.showOpenDialog(parent,{properties:op==='pin'?['openDirectory']:['openFile','multiSelections']})
      if(result.canceled)return null
      if(op==='pick'&&msg.appsOnly===true&&result.filePaths.some(f=>!/[.](exe|lnk)$/i.test(f)))throw Error('请选择 EXE 程序或 LNK 快捷方式')
      request={op:op==='pin'?'pin':'drop',paths:result.filePaths}
@@ -359,7 +372,7 @@ async function handle(event,msg,notify=()=>{}){
    picking=true
    try{
      const opened=await require('./access.cjs')({id:ids?.[0],locate:op==='locate',core,shell,
-       confirm:async detail=>(await dialog.showMessageBox(win,{type:'question',message:'确认打开此项？',detail,buttons:['取消','打开'],defaultId:0,cancelId:0})).response===1})
+       confirm:async detail=>(await dialog.showMessageBox(parent,{type:'question',message:'确认打开此项？',detail,buttons:['取消','打开'],defaultId:0,cancelId:0})).response===1})
      if(opened)notify('recent-use',{type:'file',id:ids[0],path:opened})
      return null
    }finally{picking=false}
@@ -372,7 +385,7 @@ async function handle(event,msg,notify=()=>{}){
  }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
- if(request.op==='drop'&&!request.target&&Array.isArray(request.paths)){
+ if(request.op==='drop'&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){
    const links=request.paths.filter(f=>typeof f==='string'&&(/\.lnk$/i.test(f)||(msg.appDrop===true&&/\.exe$/i.test(f)))&&path.isAbsolute(f))
    if(links.length){
      picking=true
@@ -413,15 +426,55 @@ else{
    const img=icon()
    win=createSurface(img,position(screen.getPrimaryDisplay().workArea,false))
    win.on('close',e=>{if(!quitting){e.preventDefault();layout(true)}})
+   const {DatabaseSync}=require('node:sqlite')
+   floats=windows.create({
+     screen,owner:win,groups:apps.groups,
+     store:windows.storage(new DatabaseSync(path.join(app.getPath('userData'),'applications.db'))),
+     make:bounds=>createSurface(img,bounds,false),
+     load:async(surface,key)=>{
+       await surface.loadFile(path.join(__dirname,'index.html'),{hash:'float='+key})
+       await surface.webContents.executeJavaScript('firstLoad.then(()=>true)')
+       surface.webContents.send('layout',false,shortcut,false,{side:'free',auto:false,snap:false,size:placement.size})
+     },
+     notify:keys=>both('floats-changed',keys),
+     canClose:surface=>!picking&&!core.busy()&&surface.webContents.executeJavaScript(
+       "!busy&&!document.querySelector('dialog[open]:not(#inbox)')"),
+     onError:message=>dialog.showMessageBox(win,{type:'warning',message})
+   })
+   ipcMain.handle('float',(e,action,key,atCursor)=>{
+     const child=floats.source(e)
+     if(quitting||(!child&&!fromBar(e)&&e.senderFrame!==win.webContents.mainFrame))throw Error('无效窗口')
+     if(action!=='list'&&(welcome||picking||core.busy()))throw Error('请先完成当前操作')
+     return floats.action(action,key,atCursor,child)
+   })
+   let lastState,promptOwner
    ipcMain.handle('pane',async(e,msg)=>{
-     const bar=fromBar(e)
+     const bar=fromBar(e),child=floats.source(e)
+     if(quitting||(!child&&!bar&&e.senderFrame!==win.webContents.mainFrame))throw Error('无效窗口')
      if(bar&&!['list','launchApp','newApp','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
-     const result=await handle(e,msg,both)
+     if(child)msg=windows.request(child.key,msg)
+     // The file worker only keeps one pending conflict. Hydrate new windows from the
+     // last published snapshot so a second renderer cannot cancel another's prompt.
+     if(promptOwner?.sender.isDestroyed()||promptOwner?.frame.detached)promptOwner=null
+     if(msg.op==='list'&&(child?.loading||child?.key==='inbox'||promptOwner)&&lastState){
+       const empty={rows:[],pins:[],disabled:[],apps:[],groups:[],added:[],errors:[],results:[]}
+       if(child?.key==='inbox')return {...empty,cfg:lastState.cfg}
+       return {...empty,...lastState,apps:apps.list(),groups:apps.groups(),templates:apps.guide.templates}
+     }
+     if(promptOwner&&(msg.op!=='resolve'||e.senderFrame!==promptOwner.frame||msg.token!==promptOwner.token))
+       throw Error('请先处理另一窗口中的文件重名提示')
+     if(msg.op==='dropGroup')await floats.checkGroup(msg.groupId)
+     let result
+     try{result=await handle(e,msg,both,child)}
+     finally{if(msg.op==='resolve')promptOwner=null}
+     if(result?.prompt)promptOwner={sender:e.sender,frame:e.senderFrame,token:result.prompt.token}
      if(result?.rows||result?.groups){
-       const peer=bar?win:barWin
-       if(peer&&!peer.isDestroyed())peer.webContents.send('peer-state',result.rows?
+       if(result.groups)floats.prune(result.groups)
+       const update=result.rows?
          {rows:result.rows,pins:result.pins,disabled:result.disabled,apps:result.apps,groups:result.groups,cfg:result.cfg,hasBackup:result.hasBackup}:
-         {groups:result.groups})
+         {groups:result.groups}
+       if(result.rows)lastState=update
+       both('peer-state',update,e.sender)
      }
      return result
    })
@@ -437,7 +490,13 @@ else{
      if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)
    }})
    ipcMain.handle('inbox',async(e,op,value)=>{
-     if((e.senderFrame!==win.webContents.mainFrame&&!fromBar(e))||quitting)throw Error('无效窗口')
+     const child=floats.source(e)
+     if(quitting||(!child&&e.senderFrame!==win.webContents.mainFrame&&!fromBar(e)))throw Error('无效窗口')
+     if(child&&child.key!=='inbox'){
+       if(op==='list')return {items:[],accounts:[],windows:{}}
+       throw Error('请在消息窗中操作')
+     }
+     if(child&&!['list','read','refresh'].includes(op))return {failure:'请在 Pane 主窗中管理消息来源'}
      try{return await inbox.action(op,value)}
      catch(err){return {failure:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机存储权限'}}
    })
@@ -485,12 +544,13 @@ else{
    win.webContents.on('did-start-loading',()=>quota('disconnect'))
    win.on('closed',()=>quota('disconnect'))
    ipcMain.handle('changeIcon',async(event,id)=>{
-     if((event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
+     const child=floats.source(event),parent=child?.window||win
+     if(quitting||(!child?.key.startsWith('apps')&&event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))||!Number.isSafeInteger(id)||picking||!apps.get(id))return false
      picking=true
      try{
        const icons=require('./icons.cjs')
        const item=apps.get(id)
-       const choice=await dialog.showMessageBox(win,!item.exe?{
+       const choice=await dialog.showMessageBox(parent,!item.exe?{
          message:'设置图标 · '+item.name,buttons:['选择图片或程序','恢复系统图标','取消'],cancelId:2,defaultId:2
        }:{
          message:'设置图标 · '+item.name,
@@ -501,7 +561,7 @@ else{
        if(![0,1,2].includes(choice.response))return false
        let src=item.exe&&choice.response===1?icons.EXE_ICON:null
        if(choice.response===0){
-         const result=await dialog.showOpenDialog(win,{title:'仅提取图标，不会启动程序',properties:['openFile'],filters:[{name:'图标、图片或程序',extensions:['png','ico','jpg','jpeg','exe']}]})
+         const result=await dialog.showOpenDialog(parent,{title:'仅提取图标，不会启动程序',properties:['openFile'],filters:[{name:'图标、图片或程序',extensions:['png','ico','jpg','jpeg','exe']}]})
          if(result.canceled)return false
          src=await icons.read(result.filePaths[0],0,nativeImage)
          if(!src)throw Error('未读取到图标，原图标已保留')
@@ -512,7 +572,7 @@ else{
      }finally{picking=false}
    })
    ipcMain.handle('appIcon',async(event,id)=>{
-     if((event.senderFrame!==win.webContents.mainFrame&&!fromBar(event))||!Number.isSafeInteger(id))return null
+     if(quitting||(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event)&&!floats.source(event)?.key.startsWith('apps'))||!Number.isSafeInteger(id))return null
      const r=apps.get(id)
      if(!r)return null
      return require('./icons.cjs').resolve(r,{app,shell,nativeImage})
@@ -521,10 +581,10 @@ else{
      if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
      welcome=false
      const added=apps.guide.finish(status,names)
-     barWin?.webContents.send('peer-state',{groups:apps.groups()})
+     both('peer-state',{groups:apps.groups()},e.sender)
      return {added,groups:apps.groups()}
    })
-   ipcMain.on('dock-draft',(e,active)=>{if(fromBar(e))win.webContents.send('dock-draft',active===true)})
+   // controller.cjs handles the main window's Ctrl+K. Dock shares that same controller.
    ipcMain.on('control-open',e=>{if(fromBar(e))controls.open()})
    ipcMain.on('dock',async(e,value,route)=>{
      if(welcome||quitting||picking)return
@@ -532,6 +592,10 @@ else{
        layout(false)
        win.webContents.send('pane-route',route)
        if(!route?.drag)win.focus()
+     }else if(floats.source(e)?.key==='inbox'&&route?.inbox===true){
+       layout(false)
+       win.webContents.send('pane-route',{inbox:true})
+       win.focus()
      }else if(e.senderFrame===win.webContents.mainFrame){
        if(value===true){
          try{await showBar()}catch{win.webContents.send('bar-visible',false)}
@@ -540,14 +604,8 @@ else{
    })
    ipcMain.on('appearance',(e,open,auto,delay)=>{
      if(!fromBar(e))return
-     const next=open==='inbox'?'inbox':open===true
-     if(studio!==next){
-       studio=next
-       barWin.setShape([])
-       const area=screen.getDisplayMatching(barWin.getBounds()).workArea
-       barWin.setBounds(position(area,false,true,studio))
-     }
-     passThrough(false)
+     // Keep the compositor surface still. Only the clipped hit region changes for popups.
+     studio=open==='inbox'?'inbox':open===true
      watchDock(auto===true,delay===2500?2500:1050)
    })
    // Use the native window region. Full-screen windows can suppress forwarded mousemove.
@@ -556,16 +614,22 @@ else{
      noticeUntil=Date.now()+(shelf===true?4400:2400)
      if(asleep){
        asleep=false
-       passThrough(false)
        barWin.webContents.send('sleep',false)
      }
    })
    ipcMain.on('dock-region',(e,geometry)=>{
-     if(studio===true||asleep||quitting||!fromBar(e))return
+     if(asleep||quitting||!fromBar(e))return
      const rows=position.dockRegion(barWin.getBounds(),geometry)
-     if(rows)barWin.setShape(rows)
+     if(!rows)return
+     const next=JSON.stringify(rows)
+     if(next!==barShape){barWin.setShape(rows);barShape=next}
+     passThrough(false)
    })
-   ipcMain.on('sidebar',sidebarAction)
+   ipcMain.on('sidebar',(e,action,options)=>{
+     const child=floats.source(e)
+     if(!child)return sidebarAction(e,action,options)
+     if(!quitting&&!picking)floats.move(child,action)
+   })
    ipcMain.on('fold',(e,value,automatic)=>{
      if(e.senderFrame!==win.webContents.mainFrame||picking)return
      if(automatic){
@@ -583,7 +647,9 @@ else{
    for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
-   for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,displayChanged)
+   for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>{
+     if(!quitting){displayChanged();floats.reflow()}
+   })
    await win.loadFile(path.join(__dirname,'index.html'))
    await win.webContents.executeJavaScript('firstLoad.then(()=>true)')
    if(process.argv.includes('--pane-self-test')){
@@ -670,6 +736,33 @@ else{
        if(!barWin?.isVisible()||!win.isVisible())throw Error('Restore Dock')
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
        if(!['启动','打开','定位'].every(t=>ui.includes(t)))throw Error(ui)
+       // Exercise the actual IPC/preload bridge in the disposable self-test profile.
+       const float=(op,key='')=>win.webContents.executeJavaScript('window.pane.float('+JSON.stringify(op)+','+JSON.stringify(key)+')')
+       const group=await win.webContents.executeJavaScript("window.pane.saveGroup(0,'演示分组',[])")
+       const groupKey='apps:'+group.active
+       const checkFloat=async(key,expression)=>{
+         await float('open',key)
+         const surface=floats.entries().find(e=>e.key===key)?.window
+         if(!surface?.isVisible())throw Error('Missing float '+key)
+         await expectUI(surface,'!busy&&document.body.dataset.float==='+JSON.stringify(key)+'&&('+expression+')','Float '+key)
+         return surface
+       }
+       const files=await checkFloat('files',"!applications&&state.rows.length===2&&!$('pins').hidden")
+       await checkFloat('apps','applications&&!floatGroup')
+       await checkFloat('inbox',"$('inbox').open")
+       await checkFloat(groupKey,"$('paneTitle').textContent==='演示分组'")
+       if((await float('open','files')).length!==4)throw Error('Duplicate float')
+       if(!await files.webContents.executeJavaScript("window.pane.restore({}).then(()=>false,()=>true)"))throw Error('Float write access')
+       await files.webContents.executeJavaScript("$('quickNote').click()")
+       let blocked=false
+       try{await float('merge')}catch{blocked=true}
+       if(!blocked||floats.keys().length!==4)throw Error('Pending draft lost')
+       await files.webContents.executeJavaScript("$('noteCancel').click()")
+       await win.webContents.executeJavaScript('window.pane.dropGroup('+group.active+')')
+       if(floats.keys().includes(groupKey))throw Error('Orphan group')
+       await files.webContents.executeJavaScript("$('floatClose').click()")
+       await expectUI(win,"$('floatFiles').getAttribute('aria-pressed')==='false'",'Close child')
+       if(floats.keys().length!==2||(await float('merge')).length||!win.isVisible()||!barWin?.isVisible())throw Error('Merge windows')
        const calls=[]
        const check=async (id,ok,locate=false)=>require('./access.cjs')({id,core,locate,confirm:async d=>ok&&d.includes(process.execPath),shell:{readShortcutLink:f=>shell.readShortcutLink(f),openPath:f=>{calls.push(f);return ''},showItemInFolder:f=>calls.push(f)}})
        const id=state.rows[0].id
@@ -684,6 +777,7 @@ else{
    }
    layout(false)
    if(!welcome&&await win.webContents.executeJavaScript("localStorage.getItem('dock')!=='off'"))await showBar()
+   if(!welcome)await floats.restore()
    if(welcome){
      win.focus()
      win.webContents.send('welcome')
@@ -692,6 +786,7 @@ else{
  app.on('before-quit',e=>{
    if(core?.busy()||picking){e.preventDefault();dialog.showErrorBox('Pane','当前操作结束后再退出');return}
    quitting=true
+   floats?.stop()
    services?.close()
    clearInterval(inboxTimer);inbox?.close()
    quota?.('disconnect')

@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Pane Next</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="dock.css"><link rel="stylesheet" href="inbox.css"></head>
+<title>Pane Next</title><link rel="stylesheet" href="jelly.css"><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="dock.css"><link rel="stylesheet" href="inbox.css"></head>
 <body><button id="edge" hidden aria-label="展开 Pane" title="悬停或单击展开 · 拖动线段移动"></button>
 <nav hidden id="dock" aria-label="桌面程序坞">
 <div id="deck">
@@ -11,8 +11,7 @@
 <div id="rail"><div id="launchers"></div></div>
 <button id="nextPage" aria-label="向右滚动">›</button>
 <button id="dockAdd" aria-label="添加应用" title="添加应用" hidden>＋</button>
-<button id="tint" aria-label="切换玻璃主题">◐</button>
-<button id="customize" title="设置终端 · Shift + 单击快速调节 Dock" aria-label="设置终端">⚙</button><time id="clock" role="button" tabindex="0" title="信息中心" aria-label="信息中心"></time>
+<button id="customize" title="设置终端" aria-label="设置终端">⚙</button><time id="clock" role="button" tabindex="0" aria-label="信息中心"></time>
 <div id="dots"></div>
 </div>
 <output id="dockNotice" hidden role="status"></output>
@@ -22,44 +21,58 @@
 <div id="dockHits" hidden></div>
 <div id="groupChoices"></div>
 </section>
-<section id="studio" hidden aria-label="Dock 设置">
-<div class="line"><strong>Dock 外观</strong><button id="resetGlass">重置玻璃</button><button id="cancelStyle">取消</button><button id="doneStyle">保存</button></div>
-<div id="finishes"><button data-skin="crystal">清透玻璃</button><button data-skin="smoke">烟灰玻璃</button></div>
-<div id="glassProfiles" role="group" aria-label="玻璃效果">
-<button id="bare">无底座</button><button id="airy">轻透</button><button id="frost">磨砂</button>
-</div>
-<details id="legacy"><summary>旧版配色</summary><div id="oldFinishes"><button data-skin="onyx">曜石</button><button data-skin="pearl">珍珠</button><button data-skin="jade">青玉</button><button data-skin="violet">暮紫</button></div></details>
-<label>图标大小<input id="pixels" type="range" min="32" max="60" step="2"><output id="px"></output></label>
-<label><span id="alphaLabel">玻璃透明度</span><input id="alpha" type="range" min="0" max="100"><output id="pct"></output></label>
-<label id="blurRow">磨砂强度<input id="blur" type="range" min="0" max="100" step="1"><output id="blurPct"></output></label>
-
-<label>滚动速度<input id="speed" type="range" min="50" max="200" step="10"><output id="rate"></output></label>
-<label>滑行惯性<input id="inertia" type="range" min="0" max="100" step="5"><output id="glide"></output></label>
-<label><input type="checkbox" id="snapDock" checked>滚动后对齐图标</label>
-<label><input type="checkbox" id="autoDock">自动隐藏，移到屏幕底部或任务栏上沿中央唤出</label>
-<button id="defaults">恢复全部 Dock 默认设置</button>
-</section>
 <div id="caption" hidden></div>
 </nav>
 <main>
-<header><span id="movePanel" title="拖动侧栏，靠近左右边缘可吸附"><i></i><strong>Pane</strong></span><button id="panelTint" aria-expanded="false" aria-controls="panelLook" title="玻璃外观" aria-label="玻璃外观">◐</button><button id="settings" title="独立设置终端 · Ctrl + K">设置</button><button id="showDock">Dock</button><button id="fold" title="收起为线段">收起</button></header>
-<input id="search" type="search" placeholder="搜索应用" aria-label="搜索应用">
-<section id="panelLook" hidden aria-label="玻璃外观">
-<div class="line"><button id="clearPane">清透</button><button id="darkPane">烟灰</button><small>与 Dock 同步</small></div>
-<label>透明度<input type="range" min="0" max="100" id="paneAlpha"><output id="panePct"></output></label>
-<label>磨砂度<input type="range" min="0" max="100" id="paneBlur"><output id="paneBlurPct"></output></label>
-
-</section>
-<div class="line" id="actions"><button id="apps">应用</button><button id="openInbox">消息</button><button id="files">暂存架</button><button id="reload" title="重新检查引用">刷新</button><button id="pick">＋ 添加</button></div>
-<div class="line" id="imports"><button id="desktop" title="直接导入桌面快捷方式到当前分组">导入桌面</button><button id="folder" title="直接导入目录和子目录中的快捷方式">选文件夹</button><button id="systemEntries">系统入口</button><button id="storeEntries">商店应用</button><button id="auditApps">检查失效</button><span id="total"></span></div>
-<div id="groupBar" class="line"><select id="category" aria-label="按分组筛选"></select><button id="scene" hidden title="按分组打开应用和项目目录">场景</button><button id="editGroup">编辑</button><button id="newGroup">＋ 分组</button></div>
-
+<header>
+<span id="movePanel" title="按住拖动，靠近屏幕边缘可吸附"><i></i><strong id="paneTitle">Pane</strong></span>
+<button id="moreMenu" class="round" aria-label="更多与窗口管理" title="更多与窗口管理" popovertarget="moreActions">···</button>
+<button id="fold" class="round" title="收起为线段" aria-label="收起">−</button>
+<button id="floatClose" class="round" hidden title="收回主窗" aria-label="收回主窗">×</button>
+</header>
+<div id="actions">
+<nav id="sections" aria-label="工作区">
+<button id="apps" data-float-key="apps" title="拖出软件页可独立显示">软件</button>
+<button id="files" data-float-key="files" title="拖出文件页可独立显示">文件</button>
+<button id="openInbox" data-float-key="inbox">消息</button>
+</nav>
+<button id="addMenu" class="round" title="添加或导入" aria-label="添加或导入" popovertarget="imports">＋</button>
+</div>
+<div id="moreActions" class="flyout" popover>
+<small>独立窗口</small>
+<button id="floatApps">软件</button><button id="floatFiles">文件</button><button id="floatInbox">消息</button>
+<button id="mergeAll">全部收回主窗</button>
+<hr>
+<button id="showDock">Dock</button>
+<button id="reload" title="重新检查引用">刷新列表</button>
+<button id="auditApps">检查失效应用</button>
+<button id="settings" title="设置终端 · Ctrl + K">设置<span>Ctrl K</span></button>
+</div>
+<div id="imports" class="flyout" popover>
+<button id="pick">选择应用</button>
+<div id="softwareImports">
+<button id="desktop">导入桌面快捷方式</button><button id="folder">从文件夹导入</button>
+<button id="systemEntries">添加系统入口</button><button id="storeEntries">添加商店应用</button></div>
+<div id="fileImports" hidden>
+<button id="pin">固定文件夹</button><button id="quickNote" title="追加到 Obsidian 笔记">记笔记</button></div>
+</div>
+<section id="workspace">
+<input id="search" type="search" placeholder="搜索软件" aria-label="搜索软件">
+<div id="groupBar" class="line">
+<select id="category" aria-label="按分组筛选"></select>
+<span id="total"></span>
+<button id="manageGroup" popovertarget="groupTools" title="管理分组">分组</button>
+</div>
+<div id="groupTools" class="flyout" popover>
+<button id="newGroup">新建分组</button><button id="editGroup" hidden>编辑分组</button>
+<button id="scene" hidden>启动工作场景</button><button id="floatGroup" hidden>分组独立显示</button></div>
 <div id="selectLine" class="line"><button id="all">全选</button><span id="count"></span></div>
 <section id="basket"><div id="items"></div><button id="hint" type="button">点击添加，或拖入文件和快捷方式</button></section>
-<div id="dest" class="line"><h2>固定目的地</h2><button id="quickNote" title="将文字追加到 Obsidian 笔记">记笔记</button><button id="pin">＋ 选目录</button></div>
+<div id="dest" class="line"><h2>固定目的地</h2><button id="addPin" title="固定文件夹">选择目录</button></div>
 <section id="pins"></section>
 <div id="msg" role="status">正在连接文件服务…</div>
 <button id="send" disabled>选择文件后复制</button>
+</section>
 <footer id="help"></footer>
 </main>
 <dialog id="renameBox" aria-labelledby="renameTitle">
@@ -173,4 +186,4 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="dock.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>

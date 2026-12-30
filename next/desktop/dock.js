@@ -1,13 +1,19 @@
 'use strict'
 ;(()=>{
  const bar=$('dock'),deck=$('deck'),strip=$('launchers'),tip=$('caption')
- const rail=$('rail'),studio=$('studio'),motion=dockMotion()
+ const rail=$('rail'),motion=dockMotion()
  const picker=$('dockGroups'),filter=$('dockFilter')
  let activeId=Number(localStorage.getItem('dockGroup'))||0,anchors={},visibleRows=[]
  try{const saved=JSON.parse(localStorage.getItem('dockAnchors'));if(saved&&typeof saved==='object'&&!Array.isArray(saved))anchors=saved}catch{}
  const importTarget=()=>activeId>0&&(picker.hidden||!$('dockQuery').value.trim())?activeId:0
  dropZone(bar,null,importTarget)
  let noticeTimer
+ function hideNotice(){
+   clearTimeout(noticeTimer)
+   const out=$('dockNotice')
+   window.panePopup.clear(out)
+   out.hidden=true
+ }
  window.dockFeedback=notifyImport
  function notifyImport(message,shelf=false){
    if(bar.hidden)return
@@ -21,20 +27,22 @@
      const open=element('button','查看暂存架')
      open.onclick=()=>{
        if(busy)return
-       out.hidden=true
+       hideNotice()
        $('files').click()
        switchView(false,{files:true})
      }
      out.append(open)
    }
+   const animate=out.hidden
    out.hidden=false
+   window.panePopup.place(out,$('dockAdd').hidden?rail:$('dockAdd'),{edge:deck,side:'above',animate})
    api.holdNotice?.(shelf)
-   noticeTimer=setTimeout(()=>{out.hidden=true},shelf?4400:2400)
+   noticeTimer=setTimeout(hideNotice,shelf?4400:2400)
  }
  function addApps(){
    if(busy||drag?.moved)return
    const group=importTarget()
-   if(popup())settings(false)
+   if(popup())showGroups(false)
    reset()
    return run(async()=>{
      try{
@@ -53,11 +61,10 @@
    })
  }
  $('dockAdd').onclick=addApps
- const popup=()=>!studio.hidden||!picker.hidden
+ const popup=()=>!picker.hidden
  window.refreshDockRegion=()=>updateRegion()
- window.closeDockPopup=()=>{if(popup())settings(false);reset()}
+ window.closeDockPopup=()=>{if(popup())showGroups(false);hideNotice();reset()}
  function remember(){
-   if(draft)return
    const index=Math.round(offset/pitch),id=visibleRows[index]?.id
    const fraction=prefs.snap?0:offset/pitch-index
    const last=anchors[activeId]
@@ -68,26 +75,28 @@
  }
  function choose(id){
    if(busy||drag)return
+   if(activeId===id){if(popup())showGroups(false);return}
    remember()
    activeId=id
    localStorage.setItem('dockGroup',String(id))
-   if(popup())settings(false)
+   if(popup())showGroups(false)
    window.drawDock()
  }
  function manage(){
    if(busy)return
-   settings(false)
+   showGroups(false)
    section(true);applyGroup(activeId)
    switchView(false,{group:activeId})
  }
  $('manageGroups').onclick=manage
- filter.onclick=()=>settings(picker.hidden,true)
+ filter.onclick=()=>showGroups(picker.hidden)
  bar.addEventListener('pointerdown',e=>{
-   if(!picker.hidden&&e.target===bar)settings(false)
+   if(popup()&&!picker.contains(e.target)&&!filter.contains(e.target)&&!strip.contains(e.target))showGroups(false)
  })
  strip.addEventListener('click',e=>{
-   if(!picker.hidden){e.stopImmediatePropagation();settings(false)}
+   if(!picker.hidden){e.stopImmediatePropagation();showGroups(false)}
  },true)
+ window.addEventListener('blur',()=>{if(popup())showGroups(false)})
  const query=$('dockQuery'),hits=$('dockHits')
  let selected=0,history=[]
  api.recent?.(entry=>{history=paneSearch.remember(history,entry)})
@@ -115,7 +124,7 @@
        b.title=[a.exe,a.source].filter(Boolean).join('\n')
        b.onclick=e=>{
          if(busy)return
-         settings(false)
+         showGroups(false)
          run(()=>api.access(a.id,e?.shiftKey?'newApp':'launchApp'))
        }
      }else{
@@ -125,7 +134,7 @@
        b.title=action+' · Ctrl+回车打开\n'+hit.path
        b.openDirect=()=>{
          if(busy||document.querySelector('dialog[open]'))return
-         settings(false)
+         showGroups(false)
          run(async()=>{
            try{return await (hit.type==='dir'?api.open(hit.path):api.access(hit.id,'openItem'))}
            catch(e){notifyImport(e.message.split('Error: ').pop());throw e}
@@ -133,7 +142,7 @@
        }
        b.onclick=()=>{
          if(busy||document.querySelector('dialog[open]'))return
-         settings(false)
+         showGroups(false)
          queueShelfHit(hit)
          switchView(false,{hit})
        }
@@ -145,38 +154,34 @@
  }
  query.oninput=lookup
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
- let hoverFrame=0,hoverButton=null,zoomed=new Set()
+ let tipTimer,hoverFrame=0,hoverButton=null,zoomed=new Set()
  let pitch=62,frame=0,offset=0,pointer=null
  const defaults={skin:'crystal',dark:'crystal',size:46,alpha:22,blur:52,auto:false,snap:true,speed:100,inertia:50}
- let draft=null,prefs={...defaults}
- // Loading a pre-blur profile is read-only. Fill missing fields in memory.
- let legacyRaw=null
- try{
+ // The old keys stay in v1 exports. Use only the material shared by Pane and Dock.
+ function normalized(value){
+   const p={...defaults}
+   if(!value||typeof value!=='object'||Array.isArray(value))return p
+   for(const [key,min,max,step] of [['size',32,60,2],['speed',50,200,10],['inertia',0,100,5],['alpha',0,100,1],['blur',0,100,1]]){
+     const n=value[key]
+     if(Number.isInteger(n)&&n>=min&&n<=max&&(n-min)%step===0)p[key]=n
+   }
+   for(const key of ['snap','auto'])if(typeof value[key]==='boolean')p[key]=value[key]
+   return p
+ }
+ let prefs={...defaults}
+ try{prefs=normalized(JSON.parse(localStorage.getItem('dockStyle')))}catch{}
+ // Loading or previewing an old profile never writes it. Back it up on the first actual save.
+ function persistStyle(){
    const raw=localStorage.getItem('dockStyle')
    if(raw!=null){
-     legacyRaw=raw
-     const saved=JSON.parse(raw)
-     if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
-       for(const key of Object.keys(defaults)){
-         if(typeof saved[key]===typeof defaults[key])prefs[key]=saved[key]
-       }
-       if(typeof saved.blur==='number')legacyRaw=null
-     }
-   }
- }catch{}
- function persistStyle(){
-   if(legacyRaw!==null){
-     const key='dockStyle.beforeBlur'
-     if(localStorage.getItem(key)==null)localStorage.setItem(key,legacyRaw)
-     legacyRaw=null
+     let old
+     try{old=JSON.parse(raw)}catch{}
+     const key=typeof old?.blur!=='number'?'dockStyle.beforeBlur':
+       old.skin!=='crystal'||old.dark!=='crystal'?'dockStyle.beforeJelly':null
+     if(key&&localStorage.getItem(key)==null)localStorage.setItem(key,raw)
    }
    localStorage.setItem('dockStyle',JSON.stringify(prefs))
  }
- const profiles={bare:[0,0],airy:[12,28],frost:[32,78]}
- for(const [id,[alpha,blur]] of Object.entries(profiles)){
-   $(id).onclick=()=>{Object.assign(prefs,{alpha,blur});style()}
- }
- const isGlass=()=>['crystal','smoke'].includes(prefs.skin)
  let regionFrame=0
  function updateRegion(){
    if(regionFrame||bar.hidden)return
@@ -184,11 +189,13 @@
      regionFrame=0
      if(bar.hidden||bar.classList.contains('asleep'))return
      const extras=[]
-     for(const el of [tip,$('dockNotice'),$('inbox')]){
+     for(const el of [tip,picker,$('dockNotice'),$('inbox')]){
        if(el===$('inbox')&&!el.open)continue
        if(el.hidden||!el.getBoundingClientRect)continue
-       const r=el.getBoundingClientRect()
-       if(r.width&&r.height)extras.push({x:Math.floor(r.left)-5,y:Math.floor(r.top)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+12})
+       const r=el===tip?el.getBoundingClientRect():
+         {left:el.offsetLeft,top:el.offsetTop,width:el.offsetWidth,height:el.offsetHeight}
+       const pad=el===tip?5:10
+       if(r.width&&r.height)extras.push({x:Math.floor(r.left)-pad,y:Math.floor(r.top)-pad,width:Math.ceil(r.width)+pad*2,height:Math.ceil(r.height)+pad*2})
      }
      api.dockRegion({width:deck.offsetWidth,height:deck.offsetHeight,extras,raised:!!zoomed.size,dialog:!!document.querySelector('dialog[open]:not(.fromDock)')})
    })
@@ -199,118 +206,46 @@
    observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
    new ResizeObserver(updateRegion).observe(deck)
  }
- function style(persist=true){
-   if(!['onyx','pearl','jade','violet','crystal','smoke'].includes(prefs.skin))prefs.skin='onyx'
-   if(prefs.skin!=='pearl')prefs.dark=prefs.skin
-   if(!['onyx','jade','violet','crystal','smoke'].includes(prefs.dark))prefs.dark='onyx'
-   $('tint').setAttribute('aria-label',prefs.skin==='pearl'?'恢复深色主题':'切换浅色主题')
-   const glass=isGlass()
-   $('alphaLabel').textContent=glass?'玻璃透明度':'底座不透明度'
-   $('alpha').min=glass?0:25
-   $('pixels').value=prefs.size;$('alpha').value=glass?100-prefs.alpha:prefs.alpha
-   $('blurRow').hidden=!glass
-
-   $('blur').value=prefs.blur??52
-   prefs.blur=Number($('blur').value)
-   $('blurPct').textContent=prefs.blur+'%'
-   if(glass)$('tint').setAttribute('aria-label',prefs.skin==='crystal'?'切换烟灰玻璃':'切换清透玻璃')
-   prefs.size=Number($('pixels').value);prefs.alpha=glass?100-Number($('alpha').value):Number($('alpha').value)
-   $('speed').value=prefs.speed;$('inertia').value=prefs.inertia
-   prefs.speed=Number($('speed').value);prefs.inertia=Number($('inertia').value)
-   $('rate').textContent=(prefs.speed/100).toFixed(1)+'×'
-   $('glide').textContent=prefs.inertia+'%'
+ function style(){
    motion.tune(prefs.inertia)
    pitch=prefs.size+16
-   prefs.snap=prefs.snap!==false
-   $('snapDock').checked=prefs.snap
-   prefs.auto=prefs.auto===true
-   $('autoDock').checked=prefs.auto
-   $('px').textContent=prefs.size+' px';$('pct').textContent=$('alpha').value+'%'
    bar.dataset.skin=prefs.skin
    window.panelGlass?.()
-   bar.classList.toggle('pearl',prefs.skin==='pearl')
    bar.style.setProperty('--size',prefs.size+'px')
-   bar.style.setProperty('--opacity',prefs.alpha/100)
-   const edge=Math.min(1,prefs.alpha/22)
-   bar.style.setProperty('--glass-edge',String(edge))
-   bar.style.setProperty('--glass-fill',String(edge?prefs.alpha/100/edge:0))
-   bar.style.setProperty('--frost',String(prefs.blur*.003))
+   bar.style.setProperty('--glass-fill',prefs.alpha+'%')
+   bar.style.setProperty('--frost',prefs.blur*.3+'%')
    bar.style.setProperty('--glass-softness',prefs.blur*.32+'px')
-   $('glassProfiles').hidden=!glass
-   for(const [id,[alpha,blur]] of Object.entries(profiles)){
-     $(id).setAttribute('aria-pressed',String(glass&&prefs.alpha===alpha&&prefs.blur===blur))
-   }
    updateRegion()
-   for(const b of [...$('finishes').children,...$('oldFinishes').children])b.setAttribute('aria-pressed',String(b.dataset.skin===prefs.skin))
-   if(persist&&!draft)persistStyle()
  }
- window.dockPreferences=(saved=false)=>{
-   const source=saved&&draft?draft.prefs:prefs
-   return Object.fromEntries(Object.keys(defaults).map(k=>[k,source[k]]))
- }
- let peerDraft=false
- api.onDockDraft?.(v=>{peerDraft=v})
- window.hasDockDraft=()=>!!draft||peerDraft
- window.applyDockPreferences=value=>{
-   prefs={...defaults,...value}
+ window.dockPreferences=()=>({...prefs})
+ function applyPreferences(value,save){
+   prefs=normalized(value)
+   if(save)persistStyle()
    style()
-   if(!bar.hidden){reset();measure();if(!$('inbox').open)api.appearance(false,prefs.auto)}
- }
- function closeDraft(save=false){
-   if(!draft)return
-   const snapshot=draft
-   draft=null
-   api.dockDraft?.(false)
-   if(!save)prefs=snapshot.prefs
-   style(save)
    if(!bar.hidden){
-     measure(save?undefined:snapshot.position)
-     if(save)remember()
+     reset();measure();remember()
+     if(!$('inbox').open)api.appearance(popup(),prefs.auto)
    }
  }
- function settings(open,groups=false){
-   if(!open||groups)closeDraft()
-   else if(!draft){
-     api.dockDraft?.(true)
-     draft={prefs:{...prefs},position:offset/pitch}
-     studio.scrollTop=0
-   }
-   picker.hidden=!(groups&&open)
-   filter.setAttribute('aria-expanded',String(!picker.hidden))
-   studio.hidden=groups||!open
+ window.applyDockPreferences=value=>applyPreferences(value,true)
+ function showGroups(open){
+   picker.hidden=!open
+   filter.setAttribute('aria-expanded',String(open))
    pointer=null
    query.value='';lookup()
-   if(!picker.hidden)requestAnimationFrame(()=>{if(!picker.hidden)query.focus()})
    reset()
+   if(open){
+     hideNotice()
+     window.panePopup.place(picker,filter,{side:'above',edge:deck})
+     query.focus({preventScroll:true})
+   }else window.panePopup.clear(picker)
    api.appearance(open,prefs.auto)
    updateRegion()
  }
- $('customize').onclick=e=>{
-   if(e?.shiftKey||!api.openControl){settings(studio.hidden);return}
-   if(popup())settings(false)
+ $('customize').onclick=()=>{
+   if(popup())showGroups(false)
    api.openControl()
  }
- $('doneStyle').onclick=()=>{closeDraft(true);settings(false);$('customize').focus()}
- $('cancelStyle').onclick=()=>{settings(false);$('customize').focus()}
- $('resetGlass').onclick=()=>{
-   const {skin,dark,alpha,blur}=defaults
-   Object.assign(prefs,{skin,dark,alpha,blur})
-   style()
- }
- $('defaults').onclick=()=>{prefs={...defaults};style();measure()}
- $('oldFinishes').onclick=$('finishes').onclick=e=>{
-   const skin=e.target.dataset.skin
-   if(!skin)return
-   const glass=['crystal','smoke'].includes(skin)
-   if(isGlass()!==glass)prefs.alpha=glass?22:100
-   prefs.skin=skin;style()
- }
- $('pixels').oninput=e=>{prefs.size=Number(e.target.value);style();measure()}
- $('alpha').oninput=e=>{prefs.alpha=isGlass()?100-Number(e.target.value):Number(e.target.value);style()}
- $('blur').oninput=e=>{prefs.blur=Number(e.target.value);style()}
- for(const key of ['speed','inertia'])$(key).oninput=e=>{prefs[key]=Number(e.target.value);style()}
- $('snapDock').onchange=e=>{prefs.snap=e.target.checked;style();measure();remember()}
- $('autoDock').onchange=e=>{prefs.auto=e.target.checked;style()}
  api.dockReflow?.(()=>{pointer=null;reset();measure()})
  api.sleep(value=>{
    bar.classList.toggle('asleep',value)
@@ -319,41 +254,29 @@
    reset()
  })
  window.dockLayout=visible=>{
-   $('dockNotice').hidden=true
-   closeDraft()
-   bar.classList.remove('asleep');studio.hidden=true;picker.hidden=true;filter.setAttribute("aria-expanded","false")
+   hideNotice()
+   window.panePopup.clear(picker)
+   bar.classList.remove('asleep');picker.hidden=true;filter.setAttribute("aria-expanded","false")
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
  }
- style(false)
+ style()
  let barVisible=false
  api.barVisible?.(visible=>{
    barVisible=visible
    $('showDock').setAttribute('aria-pressed',String(visible))
-   $('showDock').title=visible?'隐藏 Dock，保留 Pane':'显示 Dock，与 Pane 共存'
+   $('showDock').textContent=visible?'隐藏 Dock':'显示 Dock'
    localStorage.setItem('dock',visible?'on':'off')
  })
  function switchView(show,route){
-   if(busy||document.querySelector('dialog[open]'))return
+   if(busy||document.querySelector('dialog[open]:not(.inlineInbox)'))return
    api.dock(show,route)
  }
- $('showDock').onclick=()=>{
-   if(peerDraft){note('请先保存或取消 Dock 外观预览');return}
-   switchView(!barVisible)
- }
+ $('showDock').onclick=()=>switchView(!barVisible)
  window.addEventListener('storage',e=>{
-   if(e.key!=='dockStyle'||draft||!e.newValue)return
-   try{
-     const saved=JSON.parse(e.newValue)
-     for(const key of Object.keys(defaults))if(typeof saved[key]===typeof defaults[key])prefs[key]=saved[key]
-     style(false)
-     if(!bar.hidden){reset();measure();api.appearance(false,prefs.auto)}
-   }catch{}
+   if(e.key!=='dockStyle'||!e.newValue)return
+   try{applyPreferences(JSON.parse(e.newValue),false)}catch{}
  })
  $('panelKey').onclick=()=>switchView(false)
- $('tint').onclick=()=>{
-   prefs.skin=isGlass()?(prefs.skin==='smoke'?'crystal':'smoke'):prefs.skin==='pearl'?prefs.dark:'pearl'
-   style()
- }
  function clock(){
    const d=new Date(),pad=n=>String(n).padStart(2,'0')
    $('clock').textContent=pad(d.getHours())+':'+pad(d.getMinutes())
@@ -361,6 +284,7 @@
  }
  clock();setInterval(clock,15000)
  function reset(){
+   clearTimeout(tipTimer)
    tip.hidden=true
    if(hoverFrame)cancelAnimationFrame(hoverFrame)
    hoverFrame=0;hoverButton=null
@@ -369,7 +293,7 @@
    zoomed.clear()
  }
  function showTip(b){
-   if(popup()||frame||!$('dockNotice').hidden)return
+   if(popup()||$('inbox').open||frame||!$('dockNotice').hidden)return
    const r=b.getBoundingClientRect()
    tip.textContent=b.getAttribute('aria-label')
    tip.hidden=false
@@ -514,27 +438,32 @@
    if(left<0)slide(left,false)
    else if(left+pitch>rail.clientWidth)slide(left+pitch-rail.clientWidth,false)
  }
+ // A quick click must not flash a tooltip just before its menu opens.
  deck.onpointerover=e=>{
-   const b=e.target.closest('button')
-   if(b&&strip.contains(b)&&b.contains?.(e.relatedTarget))return
-   if(b&&!strip.contains(b)){reset();showTip(b)}
-   else reset()
+   const b=e.target.closest('button,[role="button"]')
+   if(b?.contains(e.relatedTarget))return
+   reset()
+   if(b&&!strip.contains(b)&&!b.title&&!b.disabled)
+     tipTimer=setTimeout(()=>{if(b.matches(':hover'))showTip(b)},360)
  }
+ deck.addEventListener('pointerdown',e=>{
+   if(!strip.contains(e.target))reset()
+ })
  deck.onpointerleave=reset
  strip.onpointermove=e=>{
    pointer={x:e.clientX,y:e.clientY}
-   if(dragMove(e)||frame||popup())return
+   if(dragMove(e)||frame||popup()||$('inbox').open)return
    hoverButton=e.target.closest('button')
    if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{
      hoverFrame=0
-     if(!pointer||frame||popup()||bar.hidden||drag?.moved)return
+     if(!pointer||frame||popup()||$('inbox').open||bar.hidden||drag?.moved)return
      magnify(pointer.x)
      const b=hoverButton
      if(b&&(tip.hidden||tip.textContent!==b.getAttribute("aria-label")))showTip(b)
    })
  }
  strip.onpointerleave=()=>{if(drag&&!drag.moved)drag=null;pointer=null;reset()}
- deck.onfocusin=e=>{if(e.target.matches(':focus-visible'))showTip(e.target)}
+ deck.onfocusin=e=>{if(strip.contains(e.target)&&e.target.matches(':focus-visible'))showTip(e.target)}
  deck.onfocusout=reset
  document.addEventListener('keydown',e=>{
    if($('inbox').open||bar.hidden||e.isComposing||e.keyCode===229)return
@@ -545,7 +474,7 @@
    }
    if(e.ctrlKey&&e.key.toLowerCase()==='f'){
      e.preventDefault()
-     if(picker.hidden)settings(true,true)
+     if(picker.hidden)showGroups(true)
      else query.select()
      return
    }
@@ -567,7 +496,7 @@
    }
    if(e.repeat)return
    if(popup()){
-     if(e.key==='Escape'){const trigger=picker.hidden?$('customize'):filter;settings(false);trigger.focus()}
+     if(e.key==='Escape'){showGroups(false);filter.focus()}
      else if(!picker.hidden&&hits.hidden&&['ArrowUp','ArrowDown'].includes(e.key)){
        e.preventDefault()
        const buttons=[...$('groupChoices').children]

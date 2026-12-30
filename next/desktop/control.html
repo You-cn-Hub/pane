@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Pane · 设置终端</title><link rel="stylesheet" href="control.css"><link rel="stylesheet" href="access-ui.css"></head>
+<title>Pane · 设置终端</title><link rel="stylesheet" href="jelly.css"><link rel="stylesheet" href="control.css"><link rel="stylesheet" href="access-ui.css"></head>
 <body>
 <aside>
 <div id="brand"><i></i>Pane <small>设置终端</small></div>
@@ -11,24 +11,25 @@
 <main>
 <header><div><h1 id="heading">外观</h1><p id="subtitle"></p></div><button id="reload">重新载入</button></header>
 <article id="look">
-<div id="scene" aria-label="主题预览">
-<svg viewBox="0 0 700 160" preserveAspectRatio="none"><defs>
-<linearGradient id="sky" x2=".9" y2="1"><stop stop-color="#576cd9"/><stop offset=".56" stop-color="#b1b5fe"/><stop offset="1" stop-color="#f6c8c1"/></linearGradient>
-<linearGradient id="hill" x2="0" y2="1"><stop stop-color="#7176d3"/><stop offset="1" stop-color="#293d91"/></linearGradient>
-</defs><path fill="url(#sky)" d="M0 0H700V160H0Z"/><circle cx="545" cy="64" r="32" fill="#fff3d4"/>
-<path fill="#9395de" d="M0 60Q70 20 190 76T420 80T700 86V160H0Z"/>
-<path fill="url(#hill)" d="M0 66Q90 46 172 90T388 115T700 56V160H0Z"/>
-<path fill="#263773" d="M0 150Q82 88 208 127T400 169T700 91V160H0Z"/></svg>
+<div id="scene" role="img" aria-label="果冻玻璃预览">
+<svg viewBox="0 0 700 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+<linearGradient id="sky" x2=".9" y2="1"><stop class="skyTop"/><stop offset=".72" class="skyMid"/><stop offset="1" class="skyBase"/></linearGradient>
+<linearGradient id="hill" x2="0" y2="1"><stop class="hillTop"/><stop offset="1" class="hillBase"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0H700V190H0Z"/>
+<circle cx="537" cy="59" r="32" class="sun"/>
+<path class="ridge" d="M0 32Q90 19 186 72T412 87T700 67V190H0Z"/>
+<path fill="url(#hill)" d="M0 93Q75 46 181 102T371 109T538 107T700 76V190H0Z"/>
+<path class="shore" d="M0 172Q108 74 216 121T421 157T700 118V190H0Z"/>
+</svg>
 <span>效果预览</span>
-<div id="glass"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="glass" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 </div>
 <div class="group">
-<label>Pane 样式<select id="mode"><option value="glass">玻璃版</option><option value="classic">经典版</option></select></label>
-<label>Dock 主题<select id="skin"><option value="crystal">清透玻璃</option><option value="smoke">烟灰玻璃</option><option value="pearl">珍珠</option><option value="onyx">曜石</option><option value="jade">青玉</option><option value="violet">暮紫</option></select></label>
-<label><span id="opacityLabel">透明度</span><input type="range" id="alpha" min="0" max="100"><output></output></label>
-<label id="blurRow">磨砂强度<input type="range" id="blur" min="0" max="100"><output></output></label>
+<label>透明度<input type="range" id="alpha" min="0" max="100"><output for="alpha"></output></label>
+<label>磨砂强度<input type="range" id="blur" min="0" max="100"><output for="blur"></output></label>
 </div>
-<p>清透与烟灰主题的透明度、磨砂强度会同步到玻璃版 Pane。</p>
+<p>保存后，Pane 和 Dock 会同步更新。</p>
 </article>
 <article id="dock" hidden>
 <h2>尺寸与位置</h2><div class="group">
@@ -39,7 +40,7 @@
 <label>滚动速度<input type="range" id="speed" min="50" max="200" step="10"><output></output></label>
 <label>滑动惯性<input type="range" id="inertia" min="0" max="100" step="5"><output></output></label>
 <label>滚动结束时对齐图标<input type="checkbox" id="snap"></label></div>
-<p>按住 Shift 点击 Dock 齿轮可直接预览和微调外观。</p>
+<p>在「外观」中预览图标大小和玻璃效果。</p>
 </article>
 <article id="pane" hidden>
 <h2>收起与展开</h2><div class="group">
@@ -87,7 +88,7 @@
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>
 <div>从 JSON 恢复配置<button id="load">选择文件</button><input type="file" id="file" accept=".json" hidden></div>
 <div>撤销最近一次配置变更<button id="undo">撤销变更</button></div>
-</div><p>包含主题、Dock 和拖入延迟。不会导出应用列表、悬浮位置、通知或邮箱凭据。</p>
+</div><p>包含玻璃效果、Dock 和拖入延迟。导入旧配置时统一使用果冻玻璃。不会导出应用列表、悬浮位置、通知或邮箱凭据。</p>
 <div id="preview" hidden><pre id="diff"></pre><button id="dockOnly">仅应用 Dock</button> <button id="apply" class="primary">应用配置</button></div>
 </article>
 <article id="tune" hidden>

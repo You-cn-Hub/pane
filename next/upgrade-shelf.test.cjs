@@ -69,7 +69,7 @@ async function test(){
    assert.deepEqual(target.pins().map(r=>r.path),[local,pin])
    const renderer=fs.readFileSync('./desktop/renderer.js','utf8')
    const refreshed={pins:[local,pin],rows:[],added:[],results:[],errors:[]}
-   const context={api:{list:async()=>refreshed},state:{pins:[local]},target:local,busy:false,applications:true,
+   const context={floatKey:'',api:{list:async()=>refreshed},state:{pins:[local]},target:local,busy:false,applications:true,
      selected:new Set(),summary(){},note(){},paint(){},importGroup(){},pruneIcons(){},section(){throw Error('unexpected section change')},
      localStorage:{setItem(k,v){context.saved=v}}}
    const run=require('node:vm').runInNewContext(renderer.slice(renderer.indexOf('async function run(fn)'),renderer.indexOf('function describeDockDrop'))+';run',context)
@@ -77,6 +77,10 @@ async function test(){
    assert.equal(context.target,local)
    assert.equal(context.saved,local)
    assert.equal(context.state,refreshed)
+   context.floatKey='files';context.target=pin
+   await run(context.api.list)
+   assert.equal(context.target,pin)
+   assert.equal(context.saved,local)
    assert.deepEqual(fs.readdirSync(pin),[])
    assert.equal(fs.readFileSync(first,'utf8'),'fixture first')
    assert.equal(fs.readFileSync(second,'utf8'),'fixture second')

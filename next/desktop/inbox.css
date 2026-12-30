@@ -1,41 +1,170 @@
+/* The inline feed and clock flyout share the same lenses, type and controls. */
 #clock,#openInbox{position:relative;cursor:pointer}
-#clock:not([data-unread=""])[data-unread]::after,#openInbox:not([data-unread=""])[data-unread]::after{content:attr(data-unread);position:absolute;right:-.38em;top:-.66em;background:Crimson;color:white;padding:.1em .36em;border-radius:2em;font:bold .69rem/1.25 "Segoe UI";text-shadow:none;box-shadow:0 0 0 .08em Canvas}
-#clock:hover{color:var(--glow)}
-#inbox{height:94vh;padding:1.15em;overflow:hidden;box-shadow:0 .5em 2em #0002;color-scheme:light;--weak:color-mix(in srgb,CanvasText 8%,Canvas);--muted-text:color-mix(in srgb,CanvasText 66%,Canvas)}
-#inbox[open],#inboxFeed{display:flex;flex-direction:column;gap:.75em}
-#inboxFeed,#sourcePage{flex:1;min-height:0}
-#inbox #inboxTitle{font-size:1.3em}
-#inboxTabs{display:flex;gap:.22em;background:var(--weak);border-radius:.8em;padding:.26em}
-#inboxTabs button{flex:1;padding:.48em .25em;border:none;background:transparent}
-#inboxTabs button[aria-pressed=true],#inbox #setupInbox,#inbox #mailBind{background:Highlight;color:HighlightText}
-#inbox :is(small,p,time,#inboxHealth,#winHealth){color:var(--muted-text);font-size:.92em;line-height:1.55;white-space:normal}
-#inboxHealth{min-height:1.6em}
-#inboxQuery{padding:.75em}
-#inboxCount{margin-right:auto}
-#inbox #markVisible{padding:.24em .6em}
-#feedRows,#sourcePage{overflow:auto;scrollbar-width:thin}
-#feedRows button{display:block;text-align:left;width:100%;margin-bottom:.55em;padding:.84em;background:Canvas;color:CanvasText;border-color:var(--weak)}
-#feedRows button:hover{background:var(--weak)}
-#feedRows b{flex:1;min-width:0;font-size:.92em;color:var(--muted-text)}
-#feedRows time{flex:none;font-size:.82em}
-#feedRows strong{font-size:1.07em;letter-spacing:normal;display:block;margin:.25em 0;font-weight:500;overflow-wrap:anywhere}
+:is(#clock,#openInbox)[data-unread]:not([data-unread=""])::after{
+ content:attr(data-unread);position:absolute;right:-.35em;top:-.55em;
+ min-width:1.5em;padding:.1em .35em;border-radius:var(--p-radius);
+ color:var(--j-snow);background:var(--p-warn);box-shadow:0 0 0 .1em var(--j-rim);
+ font:bold var(--p-small)/1.3 "Segoe UI";text-align:center;text-shadow:none;pointer-events:none
+}
+#clock[aria-expanded=true]{background:var(--j-wash);box-shadow:var(--p-lens)}
+#inbox{
+ --inset:inset 0 .06rem .14rem var(--j-line),0 .06rem var(--j-rim);
+ --symbol:"Segoe Fluent Icons","Segoe MDL2 Assets";
+ --pad:calc(var(--j-step) * .5);
+ color:var(--j-ink);color-scheme:light;overflow:hidden
+}
+#inbox[open],#inboxFeed{display:flex;flex-direction:column;gap:var(--j-step)}
+#inbox.fromDock{
+ position:fixed;inset:auto;margin:0;z-index:10;
+ width:min(23rem,calc(100vw - 2 * var(--p-pad)));max-width:none;height:28rem;
+ border-radius:var(--p-radius);background:var(--j-sheen),var(--j-menu);backdrop-filter:blur(var(--pane-softness,1rem));
+ box-shadow:var(--j-edge),var(--j-shadow)
+}
+#inbox.inlineInbox[open]{
+ position:static;inset:auto;width:100%;max-width:none;max-height:none;height:auto;min-height:0;
+ margin:0;padding:0;background:transparent;border:none;box-shadow:none;flex:1;border-radius:0
+}
+#inbox>.line{gap:var(--pad);flex:none}
+#inboxTitle{padding-left:var(--pad);text-shadow:var(--j-text-halo);font-size:var(--p-title);white-space:nowrap}
+#inbox>.line button,#markVisible,#boundAccounts button{
+ font-size:var(--p-sm);padding:.45em .82em;border-radius:var(--p-radius);
+ background:var(--j-sheen),var(--j-glint);white-space:nowrap
+}
+#inbox>.line #closeInbox{width:var(--p-icon);height:var(--p-icon);padding:0;line-height:1}
+#inbox button:enabled:not([aria-disabled=true]):hover{background-color:var(--j-rim)}
+#inboxFeed,#sourcePage,#feedRows,.emptyFeed{min-height:0;flex:1}
+#inboxFeed{overflow:auto;scrollbar-width:thin}
+#inboxTabs{
+ display:flex;flex:none;gap:var(--pad);background:var(--j-ghost);
+ border-radius:var(--p-radius);padding:var(--pad);box-shadow:var(--inset)
+}
+#inboxTabs button{
+ flex:1;padding:.38em var(--pad);border-radius:inherit;
+ background:transparent;border-color:transparent;white-space:nowrap
+}
+#inboxTabs button[aria-pressed=true]{
+ background:var(--j-sheen),var(--j-rim);border-color:var(--j-rim);
+ color:var(--j-action);box-shadow:var(--p-lens);font-weight:650
+}
+.inboxSearch{position:relative;display:flex;align-items:center;flex:none}
+.inboxSearch::before{
+ content:"\E721";position:absolute;left:var(--p-gap);color:var(--j-muted);
+ font:var(--p-font) var(--symbol);pointer-events:none
+}
+#inbox #inboxQuery{
+ width:100%;padding:.65em .8em .65em var(--p-icon);color:var(--j-ink);
+ background:var(--p-seat);box-shadow:var(--inset)
+}
+#inbox :is(#inboxQuery,#bindMail input):focus-visible{
+ outline:thin solid var(--j-line);outline-offset:0;box-shadow:var(--inset),0 0 0 .1em var(--j-line);
+ background-color:var(--j-rim)
+}
+#inboxFeed>.line{padding-left:var(--pad);flex:none}
+#inboxCount{margin-right:auto;color:var(--j-ink);text-shadow:var(--j-text-halo);font-variant-numeric:tabular-nums}
+#markVisible{padding:.26em .7em}
+#markVisible[aria-disabled=true]{color:var(--j-muted);background:var(--j-glint);border-color:transparent;cursor:default}
+#feedRows,#sourcePage,.emptyFeed{
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--j-line) transparent;
+ border-radius:var(--j-curve)
+}
+#feedRows,.emptyFeed{min-height:calc(2 * var(--p-hit))}
+#feedRows:empty{display:none}
+#feedRows button,.emptyFeed,.sourceGroup{
+ border-radius:var(--j-curve);border:thin solid var(--j-rim);
+ background:var(--j-sheen),var(--j-wash);box-shadow:inset 0 .08rem .1rem var(--j-rim),inset 0 -.07rem .14rem var(--j-glint)
+}
+#feedRows button{
+ display:block;width:100%;padding:var(--p-gap);text-align:left;
+ overflow-wrap:anywhere;cursor:default
+}
+#feedRows button+button,.sourceGroup+.sourceGroup{margin-top:var(--j-step)}
+#feedRows button.unread{
+ cursor:pointer;background-color:var(--j-rim);box-shadow:var(--p-lens)
+}
+#inbox #feedRows button.unread:hover{background-color:var(--j-snow)}
+#feedRows .line{gap:var(--j-step)}
+#feedRows .line::before{
+ content:"\EA8F";flex:none;font:var(--p-sm) var(--symbol);color:var(--j-action)
+}
+#feedRows .mail .line::before{content:"\E715"}
+#feedRows b{flex:1;min-width:0;font-weight:500;color:var(--j-muted);font-size:var(--p-sm)}
+#feedRows time{flex:none;font-variant-numeric:tabular-nums}
+#feedRows strong{display:block;margin-top:var(--pad);font-weight:500}
 #feedRows .unread strong{font-weight:700}
-#feedRows .unread b:before{content:"";display:inline-block;vertical-align:middle;margin-right:.45em;width:.6em;height:.6em;border-radius:50%;background:Highlight}
-#feedRows span{white-space:pre-wrap;color:var(--muted-text);font-size:.94em}
-#emptyInbox{text-align:center;margin:auto 1em 0;padding:1em;line-height:1.8}
-#setupInbox{margin:0 auto auto}
-#emptyInbox:not([hidden]):has(+[hidden]){margin-bottom:auto}
-#sourcePage{padding-right:.4em}
-#sourcePage h3{font-size:1.08em;margin:.4em 0 .8em}
-#sourcePage h3:not(:first-child){border-top:thin solid var(--weak);padding-top:1em;margin-top:1em}
-#sourcePage p{margin:.6em 0}
-#bindMail label,#boundAccounts .line{margin:.62em 0}
-#boundAccounts .line>div{flex:1;min-width:0}
-#bindMail input{flex:1;max-width:73%;margin-left:auto}
-#mailBind{width:100%;padding:.65em}
-body:has(main[data-glass=smoke]):not(.classic) #inbox{color-scheme:dark;color:CanvasText;background:Canvas;border-color:ButtonBorder}
-body:has(main[data-glass=smoke]):not(.classic) #inbox :where(button,input){background:ButtonFace;border-color:ButtonBorder;color:CanvasText}
+#feedRows .unread .line::after{
+ content:"";flex:none;width:var(--j-step);height:var(--j-step);border-radius:50%;
+ background:var(--p-positive);box-shadow:0 0 0 .16em var(--j-glint)
+}
+#feedRows span{display:block}
+#feedRows :is(span,small){margin-top:var(--pad)}
+#inbox :is(small:not(#inboxCount),p,span,time,#inboxHealth,#winHealth){
+ color:var(--j-muted);font-size:var(--p-sm);line-height:1.5;white-space:normal
+}
+#inbox #feedRows span{white-space:pre-wrap}
+#inbox #feedRows time{white-space:nowrap;font-size:var(--p-small)}
+#inbox #inboxHealth{
+ flex:none;padding-inline:var(--pad);text-align:center;font-size:var(--p-small);
+ color:var(--j-ink);text-shadow:var(--j-text-halo)
+}
+#inboxHealth:empty{display:none}
+#inbox #inboxHealth.warn{color:var(--p-warn);background:var(--j-rim);border-radius:var(--p-small)}
 
-#inbox.fromDock{position:fixed;inset:auto;margin:0;width:min(368px,calc(100vw - 20px));max-width:none;height:442px;z-index:10;box-shadow:0 3px 8px #12244025;border-radius:19px;background:linear-gradient(145deg,#fff,#eff5fe);color:#192941}
-#clock[aria-expanded=true]{color:var(--glow)}
-#inbox.fromDock #feedRows{min-height:0}
+/* Keep source details and empty states scrollable in the short detached window. */
+.emptyFeed{
+ display:flex;flex-direction:column;align-items:center;gap:var(--j-step);
+ text-align:center;padding:var(--p-gap)
+}
+.emptyFeed::before{
+ content:"\E715";font:var(--p-title) var(--symbol);flex:none;
+ display:grid;place-items:center;margin-top:auto;width:calc(var(--p-icon) * 1.45);aspect-ratio:1;
+ border-radius:var(--j-curve);background:var(--j-sheen),var(--j-glint);
+ box-shadow:var(--j-edge),var(--j-shadow)
+}
+.emptyFeed:has(#setupInbox[hidden]) #emptyInbox,#setupInbox{margin-bottom:auto}
+#emptyInbox{margin:0;max-width:21em}
+#inbox :is(#setupInbox,#mailBind){border-radius:var(--p-radius);background:var(--j-action);color:var(--j-snow)}
+#inbox :is(#setupInbox,#mailBind):hover{background:var(--j-muted)}
+#setupInbox{padding:.53em 1.25em}
+.sourceGroup{padding:var(--p-gap);background-color:var(--p-seat)}
+.sourceGroup h3{display:flex;align-items:center;gap:var(--j-step);font-size:var(--p-font);margin:0 0 var(--j-step)}
+.sourceGroup h3::before{content:"\EA8F";font:var(--p-font) var(--symbol)}
+.sourceGroup+.sourceGroup h3::before{content:"\E715"}
+.sourceGroup label{display:flex;align-items:center;gap:var(--j-step)}
+.sourceGroup>label{cursor:pointer;justify-content:space-between}
+#listenWindows{
+ order:1;appearance:none;margin:0;flex:none;width:var(--p-hit);padding:var(--pad);
+ border-radius:var(--p-radius);box-shadow:var(--inset);background:var(--j-line);cursor:pointer
+}
+#listenWindows::before{
+ content:"";display:block;width:var(--p-font);aspect-ratio:1;border-radius:50%;
+ background:var(--j-snow);box-shadow:var(--p-lens)
+}
+#listenWindows:checked{background:var(--j-action)}
+#listenWindows:checked::before{margin-left:auto}
+.sourceGroup p{margin:var(--j-step) 0}
+.sourceGroup>p:last-child{margin-bottom:0}
+#boundAccounts .line{padding-block:var(--j-step);border-top:thin solid var(--j-line)}
+#boundAccounts .line>div{flex:1;min-width:0}
+#bindMail label{margin-top:var(--j-step);font-size:var(--p-sm)}
+#bindMail input{width:70%;margin-left:auto;background:var(--p-seat);box-shadow:var(--inset)}
+#mailBind{width:100%;padding:var(--p-gap)}
+@media (prefers-reduced-motion:no-preference){
+ #inbox button{transition:var(--j-press)}
+ #inbox button:enabled:active{scale:.965;transition-duration:.07s}
+ #inbox #feedRows button.unread:active{scale:.99}
+ #inbox button[aria-disabled=true]:active{scale:1}
+}
+@media (max-height:26rem){
+ #inbox[open],#inboxFeed{gap:var(--pad)}
+ .emptyFeed::before{display:none}
+ .emptyFeed strong{margin-top:auto}
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+ #inbox.fromDock{background:Canvas;color:CanvasText;box-shadow:none}
+}
+@media (forced-colors:active){
+ #listenWindows{appearance:auto}
+ #listenWindows::before{display:none}
+ #inboxTabs button[aria-pressed=true]{outline:var(--p-outline) solid Highlight}
+ #feedRows .unread .line::after{background:Highlight;forced-color-adjust:none}
+}

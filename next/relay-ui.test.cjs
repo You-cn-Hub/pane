@@ -16,7 +16,7 @@ async function test(){
      page.on('pageerror',e=>errors.push(e))
      await page.route('**/*',route=>{
        const name=new URL(route.request().url()).pathname.slice(1)
-       if(/^(index|control)\.html$|^(control|agent)\.js$|^[a-z-]+\.css$/.test(name))
+       if(/^(index|control)\.html$|^(control|agent|endpoint)\.js$|^[a-z-]+\.css$/.test(name))
          return route.fulfill({path:__dirname+'/desktop/'+name})
        return route.fulfill({body:'',contentType:'text/javascript'})
      })

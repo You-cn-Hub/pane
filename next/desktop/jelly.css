@@ -1,0 +1,49 @@
+/* Shared optics for Pane, the Dock and the settings preview. Keep type opaque. */
+:root{
+ --j-ink:#182029;
+ --j-muted:#4a5560;
+ --j-snow:#fff;
+ --j-action:#232d37;
+ --j-rim:rgb(255 255 255 / .88);
+ --j-wash:rgb(255 255 255 / .58);
+ --j-line:rgb(24 32 41 / .13);
+ --j-glint:rgb(255 255 255 / .38);
+ --j-ghost:rgb(24 32 41 / .07);
+ --j-menu:color-mix(in srgb,var(--j-snow) 73%,transparent);
+ --j-float:rgb(255 255 255 / .93);
+ --j-edge:inset 0 2px 1px var(--j-snow),inset 2px 0 2px var(--j-wash),
+   inset -2px -3px 2px var(--j-glint),inset 0 -1px 0 var(--j-rim),
+   inset 0 0 0 3px var(--j-ghost),inset 0 0 10px var(--j-wash);
+ --j-sheen:radial-gradient(ellipse 76% 105% at 16% -68%,var(--j-rim),transparent 95%),
+   linear-gradient(122deg,var(--j-glint),transparent 27%,transparent 78%,var(--j-glint));
+ --j-shadow:0 .48rem 1.3rem rgb(24 32 41 / .11),0 .08rem .2rem var(--j-line);
+ --j-text-halo:0 1px 1px var(--j-rim),0 0 .42em var(--j-wash);
+ --j-spring:cubic-bezier(.23,1.47,.34,1);
+ --j-press:scale .26s var(--j-spring),background-color .16s ease,color .16s ease;
+ --j-step:.5rem;
+ --j-curve:.92rem;
+}
+
+/* Let Chromium anchor single-choice pickers to the field, with native keyboard behaviour. */
+@supports (appearance:base-select){
+ select:not([multiple]):not([size]),::picker(select){appearance:base-select}
+ ::picker(select){
+   color:var(--j-ink);background:var(--j-sheen),var(--j-float);padding:var(--j-step);
+   border:thin solid var(--j-rim);border-radius:var(--j-curve);
+   box-shadow:var(--j-edge),var(--j-shadow);margin-block:.28rem;
+   max-inline-size:calc(100vw - 2rem);max-block-size:min(18rem,60vh);overflow:auto
+ }
+ select:not([multiple]):not([size]) option{
+   border-radius:var(--j-step);padding:.48em .7em;white-space:normal;overflow-wrap:anywhere
+ }
+ select:not([multiple]):not([size]) option:is(:hover,:focus-visible,:checked){
+   color:var(--j-ink);background:var(--j-ghost)
+ }
+ @media(prefers-reduced-motion:no-preference){
+   select:open::picker(select){animation:picker-in .2s cubic-bezier(.2,.72,.32,1);transform-origin:50% 0}
+   @keyframes picker-in{from{opacity:.56;transform:scale(.96,.88)}}
+ }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ :root{--j-menu:Canvas;--j-float:Canvas}
+}

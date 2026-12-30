@@ -5,7 +5,7 @@ async function test(){
  const home=require('fs').mkdtempSync(require('path').join(require('os').tmpdir(),'_pane-mcp-'))
  const row={id:1,name:'A',source:'private',kind:'exe',args:''}
  let prefs={mode:'glass',delay:160,edge:{auto:false,snap:true,size:40},
-   dock:{skin:'smoke',dark:'smoke',size:44,alpha:20,blur:45,auto:true,snap:false,speed:100,inertia:45}}
+   dock:{skin:'crystal',dark:'crystal',size:44,alpha:20,blur:45,auto:true,snap:false,speed:100,inertia:45}}
  let launches=0,block=null
  const opts={home,port:0,apps:{list:()=>[row,{...row,id:2}],get:id=>id===1?row:id===2?{...row,id}:null},
    preferences:async v=>{if(v&&block)throw Object.assign(Error('hidden'),{code:block});return v?(prefs=v):prefs},mode:()=>'Pane',launch:()=>launches++,unread:()=>[{title:'x',body:'private'},{title:'private',read:true}],
@@ -55,6 +55,8 @@ async function test(){
    const before=await unpack({action:'read'})
    const settings={...before.settings,delay:500}
    const change={action:'apply',revision:before.revision,settings}
+   assert((await tune({...change,settings:{...settings,mode:'classic'}})).isError)
+   assert((await tune({...change,settings:{...settings,dock:{...settings.dock,skin:'jade'}}})).isError)
    assert((await tune({...change,settings:{...settings,pins:[]}})).isError)
    assert((await tune({...change,settings:{...settings,edge:{...settings.edge,size:99}}})).isError)
    for(block of ['DOCK_DRAFT','CONTROL_DRAFT']){
