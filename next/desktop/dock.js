@@ -401,15 +401,51 @@
    pointer={x:e.clientX,y:e.clientY}
    slide(raw*unit*prefs.speed/100,true,prefs.snap)
  },{passive:false})
- let drag=null,blockClick=false,nextSwitch=0
+ let drag=null,blockClick=false,nextSwitch=0,sortIndex=null
  strip.onpointerdown=e=>{
    if(e.button!==0||!e.isPrimary||busy||popup())return
    blockClick=false
+   if(e.altKey){
+     blockClick=true
+     e.preventDefault()
+     if(activeId!==0){notifyImport('切到全部应用后再按 Alt 拖动排序');return}
+     const source=e.target.closest('button')
+     const row=visibleRows[Array.from(strip.children).indexOf(source)]
+     if(!row||visibleRows.length<2)return
+     cancelAnimationFrame(frame);frame=0;reset()
+     motion.drag(offset)
+     drag={id:e.pointerId,source,row,moved:true}
+     source.classList.add('sorting')
+     rail.classList.add('dragging')
+     strip.setPointerCapture(e.pointerId)
+     return
+   }
    if(strip.children.length===1)return
    drag={id:e.pointerId,start:e.clientX,x:e.clientX,time:performance.now(),velocity:0,moved:false}
  }
+ function clearMark(gesture){
+   gesture.mark?.classList.remove('insertLeft','insertRight')
+   gesture.mark=null
+ }
+ function sortTarget(e,gesture){
+   clearMark(gesture)
+   const box=rail.getBoundingClientRect()
+   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)return
+   for(const [i,b] of Array.from(strip.children).entries()){
+     const rect=b.getBoundingClientRect()
+     if(e.clientX<rect.left||e.clientX>=rect.right)continue
+     const row=visibleRows[i]
+     if(!row||row.id===gesture.row.id)return
+     if(row.favorite!==gesture.row.favorite)return {invalid:true}
+     const after=e.clientX>=(rect.left+rect.right)/2
+     b.classList.add(after?'insertRight':'insertLeft')
+     gesture.mark=b
+     return {id:row.id,after}
+   }
+ }
  function dragMove(e){
    if(!drag||drag.id!==e.pointerId)return false
+   if(drag.source){sortTarget(e,drag);return true}
    if(!drag.moved){
      if(Math.abs(e.clientX-drag.start)<6)return false
      drag.moved=blockClick=true
@@ -434,9 +470,24 @@
    const gesture=drag;drag=null
    if(!gesture.moved)return
    rail.classList.remove('dragging')
+   if(gesture.source){
+     gesture.source.classList.remove('sorting')
+     const target=e.type==='pointerup'&&gesture.source.isConnected&&!busy&&!popup()&&sortTarget(e,gesture)
+     clearMark(gesture)
+     if(target?.invalid)notifyImport('星标和普通应用分区排序')
+     else if(target){
+       sortIndex=prefs.snap?Math.round(offset/pitch):offset/pitch
+       run(()=>api.move(gesture.row.id,target.id,target.after))
+     }
+     return
+   }
    const velocity=e.type==='pointerup'&&!reduced.matches&&performance.now()-gesture.time<75?gesture.velocity:0
    slide(Math.max(-pitch*5,Math.min(pitch*5,velocity*prefs.inertia*2)),false,prefs.snap)
  }
+ function abortSort(){
+   if(drag?.source)finish({pointerId:drag.id,type:'pointercancel'})
+ }
+ window.addEventListener('blur',abortSort)
  window.addEventListener('pointerup',finish,true)
  window.addEventListener('pointercancel',finish,true)
  strip.onlostpointercapture=finish
@@ -479,6 +530,7 @@
  deck.onfocusout=reset
  document.addEventListener('keydown',e=>{
    if($('inbox').open||bar.hidden||e.isComposing||e.keyCode===229)return
+   if(drag?.source&&e.key==='Escape'){e.preventDefault();abortSort();return}
    if(e.key==='F5'){
      e.preventDefault()
      if(!e.repeat&&!busy&&!drag&&!popup())$('reload').click()
@@ -537,6 +589,7 @@
    slide(target*pitch-offset,false)
  })
  window.drawDock=()=>{
+   abortSort()
    if(bar.hidden||!state.apps)return
    reset()
    const {choices,active,index,fraction}=paneGroups.view(state.apps,state.groups,activeId,anchors)
@@ -560,7 +613,7 @@
      b.classList.toggle('pinned',!!a.favorite)
      b.append(appIcon(a))
      b.onclick=e=>run(()=>api.access(a.id,a.exe&&e?.ctrlKey?'manageWindow':e?.shiftKey?'newApp':'launchApp'))
-     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Ctrl + 单击管理窗口，Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
+     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Alt + 拖动排序，Ctrl + 单击管理窗口，Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
      b.oncontextmenu=e=>{
        e.preventDefault()
        if(busy||popup()||drag?.moved)return
@@ -579,7 +632,9 @@
      add.setAttribute('aria-label',label)
      add.append(element('span','＋','appIcon'));add.onclick=addApps;strip.append(add)
    }
-   measure(index+(prefs.snap?0:fraction))
+   if(sortIndex!==null&&activeId===0){measure(sortIndex);remember()}
+   else measure(index+(prefs.snap?0:fraction))
+   sortIndex=null
  }
  window.addEventListener('resize',()=>{pointer=null;reset();measure()})
 

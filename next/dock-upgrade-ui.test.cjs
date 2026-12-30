@@ -78,6 +78,28 @@ async function test(){
    assert.equal(await page.locator('#dockQuery').inputValue(),'')
    await page.keyboard.press('Escape')
    assert(await page.locator('#dockGroups').isHidden())
+   await page.evaluate(()=>{
+     window.moves=[]
+     window.run=fn=>fn()
+     api.move=(...args)=>moves.push(args)
+     api.access=()=>moves.push('launched')
+   })
+   const icons=page.locator('#launchers button')
+   const dragIcon=async(cancel,ratio)=>{
+     const a=await icons.nth(0).boundingBox(),b=await icons.nth(2).boundingBox()
+     await page.mouse.move(a.x+a.width/2,a.y+a.height/2)
+     await page.keyboard.down('Alt')
+     await page.mouse.down()
+     await page.mouse.move(b.x+b.width*ratio,b.y+b.height/2,{steps:8})
+     if(cancel)await page.keyboard.press('Escape')
+     await page.mouse.up()
+     await page.keyboard.up('Alt')
+   }
+   await dragIcon(true,.7)
+   await dragIcon(false,.7)
+   await dragIcon(false,.25)
+   assert.deepEqual(await page.evaluate(()=>moves),[[1,3,true],[1,3,false]])
+   console.log('PASS real Chromium Alt-drag left/right ordering, Escape cancellation and suppressed launches')
    await page.evaluate(()=>{state.apps=[];window.drawDock()})
    await page.setViewportSize({width:974,height:198})
    console.log('PASS Dock origin, result list height, two-stage Escape and animation')

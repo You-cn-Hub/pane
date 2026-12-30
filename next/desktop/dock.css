@@ -73,6 +73,9 @@
 #rail:not(.dragging) #launchers button:hover .appIcon{pointer-events:auto}
 #launchers .appIcon img{pointer-events:none;-webkit-user-drag:none}
 #rail.dragging #launchers button{cursor:grabbing}
+#launchers button.sorting{opacity:.55}
+#launchers button.insertLeft{box-shadow:inset .2em 0 var(--glow)}
+#launchers button.insertRight{box-shadow:inset -.2em 0 var(--glow)}
 #launchers{width:max-content;will-change:transform}
 #deck button:disabled{opacity:.32;cursor:default}
 #deck #customize{font:21px "Segoe UI Symbol";width:32px}
