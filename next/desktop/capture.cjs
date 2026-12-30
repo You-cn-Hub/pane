@@ -1,9 +1,13 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const {randomUUID}=require('node:crypto')
-function inspect(file){
+function allowed(file){
  if(!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.md'||file.startsWith('\\\\')||
-    file.slice(2).includes(':')||file.split(/[\\/]/).some(part=>/^([.]|AGENTS\.md$|10-原始源$|90-归档$|00-摩羯$|附件$|ChatHistory$|wiki$)/i.test(part)))throw Error('请选择可编辑的本地 Markdown 笔记')
+    file.slice(2).includes(':')||file.split(/[\\/]/).some(part=>/^([.]|AGENTS\.md$|10-原始源$|90-归档$|00-摩羯$|附件$|ChatHistory$|wiki$)/i.test(part)))return false
+ return true
+}
+function inspect(file){
+ if(!allowed(file))throw Error('请选择可编辑的本地 Markdown 笔记')
  const stat=fs.lstatSync(file,{bigint:true})
  if(!stat.isFile()||stat.nlink!==1n||stat.size>8388608n||fs.realpathSync.native(file).toLowerCase()!==file.toLowerCase())throw Error('需要普通文件，最大 8 MB，不能通过链接写入')
  return stat
@@ -38,3 +42,4 @@ async function capture(file,text,confirm){
  return {name:path.basename(file),backup:path.basename(backup)}
 }
 module.exports=capture
+capture.allowed=allowed

@@ -129,6 +129,7 @@ function icon(){
  }
  return nativeImage.createFromBitmap(data,{width:32,height:32})
 }
+const vault=require('./vault.cjs')()
 let pendingScan,scanId=0
 async function handle(event,msg){
  if(event.senderFrame!==win.webContents.mainFrame)throw Error('无效窗口')
@@ -177,10 +178,17 @@ async function handle(event,msg){
  }else if(op==='cancelScan'){
    if(token===scanId)pendingScan=null
    return null
+ }else if(op==='pickVault'){
+   picking=true
+   try{
+     const picker=await dialog.showOpenDialog(win,{title:'选择笔记目录 · 仅读取文件名',properties:['openDirectory','dontAddToRecent']})
+     if(picker.canceled||!picker.filePaths.length)return {canceled:true}
+     return await vault.scan(picker.filePaths[0])
+   }finally{picking=false}
  }else if(op==='captureNote'){
    picking=true
    try{
-     const picker=await dialog.showOpenDialog(win,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
+     const picker=msg.noteId!==undefined?{filePaths:[vault.resolve(msg.noteId)]}:await dialog.showOpenDialog(win,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
      if(picker.canceled||!picker.filePaths.length)return {canceled:true}
      return await require('./capture.cjs')(picker.filePaths[0],msg.text,async(file,text,backup)=>{
        const answer=await dialog.showMessageBox(win,{type:'question',message:'追加到这篇笔记末尾？',
@@ -563,11 +571,18 @@ else{
            return ok
          })()`)
          if(!sceneOk)throw Error('Scene selection')
-         const noteOk=await win.webContents.executeJavaScript(`(()=>{
+         const noteOk=await win.webContents.executeJavaScript(`(async()=>{
            $('quickNote').click()
            $('noteDraft').value='sample'
            $('noteDraft').dispatchEvent(new Event('input'))
-           const ok=$('noteBox').open&&!$('noteSave').disabled
+           const original=api.pickVault
+           const visible=$('noteBox').open&&!$('noteSave').disabled&&typeof original==='function'
+           vaultData={label:'demo',rows:[{id:'a',name:'设计.md'},{id:'b',name:'other.md'}]}
+           $('vaultQuery').value='设计'
+           $('vaultQuery').dispatchEvent(new Event('input'))
+           $('vaultResults').value='a'
+           $('vaultResults').dispatchEvent(new Event('change'))
+           const ok=visible&&$('vaultResults').options.length===2&&$('noteSave').textContent.includes('核对')
            $('noteCancel').click()
            return ok
          })()`)

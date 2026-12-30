@@ -238,17 +238,48 @@ $('quickNote').onclick=()=>{
 draftNote.oninput=()=>{saveNote.disabled=!draftNote.value.trim();$('noteStatus').textContent=draftNote.value.length+' / 4000'}
 $('noteCancel').onclick=()=>noteBox.close()
 noteBox.oncancel=e=>{if(busy)e.preventDefault()}
-noteBox.onclose=()=>{draftNote.value='';draftNote.oninput()}
+const vaultPick=$('vaultPick'),vaultQuery=$('vaultQuery'),vaultResults=$('vaultResults')
+let vaultData
+function filterNotes(){
+ if(!vaultData)return
+ const query=vaultQuery.value.trim().toLowerCase().replaceAll('/','\\')
+ const found=vaultData.rows.filter(r=>r.name.toLowerCase().includes(query))
+ vaultResults.replaceChildren(new Option('未选目标 · 手动选文件',''),...found.slice(0,80).map(r=>new Option(r.name,r.id)))
+ $('vaultStatus').textContent=vaultData.label+' · '+found.length+' 篇'+(found.length>80?'，显示前 80 篇':'')+(vaultData.partial?' · 目录未扫全':'')
+ vaultResults.onchange()
+}
+vaultResults.onchange=()=>{saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
+vaultQuery.oninput=filterNotes
+function setNoteBusy(value){
+ busy=draftNote.disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
+ saveNote.disabled=value||!draftNote.value.trim()
+}
+vaultPick.onclick=async()=>{
+ if(busy)return
+ setNoteBusy(true)
+ vaultPick.textContent='读取中…'
+ try{
+   const data=await api.pickVault()
+   if(data.canceled)return
+   vaultData=data
+   vaultQuery.value=''
+   $('vaultSearch').hidden=false
+   filterNotes()
+   $('noteStatus').textContent=''
+ }catch(e){$('noteStatus').textContent=e.message}
+ finally{setNoteBusy(false);vaultPick.textContent=vaultData?'重选目录…':'选库检索…';if(vaultData)vaultQuery.focus()}
+}
+noteBox.onclose=()=>{draftNote.value='';draftNote.oninput();vaultQuery.value='';filterNotes()}
 saveNote.onclick=async()=>{
  if(busy||!draftNote.value.trim())return
- busy=draftNote.disabled=saveNote.disabled=$('noteCancel').disabled=true
+ setNoteBusy(true)
  try{
-   const result=await api.captureNote(draftNote.value)
+   const result=await api.captureNote(draftNote.value,vaultResults.value||undefined)
    if(result.canceled){$('noteStatus').textContent='未写入，已保留输入内容';return}
    noteBox.close()
    note('已追加到 '+result.name+' · 备份 '+result.backup)
  }catch(e){$('noteStatus').textContent=e.message}
- finally{busy=draftNote.disabled=$('noteCancel').disabled=false;saveNote.disabled=!draftNote.value.trim()}
+ finally{setNoteBusy(false)}
 }
 $('scene').onclick=()=>{
  if(busy)return

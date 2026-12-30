@@ -167,6 +167,7 @@ body main #imports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 
 #noteDraft{box-sizing:border-box;width:100%;resize:vertical;border:thin solid currentColor;border-radius:.6em;padding:.7em;font:inherit}
 #noteStatus,#sceneInfo{overflow-wrap:anywhere}
+#vaultSearch>* ,#noteDraft{box-sizing:border-box;width:100%}
 #noteBox .line{justify-content:flex-end}
 #sceneBox[open]{display:flex;flex-direction:column;gap:.8em}
 #sceneList{overflow:auto;min-height:3em}
