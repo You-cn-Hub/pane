@@ -1,4 +1,21 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
+// Keep clipboard access in the isolated preload. No renderer-callable read method.
+window.addEventListener('DOMContentLoaded',()=>{
+ const dialog=document.getElementById('noteBox')
+ if(!dialog)return
+ let serial=0
+ dialog.addEventListener('close',()=>{serial++})
+ for(const id of ['clipText','clipLink']){
+   document.getElementById(id).addEventListener('click',async event=>{
+     if(!event.isTrusted||!dialog.open||!document.hasFocus()||event.currentTarget.disabled)return
+     const ticket=++serial
+     let data
+     try{data=await ipcRenderer.invoke('note-clipboard')}catch{data={error:'无法读取，请用 Ctrl + V 粘贴'}}
+     if(ticket!==serial||!dialog.open||!document.hasFocus())return
+     dialog.dispatchEvent(new CustomEvent('note-clip',{detail:JSON.stringify({...data,link:id==='clipLink'})}))
+   })
+ }
+})
 const call=(op,data={})=>ipcRenderer.invoke('pane',{op,...data})
 contextBridge.exposeInMainWorld('pane',{
  openControl:()=>ipcRenderer.send('control-open'),

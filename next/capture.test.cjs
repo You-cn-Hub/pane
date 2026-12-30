@@ -1,5 +1,22 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const capture=require('./desktop/capture.cjs')
+{
+ const src=fs.readFileSync('desktop/renderer.js','utf8')
+ const draftNote={value:'draft',setRangeText(t){this.value+=t},focus(){},oninput(){}}
+ const noteBox={open:true},status={}
+ const add=require('node:vm').runInNewContext(src.slice(src.indexOf('function appendClip('),src.indexOf("noteBox.addEventListener('note-clip'"))+';appendClip',{URL,draftNote,noteBox,busy:false,$:()=>status})
+ for(const text of ['javascript:alert(1)','file:///C:/','https://user:pass@example.com','https://one.test https://two.test'])add({text,link:true})
+ assert.equal(draftNote.value,'draft')
+ add({text:'https://example.test/a?q=secret#abc',link:true})
+ assert.equal(draftNote.value,'draft\n<https://example.test/a>')
+ add({text:'x'.repeat(4000)})
+ assert.match(status.textContent,/4000/)
+ for(let i=0;i<2;i++)add({text:'one\r\ntwo'})
+ noteBox.open=false
+ add({text:'late'})
+ assert.equal(draftNote.value,'draft\n<https://example.test/a>\none\ntwo')
+ console.log('PASS manual capture preserves draft, drops query and fragment, rejects credentials, duplicates and late updates')
+}
 ;(async()=>{
  const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'Pane note ')))
  const note=path.join(home,'测试 笔记.md'),old='保留原文\r\n'

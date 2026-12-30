@@ -257,6 +257,32 @@ $('quickNote').onclick=()=>{
  draftNote.focus()
 }
 draftNote.oninput=()=>{saveNote.disabled=!draftNote.value.trim();$('noteStatus').textContent=draftNote.value.length+' / 4000'}
+function appendClip({text,link,error}){
+ if(busy||!noteBox.open)return
+ const warn=message=>{$('noteStatus').textContent=message}
+ if(error)return warn(error)
+ if(typeof text!=='string'||!text.trim()||text.includes('\0'))return warn('没有可用的剪贴板文字')
+ let value=text.replace(/\r\n?/g,'\n')
+ if(link){
+   try{
+     const raw=value.trim()
+     if(!/^https?:\/\//i.test(raw)||/[\s<>\\]/.test(raw))throw Error()
+     const url=new URL(raw)
+     if(url.username||url.password)throw Error()
+     url.search=url.hash=''
+     value='<'+url.href+'>'
+   }catch{return warn('需要一条不含账号密码的 HTTP 或 HTTPS 网址')}
+ }
+ const old=draftNote.value
+ if(old===value||old.endsWith('\n'+value))return warn('草稿末尾已有相同内容')
+ const addition=(old&&!old.endsWith('\n')?'\n':'')+value
+ if(old.length+addition.length>4000)return warn('合并后超过 4000 字，草稿未改动')
+ draftNote.setRangeText(addition,old.length,old.length,'end')
+ draftNote.oninput()
+ draftNote.focus()
+ if(link)warn('已去掉查询参数和片段，请核对链接是否完整')
+}
+noteBox.addEventListener('note-clip',event=>appendClip(JSON.parse(event.detail)))
 $('noteCancel').onclick=()=>noteBox.close()
 noteBox.oncancel=e=>{if(busy)e.preventDefault()}
 const vaultPick=$('vaultPick'),vaultQuery=$('vaultQuery'),vaultResults=$('vaultResults')
@@ -272,7 +298,7 @@ function filterNotes(){
 vaultResults.onchange=()=>{saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
 vaultQuery.oninput=filterNotes
 function setNoteBusy(value){
- busy=draftNote.disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
+ busy=$('clipText').disabled=$('clipLink').disabled=draftNote.disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
  saveNote.disabled=value||!draftNote.value.trim()
 }
 vaultPick.onclick=async()=>{

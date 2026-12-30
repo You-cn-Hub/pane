@@ -447,6 +447,14 @@ else{
      if(action!=='list'&&(welcome||picking||core.busy()))throw Error('请先完成当前操作')
      return floats.action(action,key,atCursor,child)
    })
+   ipcMain.handle('note-clipboard',e=>{
+     const child=floats.source(e)
+     if(quitting||picking||!e.sender.isFocused()||
+        (e.senderFrame!==win.webContents.mainFrame&&child?.key!=='files'))throw Error('请先打开文件页的记笔记窗口')
+     const text=process.argv.includes('--pane-self-test')?'https://example.test/fixture?q=private#part':require('electron').clipboard.readText()
+     if(text.length>4000)return {error:'剪贴板超过 4000 字，请手动选取需要的部分'}
+     return {text}
+   })
    let lastState,promptOwner
    ipcMain.handle('pane',async(e,msg)=>{
      const bar=fromBar(e),child=floats.source(e)
@@ -713,8 +721,13 @@ else{
            return ok
          })()`)
          if(!sceneOk)throw Error('Scene selection')
+         win.focus()
+         await win.webContents.executeJavaScript("$('quickNote').click();$('clipLink').focus()")
+         await expectUI(win,"document.activeElement===$('clipLink')&&document.hasFocus()",'Note focus')
+         const point=await win.webContents.executeJavaScript("(()=>{const b=$('clipLink').getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}})()")
+         for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1})
+         await expectUI(win,"$('noteDraft').value==='<https://example.test/fixture>'",'Trusted link capture')
          const noteOk=await win.webContents.executeJavaScript(`(async()=>{
-           $('quickNote').click()
            $('noteDraft').value='sample'
            $('noteDraft').dispatchEvent(new Event('input'))
            const original=api.pickVault
