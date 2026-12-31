@@ -568,7 +568,8 @@ else{
      showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
    },webChanged,checkUpdate)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
-   inbox=require('./inbox.cjs').create({dir:inboxHome,safeStorage:require('electron').safeStorage,onChange:s=>{
+   const messaging=require('./inbox.cjs')
+   inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{
      if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)
    }})
    ipcMain.handle('inbox',async(e,op,value)=>{

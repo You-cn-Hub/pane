@@ -132,11 +132,13 @@
 .sourceGroup label{display:flex;align-items:center;gap:var(--j-step)}
 .sourceGroup>label{cursor:pointer;justify-content:space-between}
 #listenWindows{
- order:1;appearance:none;margin:0;flex:none;width:var(--p-hit);padding:var(--pad);
+ --knob:var(--p-font);--gap:calc(var(--j-step) / 3);
+ order:1;appearance:none;margin:0;flex:none;display:flex;align-items:center;
+ width:var(--p-hit);height:calc(var(--knob) + 2 * var(--gap));padding:0 var(--gap);border:0;
  border-radius:var(--p-radius);box-shadow:var(--inset);background:var(--j-line);cursor:pointer
 }
 #listenWindows::before{
- content:"";display:block;width:var(--p-font);aspect-ratio:1;border-radius:50%;
+ content:"";display:block;flex:none;width:var(--knob);height:var(--knob);border-radius:50%;
  background:var(--j-snow);box-shadow:var(--p-lens)
 }
 #listenWindows:checked{background:var(--j-action)}
@@ -147,7 +149,7 @@
 #boundAccounts .line>div{flex:1;min-width:0}
 #bindMail label{margin-top:var(--j-step);font-size:var(--p-sm)}
 #bindMail input{width:70%;margin-left:auto;background:var(--p-seat);box-shadow:var(--inset)}
-#mailBind{width:100%;padding:var(--p-gap)}
+#mailBind{width:100%;padding:var(--p-gap);display:flex;align-items:center;justify-content:center;text-align:center}
 @media (prefers-reduced-motion:no-preference){
  #inbox button{transition:var(--j-press)}
  #inbox button:enabled:active{scale:.965;transition-duration:.07s}
@@ -163,7 +165,7 @@
  #inbox.fromDock{background:Canvas;color:CanvasText;box-shadow:none}
 }
 @media (forced-colors:active){
- #listenWindows{appearance:auto}
+ #listenWindows{appearance:auto;width:var(--p-pad);height:var(--p-pad);padding:0;display:inline-block}
  #listenWindows::before{display:none}
  #inboxTabs button[aria-pressed=true]{outline:var(--p-outline) solid Highlight}
  #feedRows .unread .line::after{background:Highlight;forced-color-adjust:none}

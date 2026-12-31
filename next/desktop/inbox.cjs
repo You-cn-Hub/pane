@@ -40,12 +40,22 @@ async function mail(a,Client=require('imapflow').ImapFlow){
    return await Promise.race([read(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),30000)})])
  }finally{clearTimeout(timer);client.close()}
 }
-function create({dir,safeStorage,onChange=()=>{},local=windows,fetchMail=mail,now=Date.now}){
- const file=path.join(dir,'sources.bin')
+function windowsStorage(){
+ const run=(op,input)=>{
+   const result=require('node:child_process').spawnSync(path.join(__dirname,'InboxStorage.exe'),[op],
+     {windowsHide:true,shell:false,timeout:4000,input,maxBuffer:1024*1024})
+   if(result.status!==0||!result.stdout?.length)throw Error('无法使用 Windows 用户加密存储')
+   return result.stdout
+ }
+ return {encryptString:text=>run('save',Buffer.from(text)),decryptString:bytes=>run('load',bytes).toString('utf8'),isEncryptionAvailable:()=>true}
+}
+function create({dir,safeStorage,legacy,onChange=()=>{},local=windows,fetchMail=mail,now=Date.now}){
+ const file=path.join(dir,legacy?'sources.user.bin':'sources.bin')
+ const source=legacy&&!fs.existsSync(file)?path.join(dir,'sources.bin'):file
  let prefs={local:false,accounts:[],read:[]},locked=false,closed=false,editing=false
- if(fs.existsSync(file)){
+ if(fs.existsSync(source)){
    try{
-     const p=JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))
+     const p=JSON.parse((source===file?safeStorage:legacy).decryptString(fs.readFileSync(source)))
      if(!Array.isArray(p.read)||!Array.isArray(p.accounts)||typeof p.local!=='boolean')throw Error()
      prefs={local:p.local,accounts:p.accounts.map(account),read:p.read}
    }catch{locked=true}
@@ -53,10 +63,15 @@ function create({dir,safeStorage,onChange=()=>{},local=windows,fetchMail=mail,no
  function save(next){
    if(locked||!safeStorage.isEncryptionAvailable())throw Error('无法使用本机加密存储，未保存更改')
    fs.mkdirSync(dir,{recursive:true})
-   const tmp=file+'.new'
-   fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify(next)))
+   const tmp=file+'.'+crypto.randomUUID()+'.new'
+   fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify(next)),{flag:'wx'})
    fs.renameSync(tmp,file)
    prefs=next
+ }
+ // Upgrade only after the old profile successfully opened and validated the source.
+ if(source!==file&&!locked&&fs.existsSync(source)){
+   try{fs.writeFileSync(file,safeStorage.encryptString(JSON.stringify(prefs)),{flag:'wx'})}
+   catch{locked=true;prefs={local:false,accounts:[],read:[]}}
  }
  const feeds=new Map(),jobs=new Map()
  function active(id){return id==='windows'?prefs.local:prefs.accounts.some(a=>a.id===id)}
@@ -128,4 +143,4 @@ function create({dir,safeStorage,onChange=()=>{},local=windows,fetchMail=mail,no
  }
  return {action,refresh,close(){closed=true;feeds.clear();jobs.clear()}}
 }
-module.exports={create,account,mail}
+module.exports={create,account,mail,windowsStorage}

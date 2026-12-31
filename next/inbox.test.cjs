@@ -5,6 +5,26 @@ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pane-inbox-test-
 const safeStorage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse(),decryptString:b=>Buffer.from(b).reverse().toString()}
 const a={email:'demo@example.test',host:'mail.example.test',pass:'local-test-only'}
 async function test(){
+ if(process.platform==='win32'){
+   const storage=require('./desktop/inbox.cjs').windowsStorage()
+   const folder=fs.mkdtempSync(path.join(dir,'profile-'))
+   const old=path.join(folder,'sources.bin'),user=path.join(folder,'sources.user.bin')
+   const fixture=safeStorage.encryptString(JSON.stringify({local:true,accounts:[a],read:[]}))
+   fs.writeFileSync(old,fixture)
+   const wrong={decryptString(){throw Error('profile changed')}}
+   const load=legacy=>create({dir:folder,safeStorage:storage,legacy}).action('list')
+   assert.equal((await load(wrong)).locked,true)
+   assert(!fs.existsSync(user))
+   assert.equal((await load(safeStorage)).locked,false)
+   assert.deepEqual(fs.readFileSync(old),fixture)
+   assert(!fs.readFileSync(user).includes(a.pass))
+   const result=await load(wrong)
+   assert(result.local&&result.accounts.length===1&&!result.locked)
+   fs.writeFileSync(user,'bad')
+   assert((await load(safeStorage)).locked)
+   assert.equal(fs.readFileSync(user,'utf8'),'bad')
+   console.log('PASS Windows user storage survives a profile change and preserves unreadable inputs')
+ }
  let localCalls=0,mailCalls=0,fail=false
  const opts={dir,safeStorage,local:async()=>{localCalls++;return [{time:100,key:1,source:'日历',title:'例会'}]},fetchMail:async v=>{
    mailCalls++;if(fail||v.pass!=='local-test-only')throw Error(v.pass)
