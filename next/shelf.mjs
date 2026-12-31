@@ -113,7 +113,18 @@ export class Shelf {
       this.db.exec('ALTER TABLE items ADD COLUMN outputStamp TEXT')
     const batch=randomUUID(), results=[]
     const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='' WHERE id=? AND state IN ('ready','failed') RETURNING *")
-    for(const id of new Set(ids)){
+    const selected=new Set(ids),reserved=new Set()
+    const filenameKey=name=>process.platform==='win32'?name.toLowerCase():name
+    if(selected.size>1&&!skipExisting){
+      // A numbered fallback must not take another selected file's original name.
+      const lookup=this.db.prepare("SELECT path FROM items WHERE id=? AND state IN ('ready','failed')")
+      for(const id of selected){
+        if(signal?.aborted)return results
+        const row=lookup.get(id)
+        if(row)reserved.add(filenameKey(parse(row.path).base))
+      }
+    }
+    for(const id of selected){
       if(signal?.aborted||(begin&&!begin())) break
       const item=claim.get(batch,id)
       if(!item) continue
@@ -136,7 +147,9 @@ export class Shelf {
         const {name,ext}=parse(item.path)
         for(let i=1;i<=10000;i++){
           signal?.throwIfAborted()
-          out=join(dir,name+(i===1?'':' ('+i+')')+ext)
+          const candidate=name+(i===1?'':' ('+i+')')+ext
+          if(i>1&&reserved.has(filenameKey(candidate)))continue
+          out=join(dir,candidate)
           this.db.prepare('UPDATE items SET output=? WHERE id=?').run(out,id)
           verifyTarget()
           if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
