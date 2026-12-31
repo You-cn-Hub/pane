@@ -1,7 +1,7 @@
 'use strict'
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
-module.exports=function controller(owner,icon,showPane,placement,configure,webChanged){
+module.exports=function controller(owner,icon,showPane,placement,configure,webChanged,checkUpdate){
  let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
@@ -142,6 +142,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
      }
      if(op==='quit'){app.quit();return {}}
      if(op==='go'){
+       if(value==='checkUpdate'){await checkUpdate(panel);return {}}
        if(!['apps','files','desktop','folder','systemEntries','storeEntries','auditApps','newGroup','reload','pin','add','file','openInbox','sourceSettings','openQuota','openAgent','replayGuide','showDock','fold'].includes(value))throw Error('未知操作')
        showPane()
        const result=await request(op,value)

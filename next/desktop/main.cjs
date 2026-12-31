@@ -566,7 +566,7 @@ else{
      apps.sidebar.save(next)
      placement=next
      showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
-   },webChanged)
+   },webChanged,checkUpdate)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    inbox=require('./inbox.cjs').create({dir:inboxHome,safeStorage:require('electron').safeStorage,onChange:s=>{
      if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)
@@ -746,6 +746,39 @@ else{
        }
      }catch{dialog.showErrorBox('Pane','屏幕选择未完成，请重新检查显示器和保存权限。')}
    }
+   let updateJob
+   async function checkUpdate(owner){
+     const ask=options=>dialog.showMessageBox(owner&&!owner.isDestroyed()?owner:win,{title:'Pane · GitHub Releases',...options})
+     if(updateJob||picking||core.busy())return ask({message:'请等待当前操作完成，或从托盘取消更新'})
+     const job=updateJob=new AbortController()
+     const release=require('./releases.cjs')
+     let restart=false
+     try{
+       picking=true
+       trayMenu()
+       const {stable,preview:p}=await release.check(job.signal)
+       const detail=['当前预览 '+require('../package.json').version,'公开预览 '+(p?.tag||'未找到'),'独立稳定版 '+(stable?.tag||'未找到')+'（仅展示，保留原通道）'].join('\n')
+       if(!p?.newer)return await ask({message:p?'没有更新的预览 Release':'未找到可比较的预览 Release',detail})
+       if(!p.asset)return await ask({message:'新版缺少带 SHA-256 的 Windows x64 便携包',detail})
+       const home=app.getPath('userData'),base=path.dirname(process.execPath)
+       if(!app.isPackaged||home!==path.join(base,'PaneData'))return await ask({message:'请使用便携版进行更新',detail})
+       const consent=await ask({message:'下载并检查 '+p.label+'？',detail:detail+'\n从 You-cn-Hub/pane 下载 '+Math.ceil(p.asset.size/1048576)+' MB，校验后隔离启动自检。可从托盘取消。',buttons:['稍后','下载验证'],defaultId:0,cancelId:0})
+       if(!consent.response||job.signal.aborted)return
+       const dir=await release.stage(p,path.dirname(base),job.signal)
+       if(job.signal.aborted)return
+       const result=await ask({message:'新版自检通过，退出并切换？',detail:dir+'\n请先保存草稿。退出后复制 PaneData，启动新版并另建版本快捷方式。旧快捷方式和原数据保留，回退时退出新版再打开旧版。',buttons:['仅暂存','复制配置并切换'],cancelId:0,defaultId:0})
+       if(result.response&&!job.signal.aborted&&!core.busy()){
+         await release.activate(dir,home)
+         restart=true
+       }else if(!job.signal.aborted)shell.showItemInFolder(path.join(dir,'Pane-Next.exe'))
+     }catch(e){
+       await ask({type:'warning',message:job.signal.aborted?'更新已取消，原版保留':'更新未完成，原版保留',
+         detail:job.signal.aborted?'没有切换版本，可能保留部分下载。':/^[一-鿿]|^GitHub/.test(e.message)?e.message:'请检查网络连接、磁盘空间和目录权限，稍后重试。'})
+     }finally{
+       updateJob=null;picking=false;trayMenu()
+       if(restart)app.quit()
+     }
+   }
    function trayMenu(){
      const primary=screen.getPrimaryDisplay().id
      const displays=screen.getAllDisplays()
@@ -757,6 +790,7 @@ else{
        {label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},
        {label:'Pane 所在屏幕',submenu:options('pane')},
        {label:'Dock 所在屏幕',submenu:[...options('dock'),{type:'separator'},{label:'启动时跟随鼠标',click:()=>chooseScreen('dock',null)}]},
+       updateJob?{label:'取消 GitHub 更新',click:()=>updateJob?.abort()}:{label:'检查 GitHub 更新',click:()=>checkUpdate(win)},
        {label:'退出 Pane',click:()=>app.quit()}
      ]))
    }

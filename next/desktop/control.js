@@ -11,6 +11,7 @@ const pages=[
  ['backup','备份与恢复','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复 升级预览 迁移 继承 PaneData']
 ]
 const shortcuts=[
+ ['检查 GitHub 更新','update','checkUpdate','版本 稳定 预览 Releases'],
  ['软件','apps','apps','应用列表'],['文件','files','files','暂存架'],['信息中心','inbox','openInbox'],['通知与邮箱','mail','sourceSettings'],
  ['添加软件','add','add','添加应用'],['添加文件','file','file'],['新建分组','group','newGroup'],['导入桌面','desktop','desktop'],
  ['导入文件夹','folder','folder'],['系统入口','system','systemEntries'],['商店应用','store','storeEntries'],['检查失效','audit','auditApps'],
