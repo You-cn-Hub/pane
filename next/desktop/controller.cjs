@@ -2,7 +2,7 @@
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
 module.exports=function controller(owner,icon,showPane,placement,configure,webChanged,checkUpdate){
- let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource
+ let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource,lastGroups
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
  })
@@ -41,7 +41,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
    current.webContents.setWindowOpenHandler(()=>({action:'deny'}))
    current.webContents.on('will-navigate',e=>e.preventDefault())
    current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
-   current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null;lastSource=null}})
+   current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null;lastSource=null;lastGroups=null}})
    if(route==='previous')current.webContents.once('did-finish-load',()=>{
      if(panel===current&&!current.isDestroyed())current.webContents.send('control-previous')
    })
@@ -60,13 +60,28 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
        return {versions:list.map(v=>v.name),summaries}
      }finally{inspecting=false}
    }
-     if(['inspectUpgrade','importGroups','importApps','importFavorites','importWeb','importShelf'].includes(op)){
+     if(['undoGroups','inspectUpgrade','importGroups','importApps','importFavorites','importWeb','importShelf'].includes(op)){
        if(inspecting)throw Error('请等待当前升级操作完成')
        const pending=upgrade,ownerPanel=panel,current=app.getPath('userData')
        upgrade=null
        inspecting=true
        try{
          const inspect=require('./upgrade.cjs')
+         if(op==='undoGroups'){
+           const receipt=lastGroups
+           if(!receipt||receipt.panel!==ownerPanel||receipt.current!==current)throw Error('没有可撤销的分组导入')
+           const groups=receipt.undo.inserted
+           const choice=await dialog.showMessageBox(ownerPanel,{type:'question',title:'撤销分组导入',
+             message:'备份后移除刚导入的 '+groups.length+' 个分组？',
+             detail:groups.slice(0,20).map(g=>g.name).join('、')+(groups.length>20?'…':'')+'\n仅移除这些分组及其成员关系，保留应用。应用库已变化时停止撤销。',
+             buttons:['取消','撤销分组导入'],defaultId:0,cancelId:0})
+           if(choice.response!==1||panel!==ownerPanel)return {canceled:true}
+           const result=await inspect.undoGroups(current,receipt.undo)
+           lastGroups=null
+           if(!owner.isDestroyed())request('go','reload').catch(()=>{})
+           return result
+         }
+         lastGroups=null
          if(op==='inspectUpgrade'){
            let source
            if(value==='repeat')source=lastSource
@@ -154,7 +169,11 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
            detail:'来源：'+source+'\n'+groups.slice(0,20).join('、')+(groups.length>20?' 等 '+groups.length+' 个分组':'')+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',
            buttons:['取消','备份并导入新分组'],defaultId:0,cancelId:0})
          if(choice.response!==1||panel!==ownerPanel)return {canceled:true}
-         const result=await inspect.importGroups(source,current,revision,groups)
+         const {undo,...result}=await inspect.importGroups(source,current,revision,groups)
+         if(undo&&panel===ownerPanel){
+           lastGroups={panel:ownerPanel,current,undo}
+           result.canUndo=true
+         }
          if(!owner.isDestroyed())request('go','reload').catch(()=>{})
          return result
        }finally{inspecting=false}

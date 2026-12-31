@@ -45,6 +45,9 @@ async function test(){
          assert.match(options.message,/所选 1 个应用移入星标区/)
          assert.match(options.detail,/MyComputerFolder/)
          assert(!options.detail.includes('RecycleBinFolder'))
+       }else if(options.title==='撤销分组导入'){
+         assert.match(options.detail,/Studio/)
+         assert.doesNotMatch(options.detail,/NotSelected/)
        }else {
          assert.match(options.message,/新增 1 个分组和 1 条成员关系/)
          assert.match(options.detail,/Studio/)
@@ -68,7 +71,7 @@ async function test(){
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
      if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{size:40,snap:false,auto:false},delay:160}
-     assert(['inspectUpgrade','importGroups','importApps','importFavorites','importShelf','importWeb'].includes(op))
+     assert(['undoGroups','inspectUpgrade','importGroups','importApps','importFavorites','importShelf','importWeb'].includes(op))
      return action(event,op,value)
    })
    await page.addInitScript(()=>{window.control={invoke:window.invoke,changed(){},editing(){}}})
@@ -114,9 +117,18 @@ async function test(){
    await report.filter({hasText:'已新增 1 个分组'}).waitFor()
    assert.equal(reloads,1)
    assert.equal(fs.readdirSync(current).length,3)
+   const undo=page.locator('#undoGroups')
+   answers.push(0)
+   await undo.click()
+   await page.locator('#status').filter({hasText:'已取消撤销'}).waitFor()
+   assert(await undo.isVisible())
+   assert.equal(fs.readdirSync(current).length,3)
    await button.click()
    await report.filter({hasText:'可新增 1 个分组'}).waitFor()
    assert(await apply.isDisabled())
+   assert(await undo.isHidden())
+   assert.match((await action(event,'undoGroups')).error,/没有可撤销/)
+   console.log('PASS cancel undo preserves import and re-preview expires the undo action')
    assert.equal(await studio.count(),0)
    assert.match(await page.locator('#groupChoices').textContent(),/NotSelected · 将创建空组/)
    console.log('PASS Chromium selected group only, empty group marked and unselected group left behind')

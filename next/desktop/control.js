@@ -27,6 +27,7 @@ function buttons(){
  $('undo').disabled=waiting||!state?.backup
  $('reload').disabled=waiting
  for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
+ $('undoGroups').disabled=waiting
  $('stagePane').disabled=waiting||dirty||!state
  $('importWeb').disabled=waiting||!$('webChoices').querySelector(':checked')
  const count=$('groupChoices').querySelectorAll(':checked').length
@@ -185,6 +186,7 @@ $('resetChoices').onclick=()=>{
  migrationSelection();buttons()
 }
 function clearUpgrade(){
+ $('undoGroups').hidden=true
  $('migration').hidden=true
  $('migrationLinks').replaceChildren()
  oldPane=null;$('stagePane').hidden=true
@@ -254,7 +256,21 @@ async function applyUpgrade(op){
  }
  const changes=stars?' 个星标。已保留原有收藏和排序值。':apps?' 个应用，跳过失效或变更路径 '+result.skipped.length+' 个。'+(result.skipped.length?'未导入：'+result.skipped.join('、')+'。':'')+'已按旧版顺序追加。请重新预览旧版 PaneData，再按需导入分组、收藏或暂存引用。':' 个分组。'
  out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
+ if(groups&&result.canUndo){
+   $('undoGroups').hidden=false
+   out.textContent+=' 重新预览或关闭设置前可撤销本次导入。'
+   $('undoGroups').scrollIntoView({block:'nearest'})
+ }
  status(stars?'收藏补齐完成':apps?'应用导入完成':'分组导入完成')
+}
+$('undoGroups').onclick=async()=>{
+ if(waiting||$('undoGroups').hidden)return
+ const result=await send('undoGroups')
+ if(!result)return
+ if(result.canceled)return status('已取消撤销，保留导入的分组')
+ $('undoGroups').hidden=true
+ $('upgradeReport').textContent='已撤销 '+result.removed+' 个分组，应用保留。撤销前备份位于当前 PaneData 下的 '+result.backup
+ status('已撤销本次分组导入')
 }
 $('findPrevious').onclick=()=>findPrevious(false)
 async function findPrevious(fromGuide){

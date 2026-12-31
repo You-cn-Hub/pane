@@ -366,19 +366,50 @@ function commitWeb(current,target,plan,selection){
 function commitGroups(current,target,add){
  check(add.length)
  const {db}=target,backup=backupLibrary(current,target,'groups')
+ const inserted=[],version=()=>db.prepare('PRAGMA data_version').get().data_version
+ const initial=version()
  const insert=db.prepare('INSERT INTO collections(name) VALUES(?)')
  const link=db.prepare('INSERT INTO membership(g,a) VALUES(?,?)')
  for(const group of add){
    const result=insert.run(group.name)
    check(result.changes===1)
+   inserted.push({id:result.lastInsertRowid,name:group.name,links:group.ids.length})
    for(const id of group.ids)check(link.run(result.lastInsertRowid,id).changes===1)
  }
  db.exec('COMMIT')
- return {added:add.length,backup}
+ // Undo is optional. A post-commit read failure must never report a failed import.
+ let undo
+ try{
+   db.exec('BEGIN IMMEDIATE')
+   const bytes=fs.fstatSync(target.fd).size
+   check(bytes<=64*1024*1024&&initial===version())
+   const buffer=Buffer.alloc(bytes)
+   check(fs.readSync(target.fd,buffer,0,bytes,0)===bytes)
+   undo={hash:createHash('sha256').update(buffer).digest('hex'),inserted}
+ }catch{}
+ return {added:add.length,backup,undo}
+}
+function undoGroups(current,receipt,locks){
+ check(path.isAbsolute(current)&&entry(current,true)&&path.relative(current,fs.realpathSync.native(current))==='')
+ const target={locks,write:true,groupsOnly:true}
+ inventory(current,target)
+ check(target.hash===receipt.hash&&receipt.inserted.length)
+ const {db}=target
+ // Decline unexpected cascades into tables outside the two being reverted.
+ check(!db.prepare("SELECT 1 FROM sqlite_schema s, pragma_foreign_key_list(s.name) f WHERE s.type='table' AND lower(f.[table]) IN ('collections','membership') AND NOT (s.name='membership' AND f.[from]='g' AND f.[table]='collections') LIMIT 1").get())
+ const backup=backupLibrary(current,target,'undo-groups')
+ const unlink=db.prepare('DELETE FROM membership WHERE g=?')
+ const drop=db.prepare('DELETE FROM collections WHERE id=? AND name=?')
+ for(const group of receipt.inserted){
+   check(unlink.run(group.id).changes===group.links)
+   check(drop.run(group.id,group.name).changes===1)
+ }
+ db.exec('COMMIT')
+ return {removed:receipt.inserted.length,backup}
 }
 function execute({source,current,revision,selected},helpers){
  const locks=[]
- try{return compare(source,current,revision,locks,selected,helpers)}
+ try{return selected?.undo?undoGroups(current,selected.undo,locks):compare(source,current,revision,locks,selected,helpers)}
  finally{
    // Closing SQLite rolls back an uncommitted target transaction. Keep the
    // raw descriptors open through COMMIT to preserve POSIX advisory locks.
@@ -478,7 +509,7 @@ function dispatch(source,current,revision,selected){
  return new Promise((resolve,reject)=>{
    const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision,selected},resourceLimits:{maxOldGenerationSizeMb:96}})
    const timer=revision===undefined&&setTimeout(()=>worker.terminate(),8000)
-   const fail=()=>reject(Error(selected?.shelf?'未导入引用。请检查暂存库、路径与备份权限后重新预览。':selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected&&!selected.groups?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
+   const fail=()=>reject(Error(selected?.undo?'无法撤销。应用库可能已变化、正在使用或无法备份，未移除分组。':selected?.shelf?'未导入引用。请检查暂存库、路径与备份权限后重新预览。':selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected&&!selected.groups?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
    let replied=false
    worker.once('message',value=>{replied=true;value?resolve(value):fail()})
    worker.once('error',fail)
@@ -496,6 +527,7 @@ module.exports.summaries=versions=>new Promise(resolve=>{
  worker.once('error',fallback)
  worker.once('exit',()=>{clearTimeout(timer);fallback()})
 })
+module.exports.undoGroups=(current,undo)=>dispatch(null,current,'undo',{undo})
 module.exports.importGroups=async(source,current,revision,names)=>{
  if(typeof revision!=='string'||!/^([0-9a-f]{64}):([0-9a-f]{64})$/.test(revision))throw Error('请重新预览旧版目录')
  if(names!==undefined){
