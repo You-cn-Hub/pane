@@ -83,7 +83,7 @@ export class Shelf {
       if(signal?.aborted||(begin&&!begin())) break
       const item=claim.get(batch,id)
       if(!item) continue
-      let out='',reason='',tmp,owned=false,published=false
+      let out='',reason='',tmp,owned=false,published=false,staged
       try {
         if(!this.availablePin(pin)) throw Error('目的地已变化，请重新固定')
         if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请移除记录后重新添加')
@@ -93,12 +93,20 @@ export class Shelf {
         tmp=join(dir,'.pane-'+randomUUID()+'.part')
         fs.copyFileSync(item.path,tmp,fs.constants.COPYFILE_EXCL)
         owned=true
+        const verifyTarget=()=>{
+          if(!this.availablePin(pin))throw Error('目的地已变化，请重新固定')
+        }
+        verifyTarget()
+        staged=inspect(tmp).stamp
         if(digest(tmp)!==digest(item.path)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
         const {name,ext}=parse(item.path)
         for(let i=1;i<=10000;i++){
           signal?.throwIfAborted()
           out=join(dir,name+(i===1?'':' ('+i+')')+ext)
           this.db.prepare('UPDATE items SET output=? WHERE id=?').run(out,id)
+          verifyTarget()
+          if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请移除记录后重新添加')
+          if(inspect(tmp).stamp!==staged)throw Error('临时文件已变化，已停止投递')
           try {fs.linkSync(tmp,out);published=true;break}
           catch(e){
             if(e.code!=='EEXIST')throw e
@@ -108,7 +116,13 @@ export class Shelf {
         if(!published) throw Error('重名过多')
       } catch(e){reason=errorText(e)}
       finally {
-        if(owned) try {fs.unlinkSync(tmp)} catch {reason+=' 请检查临时文件 '+tmp}
+        if(owned) try {
+          // A successful hard link changes ctime. Compare file identity after publication.
+          if(!staged||!this.availablePin(pin))throw Error()
+          const now=inspect(tmp).stamp
+          if(published?now.split('/').slice(0,2).join('/')!==staged.split('/').slice(0,2).join('/'):now!==staged)throw Error()
+          fs.unlinkSync(tmp)
+        } catch {reason+=' 临时文件未清理，请核对原目的地中的 '+parse(tmp).base}
       }
       const state=published?'done':'failed'
       this.db.prepare('UPDATE items SET state=?,reason=?,output=? WHERE id=?').run(state,reason,published?out:'',id)

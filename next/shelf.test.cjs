@@ -155,6 +155,41 @@ async function test(){
  assert(await verify())
  console.log('PASS replaced folder with identical path stays unavailable until explicitly pinned again')
  console.log('PASS stop before first or after current file, sender isolation, verified output and resume')
+ const {Shelf}=await import('./shelf.mjs')
+ const scratch=fs.mkdtempSync(path.join(home,'swap-'))
+ const isolate=new Shelf(scratch)
+ try{
+   const src=path.join(scratch,'source.txt')
+   fs.writeFileSync(src,'original')
+   for(const swap of ['folder','part','source']){
+     const dest=path.join(scratch,swap)
+     fs.mkdirSync(dest)
+     isolate.pin(dest)
+     const id=isolate.add(src)
+     let replaced
+     const [result]=isolate.send(dest,[id],{throwIfAborted(){
+       const part=fs.readdirSync(dest).find(f=>f.endsWith('.part'))
+       assert(part)
+       if(swap==='folder'){
+         fs.renameSync(dest,dest+'-old')
+         fs.mkdirSync(dest)
+       }
+       if(swap==='source')fs.writeFileSync(src,'changed')
+       else{
+         replaced=path.join(dest,part)
+         if(swap==='part')fs.renameSync(replaced,replaced+'.saved')
+         fs.writeFileSync(replaced,'other')
+       }
+     }})
+     assert.equal(result.state,'failed',swap)
+     assert.match(result.reason,/变化/)
+     assert(!fs.existsSync(path.join(dest,'source.txt')))
+     if(replaced)assert.equal(fs.readFileSync(replaced,'utf8'),'other')
+     else assert.deepEqual(fs.readdirSync(dest),[])
+     isolate.remove(id)
+   }
+ }finally{isolate.close()}
+ console.log('PASS target directory, staged file and source replacements before publication fail safely')
  console.log('PASS: drop, persistence, cancel, shortcut, document, exe, locate, changed, invalid, removed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>core.close())
