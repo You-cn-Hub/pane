@@ -70,8 +70,18 @@ export function settings(shelf){
      if(!existing||(existing.type==='dock'&&existing.schemaVersion===1&&JSON.stringify(existing)!==JSON.stringify(snapshot)))write(3,snapshot)
    }
    if(restore&&Array.isArray(prior.pins)){
-     db.exec('DELETE FROM pins')
-     for(const p of prior.pins)db.prepare('INSERT INTO pins VALUES(?,?)').run(p.path,p.token)
+     if(!Array.isArray(prior.afterPins))throw Error('旧版快照缺少导入后的目录清单，无法安全撤销。请在文件页手动核对固定目录。')
+     const index=rows=>new Map(rows.map(p=>[p.path,p.token]))
+     const before=index(prior.pins),after=index(prior.afterPins),live=index(old.pins)
+     const remove=db.prepare('DELETE FROM pins WHERE path=? AND token IS ?')
+     const add=db.prepare('INSERT INTO pins(path,token) VALUES(?,?)')
+     for(const path of new Set([...after.keys(),...before.keys()])){
+       const previous=before.get(path),applied=after.get(path),current=live.get(path)
+       if(previous===applied||current===previous)continue
+       if(current!==applied)throw Error('导入的目录已重新固定，无法安全撤销。已保留当前配置。')
+       if(after.has(path))remove.run(path,applied)
+       if(before.has(path))add.run(path,previous)
+     }
    }else if(cfg.pins){
      const known=new Set(old.pins.map(p=>p.path))
      for(const path of cfg.pins){
@@ -85,9 +95,11 @@ export function settings(shelf){
        }
      }
    }
-   const pinsChanged=JSON.stringify(old.pins)!==JSON.stringify(shelf.pins())
+   const afterPins=shelf.pins()
+   const pinsChanged=JSON.stringify(old.pins)!==JSON.stringify(afterPins)
    if(!changed&&old.cfg.mode===cfg.mode&&old.cfg.delay===cfg.delay&&!pinsChanged)return
    if(!pinsChanged)old.pins=null
+   else old.afterPins=afterPins
    if(!changed)delete old.cfg.dock
    write(2,old)
    write(1,{schemaVersion:1,mode:cfg.mode,delay:cfg.delay})

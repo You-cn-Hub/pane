@@ -416,7 +416,7 @@ $('export').onclick=async()=>{
  const result=await send('export',$('include').checked)
  if(result)status(result.saved?'已导出配置':'已取消导出')
 }
-$('undo').onclick=()=>{if(!dirty&&confirm('撤销上次 Dock、拖入延迟或固定目录变更？侧栏设置可在 Pane 页面单独取回。'))load('undo',null,'已撤销')}
+$('undo').onclick=()=>{if(!dirty&&confirm('撤销上次 Dock、拖入延迟或固定目录变更？无关目录会保留。侧栏设置可在 Pane 页面单独取回。'))load('undo',null,'已撤销')}
 $('load').onclick=()=>{$('file').value='';$('file').click()}
 $('file').onchange=async()=>{
  $('preview').hidden=true
