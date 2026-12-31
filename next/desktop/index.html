@@ -16,14 +16,8 @@
 </div>
 <output id="dockNotice" hidden role="status"></output>
 <section id="dockGroups" hidden aria-label="切换应用分组和搜索">
-<div class="line"><strong>分组与搜索</strong><button id="skyMode" aria-pressed="false" title="打开本地指令">Opensky</button><button id="manageGroups">管理分组</button></div>
+<div class="line"><strong>分组与搜索</strong><button id="manageGroups">管理分组</button></div>
 <input id="dockQuery" type="search" autocomplete="off" aria-label="搜索应用、暂存文件、目录和网页" placeholder="应用、文件、目录、网页 · 最近:" title="拼音首字母搜索，Ctrl+回车打开文件或目录。可用 应用:、文件:、目录: 限定类型">
-<section id="skyPanel" hidden aria-label="Opensky 本机指令">
-<div id="skyExamples"><button>打开下载</button><button data-example="标注 准备中，然后等待2秒，然后标注 准备好了">多步示例</button><button>识别控件</button></div>
-<div id="skyCard" role="status"><strong id="skyTitle"></strong><small id="skyDetail"></small></div>
-<button id="skyRestore" hidden>还原原始输入</button><button id="skyGPT" disabled title="发送前先核对文本，使用已登录的 ChatGPT 额度">GPT 规划 · 发送前确认</button>
-<div id="skyActions"><button id="skyVoice" title="按一次，使用 Windows 本地语音识别，不会自动执行">语音输入</button><button id="skyOCR" title="在当前屏幕拖动框选，离线识别文字">框选取字</button><button id="skyCancel" hidden>停止</button><button id="skyRun" disabled>确认执行</button></div>
-</section>
 <div id="dockHits" hidden></div>
 <div id="groupChoices"></div>
 </section>
@@ -208,4 +202,4 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="sky-ui.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>

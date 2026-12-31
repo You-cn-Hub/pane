@@ -110,19 +110,6 @@ body[data-side=right] #edge:after{left:auto;right:1px}
  outline:none;box-shadow:inset 0 1px 2px var(--j-ghost)
 }
 #dock #dockQuery:focus-visible{background:var(--p-seat);box-shadow:0 0 0 .08rem var(--j-line)}
-#dockGroups #skyMode{font-weight:600;padding:.35em .58em;border-radius:var(--j-curve);border-color:var(--j-line)}
-#dockGroups #skyMode[aria-pressed=true],#dockGroups #skyRun:enabled{background:var(--j-action);color:var(--j-snow)}
-#skyPanel{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:var(--j-step);font-size:var(--p-sm)}
-#skyExamples,#skyActions{display:flex;flex-wrap:wrap;gap:var(--j-step)}
-#dockGroups #skyExamples button{flex:auto;padding:.42em .3em;white-space:nowrap;border:thin solid var(--j-line);border-radius:var(--j-curve)}
-#skyCard{padding:var(--p-gap);border-radius:var(--j-curve);background:var(--j-wash);box-shadow:var(--p-lens);overflow-wrap:anywhere}
-#skyDetail{display:block;white-space:pre-line;max-height:10rem;overflow:auto;overflow-wrap:anywhere;margin-top:var(--j-step);color:var(--muted);font-size:inherit;line-height:1.5}
-#dockGroups :is(#skyGPT,#skyRestore){border:thin solid var(--j-line);background:var(--j-wash);border-radius:var(--j-curve);font-weight:600}
-#skyActions button{flex:1;border-radius:var(--j-curve)}
-#dockGroups #skyActions button:not(:disabled):hover{box-shadow:var(--p-lens)}
-#dockGroups :is(#skyVoice,#skyOCR){background:var(--j-wash)}
-#dockGroups #skyActions button{white-space:nowrap;padding-inline:.45em}
-#dockGroups #skyCancel{color:var(--p-warn)}
 #dockQuery::placeholder{color:var(--muted)}
 #groupChoices,#dockHits{max-height:16.5rem;overflow:auto;scrollbar-width:thin;min-height:2.5rem}
 #dockHits{color:var(--muted);font-size:13px}

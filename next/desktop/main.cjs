@@ -491,9 +491,6 @@ else{
            if(w&&!w.isDestroyed())w.webContents.send('web-changed',rows)
          }
    }
-   const stopSky=require('./sky.cjs').install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,dialog,
-     blocked:()=>quitting||picking||core.busy()})
-   app.on('render-process-gone',(_,contents)=>{if(barWin&&contents===barWin.webContents)stopSky()})
    ipcMain.handle('web-bookmarks',async(e,op,value)=>{
      const child=floats.source(e),bar=fromBar(e)
      if(quitting||picking||(!bar&&child?.key!=='files'&&e.senderFrame!==win.webContents.mainFrame)||
