@@ -55,7 +55,6 @@
    $('movePanel').title='按住拖动独立窗口'
    $('moreMenu').hidden=$('fold').hidden=$('actions').hidden=true
    $('floatClose').hidden=false
-   $('floatClose').before($('addMenu'))
    $('floatClose').onclick=()=>change('close',floatKey)
    $('manageGroup').hidden=true
    $('newGroup').hidden=true

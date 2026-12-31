@@ -36,3 +36,8 @@ assert.doesNotMatch(read('panel-glass.js'),/api\.glass/)
 assert.match(read('panel.css'),/main\{[^}]*border-radius:var\(--p-radius\)/)
 assert.doesNotMatch(read('panel.css'),/data-side=[^\]]+\] main\{[^}]*border-radius/)
 console.log('PASS Pane uses one rounded surface on both edges and when floating')
+const html=read('index.html')
+assert.match(html,/<header>[^]*?id="addMenu"[^>]*popovertarget="imports"[^]*?id="moreMenu"[^]*?<\/header>/)
+const navigation=html.match(/<div id="actions">([^]*?)<\/div>/)[1]
+assert.deepEqual([...navigation.matchAll(/<button id="(\w+)"/g)].map(m=>m[1]),['apps','files','openInbox'])
+console.log('PASS header holds imports and navigation contains only the three workspace tabs')

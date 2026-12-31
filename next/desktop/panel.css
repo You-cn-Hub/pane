@@ -62,10 +62,8 @@ header .round:hover,#moreMenu:active{background:var(--j-wash)}
 #sections{flex:1;gap:0;border-radius:var(--p-radius);padding:.22rem;background:var(--j-glint);box-shadow:inset 0 1px 2px var(--j-line),0 1px var(--j-wash)}
 #sections button{flex:1;background:transparent;white-space:nowrap;border-radius:var(--p-radius);border-color:transparent;color:var(--j-ink);font-weight:500;user-select:none;touch-action:none}
 #sections button:hover{background:var(--j-glint)}
-#sections button[aria-pressed=true],#addMenu{background:var(--j-sheen),var(--p-seat);box-shadow:var(--p-lens);border-color:var(--j-rim);font-weight:650}
-#addMenu{font-weight:400}
+#sections button[aria-pressed=true]{background:var(--j-sheen),var(--p-seat);box-shadow:var(--p-lens);border-color:var(--j-rim);font-weight:650}
 #sections button.leaving,#manageGroup.leaving{background:var(--j-action);color:var(--j-snow)}
-#addMenu:hover{background-color:var(--j-rim)}
 #search,#inboxQuery{flex:none;padding:.75em 1em;background:var(--p-seat);border-radius:var(--j-curve);box-shadow:inset 0 1px 2px var(--j-ghost)}
 input::placeholder{color:var(--j-muted)}
 #groupBar{min-height:var(--p-hit);gap:var(--j-step)}
