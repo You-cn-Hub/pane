@@ -2,7 +2,7 @@
 window.skyDock=(query,lookup,reflow)=>{
  const mode=$('skyMode'),panel=$('skyPanel'),run=$('skyRun'),voice=$('skyVoice'),cancel=$('skyCancel')
  const placeholder=query.placeholder
- let serial=0,timer,pending=false,sequence=false
+ let serial=0,timer,pending=false,sequence=false,planning=false,original=null
  const render=(title,detail)=>{
    $('skyTitle').textContent=title
    $('skyDetail').textContent=detail
@@ -10,17 +10,23 @@ window.skyDock=(query,lookup,reflow)=>{
  }
  function wait(value){
    pending=value;query.disabled=value;voice.disabled=value;$('skyOCR').disabled=value
+   $('skyGPT').disabled=value||!query.value.trim()
+   $('skyRestore').disabled=value
    cancel.hidden=!value;run.hidden=value;run.disabled=true
  }
  function reset(){
    if(panel.hidden)return
    ++serial;clearTimeout(timer)
    api.skyStop().catch(()=>{})
-   wait(false);sequence=false;panel.hidden=true
+   wait(false);sequence=false;planning=false;original=null;panel.hidden=true
    mode.setAttribute('aria-pressed','false')
    query.placeholder=placeholder;query.value=''
  }
- function preview(){
+ function preview(generated=false){
+   if(!generated)original=null
+   $('skyRestore').hidden=!generated
+   $('skyGPT').hidden=generated
+   $('skyGPT').disabled=pending||!query.value.trim()
    $('dockHits').hidden=$('groupChoices').hidden=true
    const input=query.value,id=++serial
    run.disabled=true;sequence=false
@@ -32,7 +38,7 @@ window.skyDock=(query,lookup,reflow)=>{
      if(id!==serial||input!==query.value||panel.hidden||pending)return
      sequence=p.kind==='sequence'
      run.disabled=!p.title
-     render(p.title||'无法执行',p.detail||p.error)
+     render((generated?'GPT 建议 · ':'')+(p.title||'暂未匹配'),p.detail||p.error)
    },130)
  }
  mode.onclick=()=>{
@@ -46,10 +52,16 @@ window.skyDock=(query,lookup,reflow)=>{
    if(pending)return
    query.value=b.dataset.example||b.textContent;preview();query.focus()
  }
+ $('skyRestore').addEventListener('click',e=>{
+   if(!e.isTrusted||original===null||pending)return
+   query.value=original;preview();query.focus()
+ })
  cancel.onclick=()=>{if(pending)api.skyStop().catch(()=>{})}
  panel.addEventListener('sky-start',e=>{
    ++serial;clearTimeout(timer);wait(true)
    if(e.detail!=='execute')sequence=false
+   planning=e.detail==='propose'
+   if(planning)return render('GPT 规划','等待确认或生成步骤中。未执行任何操作。')
    const speak=e.detail==='voice'
    if(e.detail==='ocr')return render('框选取字','拖动选择文字，Esc 取消。')
    render(speak?'正在听…':'正在执行…',speak?'本机识别一句话，随时可停止。':$('skyDetail').textContent)
@@ -63,9 +75,11 @@ window.skyDock=(query,lookup,reflow)=>{
    if(!pending||panel.hidden)return
    const result=JSON.parse(e.detail)
    wait(false)
-   if(result.text){query.value=result.text;preview()}
+   planning=false
+   if(result.cancelled)preview()
+   else if(result.text){original=result.proposed?query.value:null;query.value=result.text;preview(!!result.proposed)}
    else render(result.done||'未完成',result.error||'仅在本机处理')
    query.focus()
  })
- return {get active(){return !panel.hidden},get executing(){return pending&&sequence},reset,preview}
+ return {get active(){return !panel.hidden},get executing(){return pending&&(sequence||planning)},reset,preview}
 }

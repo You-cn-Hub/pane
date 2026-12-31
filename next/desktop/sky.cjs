@@ -99,6 +99,13 @@ function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,d
    ready=null
    const job=task=new AbortController()
    try{
+     if(op==='propose'){
+       const result=await require('./sky-plan.cjs').propose(input,job.signal,options=>dialog.showMessageBox(options))
+       if(result.cancelled)return {cancelled:true}
+       const proposed=sequence(result.text,apps.list())
+       if(!proposed)return {error:'方案中有应用未收录、重名或待核对。没有执行操作。'}
+       return {text:result.text,proposed:true}
+     }
      if(op==='ocr'){
        if(overlay&&!overlay.isDestroyed())overlay.destroy()
        await startOCR()
