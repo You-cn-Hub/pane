@@ -49,6 +49,8 @@
 <label>贴边后移开鼠标自动收起<input type="checkbox" id="edgeAuto"></label>
 <label>拖入文件后的展开延迟<select id="delay"><option value="160">160 毫秒</option><option value="320">320 毫秒</option><option value="500">500 毫秒</option></select></label>
 </div>
+<div id="edgeHistory" hidden><button id="stagePreviousEdge">取回上次侧栏设置</button>
+<p>仅填入线段长度、吸附和自动收起。核对后保存，位置和显示器保持不变。</p></div>
 <h2>快捷键</h2><div class="group"><div>呼出 Pane <kbd id="hotkey"></kbd></div><div>搜索当前列表<kbd>Ctrl + F</kbd></div><div>打开设置终端<kbd>Ctrl + K</kbd></div></div>
 </article>
 <article id="service" hidden>
@@ -104,7 +106,7 @@
 <label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>
 <div>从 JSON 恢复配置<button id="load">选择文件</button><input type="file" id="file" accept=".json" hidden></div>
-<div>撤销最近一次配置变更<button id="undo">撤销变更</button></div>
+<div>撤销上次 Dock、拖入延迟或固定目录变更<button id="undo">撤销变更</button></div>
 </div><p>包含玻璃效果、Dock 和拖入延迟。导入旧配置时统一使用果冻玻璃。不会导出应用列表、悬浮位置、通知或邮箱凭据。</p>
 <div id="preview" hidden><pre id="diff"></pre><button id="dockOnly">仅应用 Dock</button> <button id="apply" class="primary">应用配置</button></div>
 </article>

@@ -578,7 +578,7 @@ else{
      apps.sidebar.save(next)
      placement=next
      showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
-   },webChanged,checkUpdate)
+   },webChanged,checkUpdate,()=>apps.sidebar.previous())
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    const messaging=require('./inbox.cjs')
    inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{

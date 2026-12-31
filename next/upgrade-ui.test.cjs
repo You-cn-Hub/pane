@@ -70,7 +70,7 @@ async function test(){
    const event={senderFrame:control.getWindow().webContents.mainFrame}
    assert.equal((await action({},'inspectUpgrade')).error,'无效窗口')
    await page.exposeFunction('invoke',(op,value)=>{
-     if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{size:40,snap:false,auto:false},delay:160}
+     if(op==='read')return {dock:{skin:'crystal',alpha:22},edge:{size:40,snap:false,auto:false},previousEdge:{size:32,snap:true,auto:false},delay:160}
      assert(['undoGroups','inspectUpgrade','importGroups','importApps','importFavorites','importShelf','importWeb'].includes(op))
      return action(event,op,value)
    })
@@ -256,6 +256,13 @@ async function test(){
    await page.locator('#cancel').click()
    assert.equal(await page.locator('#length').inputValue(),'40')
    assert(!await page.locator('#edgeSnap').isChecked())
+   await page.locator('#stagePreviousEdge').click()
+   assert.equal(await page.locator('#length').inputValue(),'32')
+   assert(await page.locator('#stagePreviousEdge').isDisabled())
+   assert.equal(await page.locator('#delay').inputValue(),'160')
+   await page.locator('#cancel').click()
+   assert.equal(await page.locator('#length').inputValue(),'40')
+   console.log('PASS sidebar recovery draft, dirty guard and cancel without changing delay')
    console.log('PASS Chromium old sidebar draft, dirty guard and cancel')
    await page.locator('[data-id="backup"]').click()
    db(old,`CREATE TABLE bookmarks(id INTEGER PRIMARY KEY,title TEXT,url TEXT);

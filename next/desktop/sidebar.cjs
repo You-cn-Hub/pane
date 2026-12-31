@@ -62,11 +62,17 @@ function storage(db){
  db.exec('CREATE TABLE IF NOT EXISTS dock_display(id INTEGER PRIMARY KEY CHECK(id=1),screen INTEGER)')
  const read=db.prepare('SELECT settings FROM sidebar WHERE id=1')
  const write=db.prepare('INSERT OR REPLACE INTO sidebar(id,settings) VALUES(1,?)')
+ function stored(){
+   try{return JSON.parse(read.get()?.settings||'null')}catch{return null}
+ }
+ function options({size,auto,snap}){return {size,auto,snap}}
+ function previous(data){
+   const p=data?.previous
+   return [32,40,48].includes(p?.size)&&typeof p.snap==='boolean'&&typeof p.auto==='boolean'?options(p):null
+ }
  return {
-   load(){
-     const data=read.get()?.settings
-     try{return normalize(data&&JSON.parse(data))}catch{return normalize()}
-   },
+   load(){return normalize(stored())},
+   previous(){return previous(stored())},
    loadDock(){
      const id=db.prepare('SELECT screen FROM dock_display WHERE id=1').get()?.screen
      return Number.isSafeInteger(id)?id:null
@@ -75,7 +81,13 @@ function storage(db){
      if(id!==null&&!Number.isSafeInteger(id))throw Error('无效屏幕')
      db.prepare('INSERT OR REPLACE INTO dock_display VALUES(1,?)').run(id)
    },
-   save(s){write.run(JSON.stringify(normalize(s)))}
+   save(s){
+     const data=stored(),before=normalize(data),next=normalize(s)
+     const changed=before.size!==next.size||before.auto!==next.auto||before.snap!==next.snap
+     const snapshot=changed?options(before):previous(data)
+     if(snapshot)next.previous=snapshot
+     write.run(JSON.stringify(next))
+   }
  }
 }
 module.exports={strip,inside,lineLength,normalize,configure,monitor,bounds,move,watch,storage}

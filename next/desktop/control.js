@@ -24,7 +24,9 @@ const toggles=['auto','snap','edgeAuto','edgeSnap']
 function status(msg,error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
 function buttons(){
  for(const id of ['save','cancel'])$(id).disabled=!dirty||waiting
- $('undo').disabled=waiting||!state?.backup
+ $('undo').disabled=waiting||dirty||!state?.backup
+ $('edgeHistory').hidden=!state?.previousEdge
+ $('stagePreviousEdge').disabled=waiting||dirty||!state?.previousEdge
  $('reload').disabled=waiting
  for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
  $('undoGroups').disabled=waiting
@@ -144,14 +146,21 @@ $('stageDock').onclick=()=>{
  navigate('dock')
  status('已填入 Dock 和外观草稿。保存后生效，位置、分组和显示器不变。')
 }
+function fillEdge(edge){
+ $('length').value=String(edge.size)
+ $('edgeSnap').checked=edge.snap
+ $('edgeAuto').checked=edge.auto
+}
+$('stagePreviousEdge').onclick=()=>{
+ if(waiting||dirty||!state?.previousEdge)return
+ fillEdge(state.previousEdge)
+ $('length').oninput()
+ status('已取回上次侧栏设置，保存后生效。')
+}
 $('stagePane').onclick=()=>{
  if(!oldPane||waiting||dirty||!state)return
  const {edge,delay}=oldPane
- if(edge){
-   $('length').value=String(edge.size)
-   $('edgeSnap').checked=edge.snap
-   $('edgeAuto').checked=edge.auto
- }
+ if(edge)fillEdge(edge)
  if(delay)$('delay').value=String(delay)
  $('length').oninput()
  navigate('pane')
@@ -407,7 +416,7 @@ $('export').onclick=async()=>{
  const result=await send('export',$('include').checked)
  if(result)status(result.saved?'已导出配置':'已取消导出')
 }
-$('undo').onclick=()=>{if(!dirty&&confirm('撤销最近一次配置变更？'))load('undo',null,'已撤销')}
+$('undo').onclick=()=>{if(!dirty&&confirm('撤销上次 Dock、拖入延迟或固定目录变更？侧栏设置可在 Pane 页面单独取回。'))load('undo',null,'已撤销')}
 $('load').onclick=()=>{$('file').value='';$('file').click()}
 $('file').onchange=async()=>{
  $('preview').hidden=true
