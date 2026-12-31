@@ -748,7 +748,13 @@ else{
      }catch{dialog.showErrorBox('Pane','屏幕选择未完成，请重新检查显示器和保存权限。')}
    }
    let updateJob
-   async function checkUpdate(owner){
+   const watcher=require('./update-watch.cjs')(app.getPath('userData'),{
+     busy:()=>quitting||picking||!!updateJob||core.busy()||!app.isPackaged||process.platform!=='win32'||process.arch!=='x64'||
+       app.getPath('userData')!==path.join(path.dirname(process.execPath),'PaneData'),
+     offer:info=>checkUpdate(win,info)
+   })
+   app.once('will-quit',()=>watcher.stop())
+   async function checkUpdate(owner,automatic){
      const ask=options=>dialog.showMessageBox(owner&&!owner.isDestroyed()?owner:win,{title:'Pane · GitHub Releases',...options})
      if(updateJob||picking||core.busy())return ask({message:'请等待当前操作完成，或从托盘取消更新'})
      const job=updateJob=new AbortController()
@@ -757,14 +763,17 @@ else{
      try{
        picking=true
        trayMenu()
-       const {stable,preview:p}=await release.check(job.signal)
+       const {stable,preview:p}=automatic||await release.check(job.signal)
+       if(job.signal.aborted)return
        const detail=['当前预览 '+require('../package.json').version,'公开预览 '+(p?.tag||'未找到'),'独立稳定版 '+(stable?.tag||'未找到')+'（仅展示，保留原通道）'].join('\n')
        if(!p?.newer)return await ask({message:p?'没有更新的预览 Release':'未找到可比较的预览 Release',detail})
        if(!p.asset)return await ask({message:'新版缺少带 SHA-256 的 Windows x64 便携包',detail})
        const home=app.getPath('userData'),base=path.dirname(process.execPath)
        if(!app.isPackaged||home!==path.join(base,'PaneData'))return await ask({message:'请使用便携版进行更新',detail})
-       const consent=await ask({message:'下载并检查 '+p.label+'？',detail:detail+'\n从 You-cn-Hub/pane 下载 '+Math.ceil(p.asset.size/1048576)+' MB，校验后隔离启动自检。可从托盘取消。',buttons:['稍后','下载验证'],defaultId:0,cancelId:0})
-       if(!consent.response||job.signal.aborted)return
+       const consent=await ask({message:'发现新版 '+p.label+'，是否更新？',detail:detail+'\n从 You-cn-Hub/pane 下载 '+Math.ceil(p.asset.size/1048576)+' MB，校验后隔离启动自检。可从托盘取消。稍后最多再提醒一次，忽略后仍可手动检查。',buttons:['稍后','更新并验证','忽略此版'],defaultId:0,cancelId:0})
+       if(job.signal.aborted)return
+       watcher.record(p.tag,consent.response)
+       if(consent.response!==1)return
        const dir=await release.stage(p,path.dirname(base),job.signal)
        if(job.signal.aborted)return
        const result=await ask({message:'新版自检通过，退出并切换？',detail:dir+'\n请先保存草稿。退出后复制 PaneData，启动新版并另建版本快捷方式。旧快捷方式和原数据保留，回退时退出新版再打开旧版。',buttons:['仅暂存','复制配置并切换'],cancelId:0,defaultId:0})
@@ -791,6 +800,11 @@ else{
        {label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},
        {label:'Pane 所在屏幕',submenu:options('pane')},
        {label:'Dock 所在屏幕',submenu:[...options('dock'),{type:'separator'},{label:'启动时跟随鼠标',click:()=>chooseScreen('dock',null)}]},
+       {label:'自动检查 GitHub 更新',type:'checkbox',checked:watcher.enabled,enabled:!updateJob,
+         click:item=>{
+           try{watcher.enable(item.checked)}
+           catch{dialog.showErrorBox('Pane','未能保存更新偏好，请检查配置目录权限');trayMenu()}
+         }},
        updateJob?{label:'取消 GitHub 更新',click:()=>updateJob?.abort()}:{label:'检查 GitHub 更新',click:()=>checkUpdate(win)},
        {label:'退出 Pane',click:()=>app.quit()}
      ]))
@@ -1043,6 +1057,7 @@ else{
    layout(false)
    if(!welcome&&await win.webContents.executeJavaScript("localStorage.getItem('dock')!=='off'"))await showBar()
    if(!welcome)await floats.restore()
+   watcher.start()
    if(welcome){
      win.focus()
      win.webContents.send('welcome')

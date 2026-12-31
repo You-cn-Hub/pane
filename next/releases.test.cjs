@@ -24,4 +24,53 @@ console.log('PASS separate preview and stable releases, numeric sorting, asset i
    await assert.rejects(download(p,'unused',new AbortController().signal),/不可信/)
  }finally{global.fetch=original}
  console.log('PASS downgrade and cross-origin redirect rejected')
+ const watch=require('./desktop/update-watch.cjs')
+ const fs=require('node:fs'),path=require('node:path')
+ const temp=()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pane-release-watch-'))
+ const dir=temp(),hour=3600000
+ let time=0,calls=0,shown=0,choice=0,blocked=false,info={preview:p,etag:'"1234"'}
+ const opts={now:()=>time,busy:()=>blocked,check:async()=>{calls++;return info},
+   offer:async r=>{shown++;w.record(r.preview.tag,choice)}}
+ let w=watch(dir,opts)
+ await Promise.all([w.tick(),w.tick()])
+ assert.deepEqual([calls,shown],[1,1])
+ w=watch(dir,opts)
+ time+=12*hour;await w.tick();assert.equal(shown,1)
+ time+=12*hour;await w.tick();assert.equal(shown,2)
+ time+=48*hour;await w.tick();assert.equal(shown,2)
+ info={preview:{...p,tag:'next-p2.101-preview.1'}}
+ choice=2;time+=12*hour;await w.tick();assert.equal(shown,3)
+ w=watch(dir,opts)
+ time+=48*hour;await w.tick();assert.equal(shown,3)
+ w.enable(false);w=watch(dir,opts);assert.equal(w.enabled,false)
+ const before=calls
+ time+=48*hour;await w.tick();w.enable(true);blocked=true;await w.tick()
+ assert.equal(calls,before)
+ console.log('PASS delayed reminder once, ignore release, busy gate, duplicate checks and persistent opt-out')
+ blocked=false
+ for(const candidate of [catalog([preview],p.version),catalog([preview],'0.2.101-preview.1'),evaluate([]),{etag:'"1234"'}]){
+   info=candidate
+   await watch(temp(),opts).tick()
+ }
+ assert.equal(shown,3)
+ let attempts=0
+ const failing=watch(temp(),{...opts,check:async()=>{
+   attempts++;throw Object.assign(Error(),{retryMs:attempts===1?0:4*hour})
+ }})
+ await failing.tick();await failing.tick();assert.equal(attempts,1)
+ time+=hour;await failing.tick()
+ time+=3*hour;await failing.tick();assert.equal(attempts,2)
+ time+=hour;await failing.tick();assert.equal(attempts,3)
+ console.log('PASS offline and rate-limit backoff, older, same, missing asset and unchanged feeds silent')
+ try{
+   global.fetch=async(url,{headers})=>{
+     assert.equal(headers['If-None-Match'],'W/"abcd"')
+     return new Response(null,{status:304})
+   }
+   const check=require('./desktop/releases.cjs').check
+   assert.deepEqual(await check(new AbortController().signal,'W/"abcd"'),{etag:'W/"abcd"'})
+   global.fetch=async()=>new Response('',{status:429,headers:{'retry-after':'7200'}})
+   await assert.rejects(check(new AbortController().signal),e=>e.retryMs===7200000)
+ }finally{global.fetch=original}
+ console.log('PASS GitHub ETag and Retry-After honored')
 })()

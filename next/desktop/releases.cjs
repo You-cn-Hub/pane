@@ -36,11 +36,19 @@ function catalog(rows,version){
  }
  return {stable,preview}
 }
-async function check(signal){
- const reply=await fetch(api+'?per_page=100',{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),headers:{'User-Agent':'Pane-Next'}})
- if([403,429].includes(reply.status))throw Error('GitHub 暂时限制访问，请稍后重试')
+async function check(signal,etag=''){
+ const headers={'User-Agent':'Pane-Next'}
+ if(/^(?:W\/)?"[a-f0-9]{1,128}"$/i.test(etag))headers['If-None-Match']=etag
+ const reply=await fetch(api+'?per_page=100',{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),headers})
+ if(reply.status===304&&headers['If-None-Match'])return {etag}
+ if([403,429].includes(reply.status)){
+   const err=Error('GitHub 暂时限制访问，请稍后重试')
+   err.retryMs=Math.max(3600000,Number(reply.headers.get('retry-after'))*1000||0,
+     Number(reply.headers.get('x-ratelimit-reset'))*1000-Date.now()||0)
+   throw err
+ }
  if(!reply.ok)throw Error('GitHub 返回 '+reply.status)
- return catalog(await reply.json(),require('../package.json').version)
+ return {...catalog(await reply.json(),require('../package.json').version),etag:reply.headers.get('etag')}
 }
 async function download(p,file,signal){
  const timed=AbortSignal.any([signal,AbortSignal.timeout(240000)])
