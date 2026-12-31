@@ -889,15 +889,21 @@ function askConflict({conflicts,target}){
  const modal=$('conflict')
  $('destination').textContent=conflicts.length+' 处重名 · 复制到 '+target
  $('pairs').replaceChildren()
- const description=f=>f.path+'\n'+new Date(f.time).toLocaleString()
+ $('skip').textContent='跳过 '+conflicts.length+' 项'
+ const description=f=>{
+   const bytes=Number.isSafeInteger(f.bytes)?f.bytes.toLocaleString()+' 字节 · ':''
+   return f.path+'\n'+bytes+new Date(f.time).toLocaleString()
+ }
  for(const c of conflicts){
-   $('pairs').append(element('div','先前文件\n'+description(c.other)+'\n\n待复制文件\n'+description(c.current)))
+   const origin=c.other.kind?'目标已有'+c.other.kind:'本批先选的文件'
+   $('pairs').append(element('div',origin+'\n'+description(c.other)+'\n\n选择跳过时将保留在暂存架\n'+description(c.current)))
  }
  return new Promise(resolve=>{
    modal.onclose=()=>resolve(modal.returnValue||'cancel')
    modal.returnValue=''
    for(const id of ['keep','skip','cancel'])$(id).onclick=()=>modal.close(id)
    modal.showModal()
+   $('pairs').scrollTop=0
  })
 }
 function openGuide(first=false){
