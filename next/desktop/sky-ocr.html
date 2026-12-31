@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self' 'unsafe-inline'">
+<title>Pane · 框选取字</title><link rel="stylesheet" href="jelly.css">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.55 system-ui;color:var(--j-ink);user-select:none}
+#surface{position:fixed;inset:0;background:var(--j-ghost);cursor:crosshair;touch-action:none}
+#hint,article{background:var(--j-sheen),var(--j-float);border:thin solid var(--j-rim);box-shadow:var(--j-edge),var(--j-shadow);border-radius:var(--j-curve)}
+#hint{position:absolute;top:4vh;left:50%;transform:translateX(-50%);padding:.6rem 1rem;pointer-events:none}
+#selection{position:fixed;pointer-events:none;border:2px solid var(--j-snow);outline:1px solid var(--j-action);box-shadow:0 0 0 100vmax var(--j-line)}
+article{position:absolute;inset:.6rem;display:flex;flex-direction:column;gap:.7rem;padding:1rem}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+header{-webkit-app-region:drag}
+button{-webkit-app-region:no-drag;cursor:pointer;font:inherit;border:0;border-radius:var(--j-curve);color:inherit;background:var(--j-ghost);padding:.4rem .9rem}
+#copy{color:var(--j-snow);background:var(--j-action)}
+#copy:disabled{opacity:.45}
+pre{flex:1;min-height:0;user-select:text;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit;border-radius:var(--j-step);padding:.7rem;background:var(--j-ghost)}
+small{color:var(--j-muted)}
+@media(prefers-reduced-motion:no-preference){article{animation:enter .24s var(--j-spring)}@keyframes enter{from{opacity:0;transform:scale(.96)}}}
+</style>
+<div id="surface"><div id="hint">正在准备本机识别 · Esc 取消</div><div id="selection" hidden></div></div>
+<article hidden><header><strong>框选取字</strong><button id="close">关闭</button></header>
+<pre tabindex="0" role="status"></pre><footer><small>仅在本机处理 · 关闭后清空</small><button id="copy" disabled>复制文字</button></footer></article></html>

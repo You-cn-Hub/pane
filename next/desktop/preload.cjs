@@ -1,7 +1,7 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
 // Keep clipboard access in the isolated preload. No renderer-callable read method.
 window.addEventListener('DOMContentLoaded',()=>{
- for(const [id,op] of [['skyVoice','voice'],['skyRun','execute']]){
+ for(const [id,op] of [['skyVoice','voice'],['skyRun','execute'],['skyOCR','ocr']]){
    document.getElementById(id)?.addEventListener('click',async event=>{
      const parent=document.getElementById('skyPanel'),field=document.getElementById('dockQuery')
      if(!event.isTrusted||!document.hasFocus()||event.currentTarget.disabled||!parent.getClientRects().length)return

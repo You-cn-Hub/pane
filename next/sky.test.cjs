@@ -7,6 +7,15 @@ assert.equal(plan('标注 休息一下').detail,'休息一下')
 assert.equal(plan('label Hello').detail,'Hello')
 assert.equal(plan('识别控件').kind,'inspect')
 console.log('PASS Opensky bilingual parsing, known folders, desktop labels and control inspection')
+const {rectangle}=require('./desktop/sky-ocr.cjs')
+const area={x:-800,y:10,width:800,height:600},identity=p=>p
+assert.deepEqual(rectangle(area,[10,40,300,100],identity),[-790,50,300,100])
+assert.deepEqual(rectangle(area,[0,0,8,8],({x,y})=>({x:x*2,y:y*2})),[-1600,20,15,15])
+for(const box of [null,[0,0,3,10],[0,-1,15,15],[710,0,91,12],[1,2,12.1,33],[1,2,33,NaN]]){
+ assert.equal(rectangle(area,box,identity),null)
+}
+assert.equal(rectangle({x:0,y:0,width:4096,height:4096},[0,0,4096,4096],identity),null)
+console.log('PASS local OCR selection bounds, negative coordinates and size limits')
 const a={name:'Example',sceneReady:1,exe:'C:\\Example.exe',id:1}
 assert.equal(plan('打开Example',[a]).id,1)
 for(const rows of [[a,a],[{...a,sceneReady:0}],[]])assert.equal(plan('打开Example',rows),undefined)
@@ -15,7 +24,7 @@ console.log('PASS no raw keyboard, recording, path or arbitrary command executio
 ;(async()=>{
  let handle,opened=[],rows=[a],launches=0
  const frame={},event={senderFrame:frame,sender:{isFocused:()=>true}}
- install({ipcMain:{handle:(k,h)=>handle=h},app:{once(){},getPath:key=>key},
+ install({ocr:async()=>{},ipcMain:{handle:(k,h)=>handle=h},app:{once(){},getPath:key=>key},
    fromBar:e=>e.senderFrame===frame,blocked:()=>false,apps:{list:()=>rows,get:()=>rows[0]},
    shell:{openPath:async p=>{opened.push(p);return ''}},launcher:{activate:async()=>{launches++}}})
  assert((await handle({},'preview','打开下载')).error)

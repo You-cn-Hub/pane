@@ -9,7 +9,7 @@ window.skyDock=(query,lookup,reflow)=>{
    reflow()
  }
  function wait(value){
-   pending=value;query.disabled=value;voice.disabled=value
+   pending=value;query.disabled=value;voice.disabled=value;$('skyOCR').disabled=value
    cancel.hidden=!value;run.hidden=value;run.disabled=true
  }
  function reset(){
@@ -25,7 +25,7 @@ window.skyDock=(query,lookup,reflow)=>{
    const input=query.value,id=++serial
    run.disabled=true
    clearTimeout(timer)
-   if(!input.trim())return render('本机指令','输入打开 + 软件全名，或试试上方示例。语音仅按需使用，识别后须确认。')
+   if(!input.trim())return render('本机指令','输入「打开」加软件名，或选上方示例。语音转写后由你确认，框选取字只在本机处理。')
    render('正在匹配…','仅使用本机能力')
    timer=setTimeout(async()=>{
      const p=await api.skyPreview(input).catch(()=>({error:'预览失败'}))
@@ -49,6 +49,7 @@ window.skyDock=(query,lookup,reflow)=>{
  panel.addEventListener('sky-start',e=>{
    ++serial;clearTimeout(timer);wait(true)
    const speak=e.detail==='voice'
+   if(e.detail==='ocr')return render('框选取字','拖动选择文字，Esc 取消。')
    render(speak?'正在听…':'正在执行…',speak?'本机识别一句话，随时可停止。':$('skyDetail').textContent)
  })
  panel.addEventListener('sky-done',e=>{

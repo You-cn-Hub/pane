@@ -40,7 +40,8 @@ function helper(mode,signal){
    child.stdin.end()
  })
 }
-function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,dialog,blocked}){
+function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,dialog,blocked,ocr}){
+ const startOCR=ocr||require('./sky-ocr.cjs').register({ipcMain,app,screen,BrowserWindow,clipboard:require('electron').clipboard})
  let ready,task,overlay
  function stop(){
    ready=null
@@ -77,6 +78,11 @@ function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,d
    ready=null
    const job=task=new AbortController()
    try{
+     if(op==='ocr'){
+       if(overlay&&!overlay.isDestroyed())overlay.destroy()
+       await startOCR()
+       return {done:'已开始框选'}
+     }
      if(op==='voice'){
        const data=await helper('voice',job.signal)
        if(job.signal.aborted)return {error:'已停止'}
