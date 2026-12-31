@@ -1,7 +1,13 @@
 'use strict'
 const api=window.pane,$=id=>document.getElementById(id)
 const name=p=>p.split(/[\\/]/).filter(Boolean).pop()||p
-const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
+const size=n=>{
+ if(n<1024)return n+' 字节'
+ const units=['KiB','MiB','GiB','TiB','PiB']
+ let unit=0,value=n/1024
+ while(value>=1023.95&&unit<units.length-1){value/=1024;unit++}
+ return Number(value.toFixed(1))+' '+units[unit]
+}
 const labels={done:'已复制',failed:'失败',sending:'中断待核对',ready:'待发送'}
 const floatKey=new URLSearchParams(location.hash.slice(1)).get('float')||''
 const floatGroup=Number(floatKey.split(':')[1])||0
