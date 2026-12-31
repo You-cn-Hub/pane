@@ -398,6 +398,18 @@ async function handle(event,msg,notify=()=>{},child){
      if(op==='pick'&&msg.appsOnly===true&&result.filePaths.some(f=>!/[.](exe|lnk)$/i.test(f)))throw Error('请选择 EXE 程序或 LNK 快捷方式')
      request={op:op==='pin'?'pin':'drop',paths:result.filePaths}
    }finally{picking=false}
+ }else if(op==='renew'){
+   if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个文件')
+   picking=true
+   try{
+     const expected=await core.request({op:'changed',ids})
+     const result=await dialog.showMessageBox(parent,{
+       type:'question',title:'更新暂存引用',message:'改用此路径下的当前文件？',
+       detail:expected.path+'\n原记录 '+expected.oldBytes+' 字节，当前 '+expected.bytes+' 字节。\n只更新暂存引用，不打开或复制文件。确认后需要重新勾选。',
+       buttons:['取消','更新引用'],defaultId:0,cancelId:0})
+     if(result.response!==1||parent.isDestroyed()||event.senderFrame?.detached)return null
+     request={op,expected}
+   }finally{picking=false}
  }else if(op==='openItem'||op==='locate'){
    picking=true
    try{

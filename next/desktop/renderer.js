@@ -85,7 +85,7 @@ function appIcon(a,existing=null){
 }
 const selected=new Set()
 let delay=160
-const writable=r=>r.state==='ready'||r.state==='failed'
+const writable=r=>(r.state==='ready'||r.state==='failed')&&r.availability!=='已变化'&&r.availability!=='不可用'
 const filtered=()=>state.rows.filter(r=>r.path.toLowerCase().includes($('search').value.trim().toLowerCase()))
 const note=text=>$('msg').textContent=text
 function element(tag,text,cls){
@@ -451,7 +451,11 @@ function paint(){
    const launch=/\.(lnk|exe)$/i.test(r.path)
    const open=button(launch?'启动':'打开',r.path,()=>run(()=>api.access(r.id,'openItem')))
    open.disabled=r.availability!=='可用'
-   row.append(open,button('定位','在资源管理器中显示',()=>run(()=>api.access(r.id,'locate'))))
+   const changed=r.availability==='已变化'&&['ready','failed'].includes(r.state)
+   const action=changed?button('更新','核对当前文件并更新引用',()=>run(()=>api.renew(r.id))):open
+   const locate=button('定位','在资源管理器中显示',()=>run(()=>api.access(r.id,'locate')))
+   locate.disabled=r.availability!=='可用'
+   row.append(action,locate)
    if(r.state==='sending')row.append(button('核对','仅清理中断记录',()=>{
      if(confirm('请先核对目标文件：'+(r.output||'尚无文件名')+'。确认后仅移除中断记录，源文件不变。'))run(()=>api.review([r.id]))
    }))

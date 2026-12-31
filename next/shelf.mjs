@@ -62,6 +62,27 @@ export class Shelf {
     this.db.prepare('INSERT OR IGNORE INTO items(path,stamp,bytes) VALUES(?,?,?)').run(src,stamp,bytes)
     return this.db.prepare('SELECT id FROM items WHERE path=?').get(src).id
   }
+  changed(id){
+    const row=this.db.prepare("SELECT * FROM items WHERE id=? AND state IN ('ready','failed')").get(id)
+    if(!row)throw Error('仅能更新待投递或失败的引用')
+    const now=inspect(row.path)
+    if(fs.realpathSync.native(row.path)!==row.path)throw Error('路径已重定向，请重新添加')
+    if(now.stamp===row.stamp)throw Error('文件没有变化，请刷新列表')
+    return {id,path:row.path,previous:row.stamp,oldBytes:row.bytes,...now}
+  }
+  renew(expected){
+    this.db.exec('BEGIN IMMEDIATE')
+    try{
+      const now=this.changed(expected.id)
+      if(expected.path!==now.path||expected.previous!==now.previous||expected.stamp!==now.stamp)
+        throw Error('文件再次变化，请重新核对')
+      // Allocate a fresh ID so queued operations cannot use the previous approval.
+      if(this.remove(now.id)!==1)throw Error('引用已变化')
+      const result=this.db.prepare('INSERT INTO items(path,stamp,bytes) VALUES(?,?,?)').run(now.path,now.stamp,now.bytes)
+      this.db.exec('COMMIT')
+      return result.lastInsertRowid
+    }catch(error){this.db.exec('ROLLBACK');throw error}
+  }
   remove(id){return this.db.prepare('DELETE FROM items WHERE id=? AND state != ?').run(id,'sending').changes}
   dismissInterrupted(id){
     return this.db.prepare("DELETE FROM items WHERE id=? AND state='sending'").run(id).changes
@@ -86,7 +107,7 @@ export class Shelf {
       let out='',reason='',tmp,owned=false,published=false,staged
       try {
         if(!this.availablePin(pin)) throw Error('目的地已变化，请重新固定')
-        if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请移除记录后重新添加')
+        if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请核对并更新引用')
         if(identity(dirname(item.path))===pin.token) throw Error('源文件已在目标目录')
         const space=fs.statfsSync(dir)
         if(space.bavail*space.bsize<item.bytes) throw Error('空间不足')
@@ -105,7 +126,7 @@ export class Shelf {
           out=join(dir,name+(i===1?'':' ('+i+')')+ext)
           this.db.prepare('UPDATE items SET output=? WHERE id=?').run(out,id)
           verifyTarget()
-          if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请移除记录后重新添加')
+          if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
           if(inspect(tmp).stamp!==staged)throw Error('临时文件已变化，已停止投递')
           try {fs.linkSync(tmp,out);published=true;break}
           catch(e){

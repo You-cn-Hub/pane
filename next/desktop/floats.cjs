@@ -2,7 +2,7 @@
 const limit=8
 const appOps=new Set(['pick','drop','launchApp','newApp','appMenu','manageWindow','showApp','moveApp','removeApp','favoriteApp',
  'renameEntry','scene','catalog','auditApps','commitScan','cancelScan','desktop','folder'])
-const fileOps=new Set(['pick','drop','pin','unpin','open','openItem','locate','remove','review','send',
+const fileOps=new Set(['pick','drop','pin','unpin','open','openItem','locate','remove','review','renew','send',
  'resolve','pickVault','refreshVault','captureNote'])
 function valid(key,groups){
  if(['apps','files','inbox'].includes(key))return true

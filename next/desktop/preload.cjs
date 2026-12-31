@@ -53,7 +53,7 @@ contextBridge.exposeInMainWorld('pane',{
  unpin:target=>call('unpin',{target}),
  access:(id,op)=>call(op,{ids:[id]}),
  open:target=>call('open',{target}),
- remove:ids=>call('remove',{ids}),review:ids=>call('review',{ids}),
+ renew:id=>call('renew',{ids:[id]}),remove:ids=>call('remove',{ids}),review:ids=>call('review',{ids}),
  send:(ids,target)=>call('send',{ids,target,interactive:true}),
  drop:(files,target,groupId=0,appDrop=false)=>call('drop',{groupId,appDrop,interactive:true,paths:files.map(file=>webUtils.getPathForFile(file)).filter(Boolean),target}),
  fold:(value,automatic=false)=>ipcRenderer.send('fold',value,automatic),

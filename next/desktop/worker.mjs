@@ -5,7 +5,7 @@ import {plan} from './conflicts.mjs'
 import {settings,preview} from './config.mjs'
 const shelf=new Shelf(workerData.home),prefs=settings(shelf)
 let pending
-function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag}){
+function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag,expected}){
   const errors=[],added=[]
   let appliedDock,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
@@ -15,6 +15,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.availablePin(pin))throw Error('目录不可用或已变化，请重新固定')
     return true
   }
+  if(op==='changed')return shelf.changed(ids[0])
   if(op==='ai-shelf')return {rows:shelf.list()}
   prefs.init(mode)
   if(op!=='resolve')pending=null
@@ -59,6 +60,10 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     case 'pin':shelf.pin(paths[0]);break
     case 'unpin':shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
     case 'remove':for(const id of ids)shelf.remove(id);break
+    case 'renew':
+      shelf.renew(expected)
+      notice='已更新引用，请重新勾选后复制'
+      break
     case 'review':for(const id of ids)shelf.dismissInterrupted(id);break
     case 'send':send(ids);break
     case 'resolve':{
