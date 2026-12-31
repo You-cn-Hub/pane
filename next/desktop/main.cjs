@@ -598,16 +598,20 @@ else{
    for(const event of ['render-process-gone','did-start-loading','destroyed']){
      win.webContents.on(event,()=>agentSession('disconnect'))
    }
-   quota=require('./quota.cjs').session(async()=>{
+   const cli=require('./quota.cjs')
+   quota=cli.session(async signal=>{
      if(picking)return null
      picking=true
      try{
+       const auto=await cli.discover(signal)
+       if(auto||signal.aborted)return auto
        const selected=await dialog.showOpenDialog(win,{
-         title:'选择已登录的官方 codex.exe，仅查询订阅额度',
+         title:'未发现可信 CLI，请选择有 OpenAI 签名的 codex.exe',
          filters:[{name:'Codex CLI',extensions:['exe']}],properties:['openFile']})
-       return selected.canceled?null:selected.filePaths[0]
+       if(selected.canceled||signal.aborted)return null
+       return await cli.verify(selected.filePaths[0],signal)||'invalid'
      }finally{picking=false}
-   })
+   },{read:async(file,signal)=>await cli.verify(file,signal)===file?require('./codex.cjs').read(file,signal):{status:'missing'}})
    ipcMain.handle('quota',(e,action)=>{
      if(e.senderFrame!==win.webContents.mainFrame||quitting)throw Error('无效窗口')
      if(folded&&action!=='disconnect')return {status:'offline',connected:false}

@@ -823,7 +823,10 @@ api.layout((folded,shortcut,bar,settings)=>{
  document.body.dataset.side=placement.side
  $('dock').hidden=!bar
  window.dockLayout?.(bar)
- $('edge').hidden=!folded;document.querySelector('main').hidden=folded||bar
+ const panel=document.querySelector('main'),opening=panel.hidden&&!folded&&!bar
+ $('edge').hidden=!folded;panel.hidden=folded||bar
+ if(folded||bar)panel.classList.remove('pane-opening')
+ else if(opening)panel.classList.add('pane-opening')
  window.panelGlass?.()
  if(folded)document.querySelector(':popover-open')?.hidePopover()
  if(!folded&&!bar&&pendingShelfHit)revealShelfHit()

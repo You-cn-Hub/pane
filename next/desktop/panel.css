@@ -1,3 +1,13 @@
+@media(prefers-reduced-motion:no-preference){
+ main.pane-opening{animation:pane-reveal .32s var(--j-spring)}
+ body[data-side=left] main.pane-opening{transform-origin:left center}
+ body[data-side=right] main.pane-opening{transform-origin:right center}
+ @keyframes pane-reveal{
+   from{opacity:.48;transform:scale(.84,.94)}
+   70%{opacity:1;transform:scale(.994,.986)}
+   to{transform:scale(1)}
+ }
+}
 /* P2.79. One transparent native surface. The continuous rim stays inside its hit bounds. */
 :root{
  --p-radius:1.75rem;--p-small:.72rem;--p-pad:1rem;--p-gap:.65rem;

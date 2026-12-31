@@ -4,6 +4,11 @@ const {once}=require('node:events')
 const {snapshot,read}=require('./desktop/codex.cjs')
 const {session,valid}=require('./desktop/quota.cjs')
 const {view}=require('./desktop/quota.js')
+const cli=require('./desktop/quota.cjs')
+Promise.all([cli.verify('codex.exe'),cli.verify('C:/fake/codex.cmd'),cli.discover(AbortSignal.abort())]).then(results=>{
+ assert.deepEqual(results,[null,null,null])
+ console.log('PASS CLI discovery rejects relative names, wrappers and cancellation')
+})
 const now=1800000000000
 const short={windowDurationMins:300,usedPercent:90,resetsAt:now/1000+3600}
 const week={windowDurationMins:10080,usedPercent:75,resetsAt:now/1000+86401}

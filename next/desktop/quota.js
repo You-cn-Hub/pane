@@ -1,7 +1,7 @@
 'use strict'
 const paneQuota=(()=>{
  const messages={
-   offline:'未连接',invalid:'请选择本机可信的 codex.exe',missing:'未安装或文件已移动',
+   offline:'未连接',invalid:'无法验证 codex.exe 的路径、OpenAI 签名或版本',missing:'未安装或文件已移动',
    auth:'未登录或登录已失效，请在 Codex CLI 中处理',timeout:'查询超时',failed:'无法启动或连接 Codex CLI',
    unsupported:'当前 CLI 不支持额度查询',protocol:'无法识别 CLI 返回的数据',busy:'已有查询正在进行',
    unavailable:'无法取得订阅额度，请检查登录和订阅类型',cancelled:'已取消',loading:'正在查询…'
