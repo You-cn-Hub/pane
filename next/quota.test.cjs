@@ -110,6 +110,34 @@ async function testPanel(){
  assert.equal($('quotaPoll').checked,false)
  assert.deepEqual(actions,['connect','refresh','disconnect'])
  assert.match($('quotaValue0').textContent,/未知/)
+ let done
+ ui.attach($,{quota:action=>action==='connect'?Promise.resolve({...data,connected:true,updatedAt:t}):
+   action==='disconnect'?Promise.resolve():new Promise(resolve=>{done=resolve})})
+ $('openQuota').onclick()
+ await $('quotaStart').onclick()
+ const refresh=$('quotaStart').onclick()
+ assert.match($('quotaValue0').textContent,/上次 剩余 10%/)
+ assert.match($('quotaStatus').textContent,/非实时/)
+ done({status:'timeout',connected:true})
+ await refresh
+ assert.match($('quotaStatus').textContent,/超时.*历史/)
+ assert.match($('quotaTime').textContent,/上次成功查询/)
+ t+=600000;tick()
+ assert.match($('quotaValue0').textContent,/未知/)
+ assert.equal($('quotaTime').textContent,'')
+ const fresh=$('quotaStart').onclick()
+ done({...data,connected:true,updatedAt:t})
+ await fresh
+ const auth=$('quotaStart').onclick()
+ done({status:'auth',connected:true})
+ await auth
+ assert.match($('quotaValue1').textContent,/未知/)
+ const late=$('quotaStart').onclick()
+ $('quotaClose').onclick()
+ done({...data,connected:true,updatedAt:t})
+ await late
+ assert.match($('quotaValue0').textContent,/未知/)
+ console.log('PASS quota timeout history labelled, expiry, auth reset and late response isolation')
  console.log('PASS mock clock polling disabled by default, visible only, rate interval, close clears data and timer')
 }
 async function run(){

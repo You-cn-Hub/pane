@@ -25,12 +25,14 @@ const paneQuota=(()=>{
  }
  function attach($,api){
    const box=$('quotaBox'),poll=$('quotaPoll'),start=$('quotaStart'),stop=$('quotaStop')
-   let data={status:'offline'},ticket=0,tick=null,next=0,busy=false
+   let data={status:'offline'},last=null,ticket=0,tick=null,next=0,busy=false
    function render(){
-     const rows=view(data,Date.now())
+     const now=Date.now()
+     const history=last&&data.connected&&['loading','timeout','failed'].includes(data.status)
+     const rows=view(history?last:data,now)
      for(const [i,row] of rows.entries()){
        const label=$('quotaValue'+i)
-       label.textContent=row.title+' · '+row.label+(row.low?' · 额度偏低':'')
+       label.textContent=row.title+' · '+(history&&row.label!=='未知'?'上次 ':'')+row.label+(row.low?' · 额度偏低':'')
        label.classList.toggle('low',row.low)
        $('quotaReset'+i).textContent=row.detail
      }
@@ -38,7 +40,9 @@ const paneQuota=(()=>{
      $('quotaStatus').textContent=data.status==='ok'?
        (count===2?'已更新':count?'部分窗口未知':'数据已过期')+(data.restricted?' · 常规用量受限':''):
        messages[data.status]||'额度未知'
-     $('quotaTime').textContent=data.updatedAt?'更新于 '+new Date(data.updatedAt).toLocaleString():''
+     if(history&&count)$('quotaStatus').textContent+=' · 历史读数，非实时'
+     const updated=history&&count?last.updatedAt:data.updatedAt
+     $('quotaTime').textContent=updated?(history?'上次成功查询 ':'更新于 ')+new Date(updated).toLocaleString():''
      start.textContent=data.connected?'刷新':'连接 Codex CLI'
      start.disabled=busy
      stop.hidden=!busy&&!data.connected
@@ -55,6 +59,8 @@ const paneQuota=(()=>{
      try{result=await api.quota(action)}catch{result={status:'failed'}}
      if(id!==ticket||!box.open)return
      data=result
+     if(data.status==='ok')last=data
+     else if(!data.connected||!['timeout','failed'].includes(data.status))last=null
      busy=false
      if(data.status!=='ok')poll.checked=false
      next=Date.now()+300000
@@ -64,6 +70,7 @@ const paneQuota=(()=>{
      ticket++
      busy=false
      data={status:'offline'}
+     last=null
      poll.checked=false
      api.quota('disconnect').catch(()=>{})
      render()
@@ -75,7 +82,7 @@ const paneQuota=(()=>{
      tick=setInterval(()=>{
        if(!box.open||document.hidden)return
        if(!busy&&poll.checked&&data.connected&&Date.now()>=next)request('refresh')
-       else if(data.status==='ok')render()
+       else if(data.status==='ok'||last)render()
      },1000)
    }
    start.onclick=()=>request(data.connected?'refresh':'connect')

@@ -18,7 +18,7 @@ function snapshot(result,now=Date.now()){
  if(!Object.keys(windows).length)return {status:'unavailable'}
  return {status:'ok',updatedAt:now,windows,restricted:result.ordinaryUsageAllowed===false}
 }
-function read(file,signal,{launch=spawn,timeout=15000}={}){
+function read(file,signal,{launch=spawn,timeout=30000}={}){
  if(signal.aborted)return Promise.resolve({status:'cancelled'})
  return new Promise(resolve=>{
    let child,done=false,buffer='',bytes=0,expected=1
