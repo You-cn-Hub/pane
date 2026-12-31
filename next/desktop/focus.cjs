@@ -4,14 +4,22 @@ async function native(exe,key,action='focus'){
  const args=key?[exe,key,action]:[exe]
  const {stdout}=await call(path.join(__dirname,'Focus.exe'),args,{timeout:2500,windowsHide:true})
  return stdout.trim().split(/\r?\n/).filter(Boolean).map(line=>{
-   const [id,title]=line.split(' ')
-   return {id,title:Buffer.from(title,'base64').toString().replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').replaceAll('&','&&')}
+   if(line==='running')return {running:true}
+   const [id,title,state,policy]=line.split(' ')
+   return {id,state,safe:policy==='safe',title:Buffer.from(title,'base64').toString().replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').replaceAll('&','&&')}
  })
 }
-async function activate(r,ask,launch,probe=native){
+async function scan(r,probe=native){
+ const rows=await probe(r.exe,'list','scan')
+ if(rows.some(w=>w.running))throw Error('程序已运行，未找到可安全唤出的窗口。请使用应用托盘图标。')
+ const visible=rows.filter(w=>w.state!=='hidden')
+ return visible.length?visible:rows
+}
+async function activate(r,ask,launch,probe=native,toggle=false){
  if(r.args||!r.exe||(r.cwd&&path.win32.dirname(r.exe).toLowerCase()!==r.cwd.toLowerCase()))return launch(r)
  let rows
- try{rows=await probe(r.exe)}catch{return launch(r)}
+ if(toggle)rows=await scan(r,probe)
+ else try{rows=await probe(r.exe)}catch{return launch(r)}
  if(!rows.length)return launch(r)
  let item=rows[0]
  if(rows.length>1){
@@ -29,7 +37,7 @@ async function activate(r,ask,launch,probe=native){
      break
    }
  }
- try{await probe(r.exe,item.id)}catch{throw Error('无法切回该窗口，请重新选择或按住 Shift 单击新开。')}
+ try{await probe(r.exe,item.id,toggle==='toggle'?'toggle':'focus')}catch{throw Error('无法切回该窗口，请重新选择或按住 Shift 单击新开。')}
 }
 async function manage(r,ask,probe=native){
  if(!r.exe||r.review||r.exe.toLowerCase()===process.execPath.toLowerCase())throw Error('请先核对应用入口，Pane 自身窗口请从托盘管理')
@@ -57,4 +65,4 @@ async function manage(r,ask,probe=native){
    return action
  }
 }
-module.exports={activate,native,manage}
+module.exports={scan,activate,native,manage}

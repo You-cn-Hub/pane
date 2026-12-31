@@ -426,8 +426,8 @@ function paint(){
      const start=e=>run(()=>api.access(a.id,a.exe&&e?.ctrlKey?'manageWindow':e?.shiftKey?'newApp':'launchApp'))
      const b=button('',a.name+'\n'+(a.exe?a.exe+'\n来源：':'')+a.source,start)
      b.className='target application'
-     b.title+=!a.exe?'\n右键更换图标':'\nCtrl + 单击管理窗口，Shift + 单击新开，右键选择 EXE 图标、自定义图片或恢复自动提取'
-     b.oncontextmenu=e=>{e.preventDefault();changeAppIcon(a)}
+     b.title+=!a.exe?'\n右键启动或结束，Shift + 右键更换图标':'\nCtrl + 单击管理窗口，Shift + 单击新开，右键启动或结束，Shift + 右键更换图标'
+     b.oncontextmenu=e=>{e.preventDefault();if(e.shiftKey)changeAppIcon(a);else run(()=>api.access(a.id,'appMenu'))}
      b.append(appIcon(a),info(a.name,details.get(a.id)||(a.exe?name(a.exe):a.kind==='shell'?'系统入口':'商店应用'),b.title))
      if(!query&&!groupFilter)sortable(row,b,a)
      const star=button(a.favorite?'★':'☆',a.favorite?'取消置顶':'置顶',()=>run(()=>api.access(a.id,'favoriteApp')))

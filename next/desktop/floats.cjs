@@ -1,6 +1,6 @@
 'use strict'
 const limit=8
-const appOps=new Set(['pick','drop','launchApp','newApp','manageWindow','showApp','moveApp','removeApp','favoriteApp',
+const appOps=new Set(['pick','drop','launchApp','newApp','appMenu','manageWindow','showApp','moveApp','removeApp','favoriteApp',
  'renameEntry','scene','catalog','auditApps','commitScan','cancelScan','desktop','folder'])
 const fileOps=new Set(['pick','drop','pin','unpin','open','openItem','locate','remove','review','send',
  'resolve','pickVault','refreshVault','captureNote'])

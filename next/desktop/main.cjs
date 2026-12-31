@@ -271,7 +271,7 @@ async function handle(event,msg,notify=()=>{},child){
    const active=op==='saveGroup'?apps.saveGroup(msg.groupId,msg.title,ids):0
    if(op==='dropGroup')apps.dropGroup(msg.groupId)
    return {active,groups:apps.groups()}
- }else if(['desktop','folder','launchApp','newApp','manageWindow','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
+ }else if(['desktop','folder','launchApp','newApp','appMenu','manageWindow','showApp','removeApp','favoriteApp','moveApp','quitPane'].includes(op)){
    if(op==='quitPane'){app.quit();return null}
    if(op==='desktop'||op==='folder'){
      picking=true
@@ -301,6 +301,15 @@ async function handle(event,msg,notify=()=>{},child){
      if(!Number.isSafeInteger(id))throw Error('无效应用')
      const r=apps.get(id)
      if(!r)throw Error('应用已移除')
+     if(op==='appMenu'){
+       picking=true
+       try{
+         if(!await require('./app-menu.cjs')(r,()=>apps.get(id)))return null
+       }catch{
+         await dialog.showMessageBox(parent,{type:'warning',message:'未能完成操作，请检查窗口是否变化或权限受限'})
+         return null
+       }finally{picking=false}
+     }
      if(op==='manageWindow'){
        picking=true
        try{
@@ -348,9 +357,9 @@ async function handle(event,msg,notify=()=>{},child){
            }finally{picking=false}
          }
          if(r.kind==='shell'||r.kind==='store')await require('./windows.cjs').open(r)
-         else if(op==='launchApp'&&launcher.activate){
+         else if((op==='launchApp'||op==='appMenu')&&launcher.activate){
            picking=true
-           try{if(await launcher.activate(r,opts=>dialog.showMessageBox(parent,opts),launcher.launch)===false)return null}
+           try{if(await launcher.activate(r,opts=>dialog.showMessageBox(parent,opts),launcher.launch,undefined,op==='launchApp'?'toggle':'start')===false)return null}
            finally{picking=false}
          }else await launcher.launch(r)
          notify('recent-use',{type:'app',id:r.id,path:r.exe||r.source})
@@ -524,7 +533,7 @@ else{
    ipcMain.handle('pane',async(e,msg)=>{
      const bar=fromBar(e),child=floats.source(e)
      if(quitting||(!child&&!bar&&e.senderFrame!==win.webContents.mainFrame))throw Error('无效窗口')
-     if(bar&&!['list','launchApp','newApp','manageWindow','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
+     if(bar&&!['list','launchApp','newApp','appMenu','manageWindow','showApp','favoriteApp','moveApp','removeApp','pick','drop','resolve','open','openItem','showItem'].includes(msg.op))throw Error('请在 Pane 中操作')
      if(child)msg=windows.request(child.key,msg)
      // The file worker only keeps one pending conflict. Hydrate new windows from the
      // last published snapshot so a second renderer cannot cancel another's prompt.

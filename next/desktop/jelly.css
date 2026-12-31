@@ -1,5 +1,6 @@
 /* Shared optics for Pane, the Dock and the settings preview. Keep type opaque. */
 :root{
+ --p-warn:#a53636;
  --j-ink:#182029;
  --j-muted:#4a5560;
  --j-snow:#fff;

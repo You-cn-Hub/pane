@@ -51,9 +51,9 @@ assert.deepEqual(managed,[1,'launchApp'])
 strip.firstChild.oncontextmenu({preventDefault(){},shiftKey:true})
 assert.deepEqual(managed,[1,'icon'])
 strip.firstChild.oncontextmenu({preventDefault(){},shiftKey:false})
-assert.deepEqual(managed,[1,'showApp'])
+assert.deepEqual(managed,[1,'appMenu'])
 managed=null
-console.log('PASS Shift-context icon settings and normal EXE location')
+console.log('PASS Shift-context icon settings and app action menu')
 let reloads=0
 $('reload').onclick=()=>reloads++
 ctx.document.keydown({key:'F5',preventDefault(){}})

@@ -613,13 +613,12 @@
      b.classList.toggle('pinned',!!a.favorite)
      b.append(appIcon(a))
      b.onclick=e=>run(()=>api.access(a.id,a.exe&&e?.ctrlKey?'manageWindow':e?.shiftKey?'newApp':'launchApp'))
-     b.setAttribute('aria-description',!a.exe?'右键打开侧栏管理，Shift + 右键更换图标':'Alt + 拖动排序，Ctrl + 单击管理窗口，Shift + 单击新开，右键定位程序，Shift + 右键更换图标')
+     b.setAttribute('aria-description',!a.exe?'右键启动或结束，Shift + 右键更换图标':'Alt + 拖动排序，Ctrl + 单击管理窗口，Shift + 单击新开，右键启动或结束，Shift + 右键更换图标')
      b.oncontextmenu=e=>{
        e.preventDefault()
        if(busy||popup()||drag?.moved)return
        if(e.shiftKey)changeAppIcon(a)
-       else if(!a.exe)manage()
-       else run(()=>api.access(a.id,'showApp'))
+       else run(()=>api.access(a.id,'appMenu'))
      }
      strip.append(b)
    }

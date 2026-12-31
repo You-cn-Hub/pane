@@ -21,6 +21,14 @@ const assert=require('node:assert/strict')
  await assert.rejects(activate(r,()=>({response:2}),()=>started++,async (exe,key)=>{if(!key)return rows;throw Error()}),/无法切回/)
  assert.equal(started,3)
  console.log('PASS launch, focus, cancel, page, explicit new, argument and stale target')
+ let calls=[]
+ await activate(r,null,()=>assert.fail(),async(...args)=>{
+   calls.push(args)
+   return [{id:'one',state:'visible'},{id:'helper',state:'hidden'}]
+ },'toggle')
+ assert.deepEqual(calls,[[r.exe,'list','scan'],[r.exe,'one','toggle']])
+ await assert.rejects(activate(r,null,()=>assert.fail(),async()=>[{running:true}],'toggle'),/已运行/)
+ console.log('PASS tri-state selection and protection against duplicate background launch')
  const {manage}=require('./desktop/focus.cjs')
  const actions=[]
  const select=(answers,record=r)=>manage(record,opts=>{

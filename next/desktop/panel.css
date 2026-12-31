@@ -12,7 +12,7 @@
 :root{
  --p-radius:1.75rem;--p-small:.72rem;--p-pad:1rem;--p-gap:.65rem;
  --p-hit:2.28rem;--p-font:.84rem;--p-sm:.76rem;--p-title:1.2rem;
- --p-outline:2px;--p-icon:2rem;--p-positive:#235ad0;--p-warn:#a53636;
+ --p-outline:2px;--p-icon:2rem;--p-positive:#235ad0;
  --p-seat:color-mix(in srgb,var(--j-snow) 68%,transparent);
  --p-lens:inset 0 1px 1px var(--j-snow),inset 0 -1px 2px var(--j-rim),0 2px 6px var(--j-line);
  --p-paper:color-mix(in srgb,var(--j-snow) 96%,var(--j-muted));

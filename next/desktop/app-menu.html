@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="jelly.css">
+<style>
+body{margin:.45rem;padding:.38rem;background:var(--j-float);backdrop-filter:blur(1rem);border:thin solid var(--j-rim);border-radius:var(--j-curve);box-shadow:var(--j-edge),var(--j-shadow);opacity:0}
+.open{opacity:1}
+button{display:flex;align-items:center;gap:.65rem;width:100%;height:3rem;border:0;border-radius:var(--j-step);padding:0 .7rem;background:transparent;color:var(--j-ink);font:600 .88rem system-ui;white-space:nowrap}
+span,small{font:400 .73rem system-ui;color:var(--j-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#end:enabled,#end:enabled small{color:var(--p-warn)}
+button:disabled{opacity:.64}
+button:enabled:is(:hover,:focus-visible){background:var(--j-ghost)}
+@media(prefers-reduced-motion:no-preference){
+.open{animation:rise .25s var(--j-spring);transform-origin:left top}
+@keyframes rise{from{opacity:.45;transform:scale(.88,.8)}}
+}
+</style><body><button id="start">启动<span></span></button><button disabled id="end">结束<small></small></button></body></html>
