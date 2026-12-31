@@ -222,5 +222,7 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #sceneList{overflow:auto;min-height:3em}
 #sceneList label{padding:.45em 0}
 #sceneFolder{min-width:0;flex:1}
+#fileLocations #originalPath,#fileLocations #copyPath{user-select:all;cursor:text;overflow-wrap:anywhere}
+#fileLocations small{color:var(--j-muted)}
 #sceneBox p{margin:0;line-height:1.5}
 #sceneBox .line{justify-content:flex-end;flex-wrap:wrap}

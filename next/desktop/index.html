@@ -130,6 +130,12 @@
 <div id="members"></div><div id="groupError" role="status"></div>
 <div class="line"><button id="groupDelete">解散分组</button><button class="solid" id="groupSave">保存分组</button></div>
 </dialog>
+<dialog id="fileLocations" aria-labelledby="locationTitle">
+<h2 id="locationTitle">定位文件</h2><small>点路径可全选，按 Ctrl + C 复制。部分文件管理器只会打开所在目录。</small>
+<p id="originalPath"></p><button id="locateOriginal">定位原件</button>
+<hr><p id="copyPath"></p><button id="locateCopy" class="solid">定位副本</button>
+<button id="closeLocations" autofocus>取消</button>
+</dialog>
 <dialog id="conflict"><h2>发现同名文件</h2><p id="destination"></p><div id="pairs"></div>
 <p>本次选择对整批生效，原文件不会被替换。</p>
 <button class="solid" id="keep">同时保留</button> <button id="skip">跳过重名</button> <button id="cancel">取消</button></dialog>

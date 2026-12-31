@@ -15,6 +15,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.availablePin(pin))throw Error('目录不可用或已变化，请重新固定')
     return true
   }
+  if(op==='locateCopy')return shelf.locateCopy(ids[0])
   if(op==='changed')return shelf.changed(ids[0])
   if(op==='ai-shelf')return {rows:shelf.list()}
   prefs.init(mode)

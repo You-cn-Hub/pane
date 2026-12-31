@@ -398,6 +398,11 @@ async function handle(event,msg,notify=()=>{},child){
      if(op==='pick'&&msg.appsOnly===true&&result.filePaths.some(f=>!/[.](exe|lnk)$/i.test(f)))throw Error('请选择 EXE 程序或 LNK 快捷方式')
      request={op:op==='pin'?'pin':'drop',paths:result.filePaths}
    }finally{picking=false}
+ }else if(op==='locateCopy'){
+   if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个已完成项')
+   const copy=await core.request({op,ids})
+   shell.showItemInFolder(copy)
+   return null
  }else if(op==='renew'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个文件')
    picking=true

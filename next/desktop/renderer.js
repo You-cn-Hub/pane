@@ -427,6 +427,18 @@ $('groupAll').onclick=()=>{
 $('groupCancel').onclick=()=>$('groupDialog').close()
 $('groupSave').onclick=()=>commitGroup(false)
 $('groupDelete').onclick=()=>commitGroup(true)
+function fileLocations(row){
+ if(busy)return
+ const box=$('fileLocations')
+ $('originalPath').textContent=row.path
+ $('copyPath').textContent=row.output
+ $('locateOriginal').disabled=row.availability!=='可用'
+ for(const [key,op] of [['locateOriginal','locate'],['locateCopy','locateCopy']]){
+   $(key).onclick=()=>{box.close();run(()=>api.access(row.id,op))}
+ }
+ $('closeLocations').onclick=()=>box.close()
+ box.showModal()
+}
 function paint(){
  window.drawDock?.()
 
@@ -480,8 +492,10 @@ function paint(){
    open.disabled=r.availability!=='可用'
    const changed=r.availability==='已变化'&&['ready','failed'].includes(r.state)
    const action=changed?button('更新','核对当前文件并更新引用',()=>run(()=>api.renew(r.id))):open
-   const locate=button('定位','在资源管理器中显示',()=>run(()=>api.access(r.id,'locate')))
-   locate.disabled=r.availability!=='可用'
+   const copy=r.state==='done'&&r.output&&r.outputStamp
+   const locate=copy?button('定位','定位原件或已投递的副本',()=>fileLocations(r)):
+     button('定位','在资源管理器中显示原件',()=>run(()=>api.access(r.id,'locate')))
+   locate.disabled=!copy&&r.availability!=='可用'
    row.append(action,locate)
    if(r.state==='sending')row.append(button('核对','仅清理中断记录',()=>{
      if(confirm('请先核对目标文件：'+(r.output||'尚无文件名')+'。确认后仅移除中断记录，源文件不变。'))run(()=>api.review([r.id]))

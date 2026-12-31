@@ -95,9 +95,22 @@ export class Shelf {
       return {...row,availability}
     })
   }
+  locateCopy(id){
+    const row=this.db.prepare("SELECT * FROM items WHERE id=? AND state='done'").get(id)
+    if(!row?.outputStamp||!row.output)throw Error('没有可核对的副本记录')
+    const dir=dirname(row.output)
+    const pin=this.pins().find(p=>p.path===dir)
+    if(!this.availablePin(pin))throw Error('原目的地不可用，请核对固定目录')
+    try{
+      if(fs.realpathSync.native(row.output)===row.output&&inspect(row.output).stamp===row.outputStamp)return row.output
+    }catch{}
+    throw Error('副本已移动、修改或被替换，请手动核对目的地')
+  }
   send(dir,ids,signal,skipExisting=false,begin){
     const pin=this.db.prepare('SELECT * FROM pins WHERE path=?').get(dir)
     if(!pin) throw Error('请先固定目的地')
+    if(!this.db.prepare('PRAGMA table_info(items)').all().some(c=>c.name==='outputStamp'))
+      this.db.exec('ALTER TABLE items ADD COLUMN outputStamp TEXT')
     const batch=randomUUID(), results=[]
     const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='' WHERE id=? AND state IN ('ready','failed') RETURNING *")
     for(const id of new Set(ids)){
@@ -146,7 +159,12 @@ export class Shelf {
         } catch {reason+=' 临时文件未清理，请核对原目的地中的 '+parse(tmp).base}
       }
       const state=published?'done':'failed'
-      this.db.prepare('UPDATE items SET state=?,reason=?,output=? WHERE id=?').run(state,reason,published?out:'',id)
+      let outputStamp=null
+      if(published)try{
+        const stamp=inspect(out).stamp
+        if(this.availablePin(pin)&&stamp.split('/').slice(0,4).join('/')===staged.split('/').slice(0,4).join('/'))outputStamp=stamp
+      }catch{}
+      this.db.prepare('UPDATE items SET state=?,reason=?,output=?,outputStamp=? WHERE id=?').run(state,reason,published?out:'',outputStamp,id)
       results.push({id,state,output:published?out:'',reason})
     }
     return results
