@@ -65,7 +65,12 @@
 <div id="previousRow" hidden><select id="previousList" aria-label="旧版目录"></select><button id="inspectPrevious">只读预览</button></div></div>
 <button id="repeatUpgrade" hidden>重新预览</button>
 <div class="group"><div>检查旧版 PaneData<button id="inspectUpgrade">选择旧版目录</button></div></div>
-<p>退出旧版 Pane Next → 选择旧版 PaneData → 勾选并导入应用 → 重新预览 → 按需导入分组、收藏和暂存引用。导入后点击重新预览，再处理下一项。关闭设置窗口后忘记来源。</p>
+<p>退出旧版，选择旧版 PaneData。先导入应用，再重新预览，按需补齐分组、收藏和暂存引用。每次只导入一类，关闭设置后忘记来源。</p>
+<section id="migration" hidden aria-label="可继承内容">
+<strong id="migrationSource"></strong>
+<div id="migrationLinks"></div>
+<div id="migrationSelection"><span id="migrationHint" role="status"></span><button id="resetChoices" hidden>取消勾选</button></div>
+</section>
 <pre id="upgradeReport" role="status" hidden></pre>
 <button id="stagePane" hidden>将旧版侧栏设置填入草稿</button>
 <section id="upgradeApps" hidden>

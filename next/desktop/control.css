@@ -126,4 +126,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #tuneMsg{color:var(--blue)}
 [hidden]{display:none!important}
 @media(max-height:580px){header{padding:1em 0}aside{padding-top:1em}#brand{padding-bottom:.8em}aside button{padding-block:.56em}footer{padding-block:.7em}}
+#migration{background:var(--surface);border:thin solid var(--line);border-radius:var(--radius);padding:1em;overflow-wrap:anywhere}
+#migrationLinks,#migrationSelection{display:flex;gap:.5em;align-items:center;flex-wrap:wrap}
+#migrationLinks{margin:.75em 0}
+#migrationLinks button[aria-pressed=true]{color:var(--blue);background:var(--tint);border-color:var(--focus)}
+#migrationSelection{font-size:.92em;color:var(--muted);justify-content:space-between}
+#backup section h2{margin-top:1em}
 #groupChoices,#upgradeChoices,#favoriteChoices,#shelfChoices{max-height:16em;overflow:auto}#groupChoices span,#upgradeChoices span,#favoriteChoices span,#shelfChoices span{overflow-wrap:anywhere;min-width:0}

@@ -147,7 +147,46 @@ $('stagePane').onclick=()=>{
  navigate('pane')
  status('旧版设置已填入，确认后保存，或取消还原。位置和显示器保持本机设置。')
 }
+const migrationKinds=[
+ ['应用','upgradeChoices','upgradeApps'],['分组','groupChoices','upgradeGroups'],
+ ['星标','favoriteChoices','upgradeFavorites'],['网页','webChoices','upgradeWeb'],
+ ['暂存和目录','shelfChoices','upgradeShelf'],['侧栏设置',null,'stagePane']
+]
+function overview(result){
+ $('migrationSource').textContent='可继承内容 · '+result.sourceLabel
+ const links=$('migrationLinks')
+ for(const [label,root,id] of migrationKinds){
+   const section=$(id)
+   if(section.hidden)continue
+   const link=document.createElement('button')
+   link.textContent=label+(root?' '+$(root).childElementCount:' · 草稿')
+   link.dataset.root=root||''
+   link.setAttribute('aria-controls',id)
+   link.onclick=()=>{
+     const target=root?section.querySelector('h2'):section
+     target.scrollIntoView({block:'start'})
+     target.focus({preventScroll:true})
+   }
+   links.append(link)
+ }
+ $('migration').hidden=false
+ migrationSelection()
+}
+function migrationSelection(){
+ const links=$('migrationLinks')
+ const active=migrationKinds.find(([,root])=>root&&$(root).querySelector(':checked'))
+ for(const link of links.children)link.setAttribute('aria-pressed',String(!!active&&link.dataset.root===active[1]))
+ $('resetChoices').hidden=!active
+ $('migrationHint').textContent=active?'已选'+active[0]+' '+$(active[1]).querySelectorAll(':checked').length+' 项。切换类别请先取消勾选。':
+   links.childElementCount?'点击类别查看明细。确认导入前会备份本机库。':'没有可新增的内容，请查看下方冲突或缺失说明。'
+}
+$('resetChoices').onclick=()=>{
+ for(const [,root] of migrationKinds)if(root)for(const box of $(root).querySelectorAll(':checked'))box.checked=false
+ migrationSelection();buttons()
+}
 function clearUpgrade(){
+ $('migration').hidden=true
+ $('migrationLinks').replaceChildren()
  oldPane=null;$('stagePane').hidden=true
  shelfRevision=upgradeRevision=null
  $('groupChoices').replaceChildren()
@@ -159,6 +198,13 @@ function clearUpgrade(){
  $('favoriteChoices').replaceChildren()
 }
 function showChoices(entries,root,section){
+ const container=$(section)
+ if(!container.querySelector('h2')){
+   const title=document.createElement('h2')
+   title.tabIndex=-1
+   title.textContent=migrationKinds.find(k=>k[1]===root)[0]
+   container.prepend(title)
+ }
  for(const r of entries){
    const label=document.createElement('label'),box=document.createElement('input')
    box.type='checkbox'
@@ -171,7 +217,16 @@ function showChoices(entries,root,section){
  $(section).hidden=false
  buttons()
 }
-$('groupChoices').onchange=$('webChoices').onchange=$('shelfChoices').onchange=$('upgradeChoices').onchange=$('favoriteChoices').onchange=buttons
+$('groupChoices').onchange=$('webChoices').onchange=$('shelfChoices').onchange=$('upgradeChoices').onchange=$('favoriteChoices').onchange=e=>{
+ const other=migrationKinds.find(([,root])=>root&&root!==e.currentTarget.id&&$(root).querySelector(':checked'))
+ if(other&&e.target.checked){
+   e.target.checked=false
+   $('migration').scrollIntoView({block:'start'})
+   $('resetChoices').focus({preventScroll:true})
+   status('当前已选'+other[0]+'。请先完成该类导入，或取消勾选后再切换。')
+ }else status('只读预览，尚未导入。')
+ migrationSelection();buttons()
+}
 for(const op of ['importApps','importGroups','importFavorites','importShelf','importWeb'])$(op).onclick=()=>applyUpgrade(op)
 async function applyUpgrade(op){
  const web=op==='importWeb',refs=op==='importShelf',revision=refs?shelfRevision:upgradeRevision
@@ -309,6 +364,7 @@ async function inspectSource(choice){
      showChoices(names.map((name,i)=>({id:name,groupLabel:name+' · '+(result.groupSizes[i]?'可关联 '+result.groupSizes[i]+' 个应用':'将创建空组')})),'groupChoices','upgradeGroups')
    }
  }
+ overview(result)
  out.textContent=lines.join('\n')
  out.hidden=false
  status('只读检查完成，未导入数据')
