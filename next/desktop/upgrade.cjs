@@ -61,12 +61,12 @@ function read(file,fn,lock){
      check(['apps','collections','items','pins','bookmarks'].includes(name))
      return fields(name)?db.prepare('SELECT count(*) AS n FROM main.'+name+' NOT INDEXED').get().n:0
    }
-   const preference=(table,key)=>{
+   const preference=(table,key,id=1)=>{
      try{
        check((table==='prefs'&&key==='body')||(table==='sidebar'&&key==='settings'))
        const cols=fields(table)
        if(!cols?.has('id')||!cols.has(key))return
-       const values=db.prepare('SELECT '+key+' AS raw FROM main.'+table+' NOT INDEXED WHERE id=1 AND length(CAST('+key+' AS blob))<=4096 LIMIT 2').all()
+       const values=db.prepare('SELECT '+key+' AS raw FROM main.'+table+' NOT INDEXED WHERE id=? AND length(CAST('+key+' AS blob))<=4096 LIMIT 2').all(id)
        if(values.length===1&&typeof values[0].raw==='string')return JSON.parse(values[0].raw)
      }catch{}
    }
@@ -102,6 +102,13 @@ function inventory(root,lock){
  check(apps||shelf)
  return {apps,shelf}
 }
+let validateDock
+function dockSnapshot(preference){
+ const raw=preference('prefs','body',3)
+ if(raw?.type==='dock'&&raw.schemaVersion===1&&validateDock){
+   try{return validateDock(raw.dock)}catch{}
+ }
+}
 function shelfInventory(root,lock){
  const dir=path.join(root,'p2-shelf')
  if(!entry(dir,true))return null
@@ -109,6 +116,7 @@ function shelfInventory(root,lock){
    const items=fields('items'),pins=fields('pins')
    const config=preference('prefs','body')
    return {
+     dock:dockSnapshot(preference),
      delay:config?.schemaVersion===1&&[160,320,500].includes(config.delay)?config.delay:null,
      items:rows('items',['path','state',...['stamp','bytes'].filter(k=>items?.has(k))]),
      pins:pins?rows('pins',pins.has('token')?['path','token']:['path']):[]
@@ -473,7 +481,7 @@ function compare(source,current,revision,locks,selected,helpers){
    refs.entries=refs.entries.map(({id,pin,path})=>({id,pin,path}))
  }
  return {
-   web,paneOptions:{edge:a?.edge||null,delay:s?.delay||null},
+   web,paneOptions:{...(s?.dock?{dock:s.dock}:{}),edge:a?.edge||null,delay:s?.delay||null},
    refs,groupSizes:plan?.add.map(g=>g.ids.length),revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
@@ -490,19 +498,19 @@ function summarize({name,source}){
      return {apps:count('apps'),groups:count('collections'),bookmarks:count('bookmarks')}
    })
    const dir=path.join(source,'p2-shelf')
-   const shelf=entry(dir,true)&&read(path.join(dir,'shelf.db'),(fields,rows,count)=>{
+   const shelf=entry(dir,true)&&read(path.join(dir,'shelf.db'),(fields,rows,count,preference)=>{
      check(fields('items')?.has('path'))
-     return {items:count('items'),pins:count('pins')}
+     return {items:count('items'),pins:count('pins'),...(dockSnapshot(preference)?{dock:true}:{})}
    })
    check(apps||shelf)
    return {name,apps:0,groups:0,bookmarks:0,items:0,pins:0,...apps,...shelf}
  }catch{return {name,unavailable:true}}
 }
 if(!isMainThread&&workerData?.paneSummary){
- parentPort.postMessage(workerData.paneSummary.map(summarize))
+ import('./config.mjs').then(api=>{validateDock=api.dockStyle;parentPort.postMessage(workerData.paneSummary.map(summarize))})
 }
 if(!isMainThread&&workerData?.paneUpgrade){
- const helpers=workerData.selected?.shelf?import('../shelf.mjs'):Promise.resolve()
+ const helpers=workerData.selected?.shelf?import('../shelf.mjs'):import('./config.mjs').then(api=>{validateDock=api.dockStyle})
  helpers.then(api=>parentPort.postMessage(execute(workerData,api))).catch(()=>parentPort.postMessage(null))
 }
 function dispatch(source,current,revision,selected){

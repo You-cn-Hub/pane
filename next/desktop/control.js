@@ -28,7 +28,7 @@ function buttons(){
  $('reload').disabled=waiting
  for(const id of ['inspectUpgrade','findPrevious','repeatUpgrade','inspectPrevious','previousList'])$(id).disabled=waiting
  $('undoGroups').disabled=waiting
- $('stagePane').disabled=waiting||dirty||!state
+ $('stageDock').disabled=$('stagePane').disabled=waiting||dirty||!state
  $('importWeb').disabled=waiting||!$('webChoices').querySelector(':checked')
  const count=$('groupChoices').querySelectorAll(':checked').length
  $('importGroups').disabled=waiting||!count
@@ -134,7 +134,16 @@ async function load(op='read',value,msg){
 $('save').onclick=()=>load('save',draft(),'更改已保存')
 $('cancel').onclick=()=>populate(state,'已还原未保存的更改')
 $('reload').onclick=()=>{if(!dirty||confirm('放弃未保存的更改并重新载入？'))load()}
-let upgradeRevision,shelfRevision,oldPane
+let upgradeRevision,shelfRevision,oldPane,oldDock
+$('stageDock').onclick=()=>{
+ if(!oldDock||waiting||dirty||!state)return
+ for(const k of ['size','speed','inertia','blur'])if(oldDock[k]!==undefined)$(k).value=String(oldDock[k])
+ $('alpha').value=String(100-oldDock.alpha)
+ for(const k of ['auto','snap'])$(k).checked=oldDock[k]
+ $('size').oninput()
+ navigate('dock')
+ status('已填入 Dock 和外观草稿。保存后生效，位置、分组和显示器不变。')
+}
 $('stagePane').onclick=()=>{
  if(!oldPane||waiting||dirty||!state)return
  const {edge,delay}=oldPane
@@ -151,7 +160,7 @@ $('stagePane').onclick=()=>{
 const migrationKinds=[
  ['应用','upgradeChoices','upgradeApps'],['分组','groupChoices','upgradeGroups'],
  ['星标','favoriteChoices','upgradeFavorites'],['网页','webChoices','upgradeWeb'],
- ['暂存和目录','shelfChoices','upgradeShelf'],['侧栏设置',null,'stagePane']
+ ['暂存和目录','shelfChoices','upgradeShelf'],['侧栏设置',null,'stagePane'],['Dock',null,'stageDock']
 ]
 function overview(result){
  $('migrationSource').textContent='可继承内容 · '+result.sourceLabel
@@ -190,6 +199,7 @@ function clearUpgrade(){
  $('migration').hidden=true
  $('migrationLinks').replaceChildren()
  oldPane=null;$('stagePane').hidden=true
+ oldDock=null;$('stageDock').hidden=true
  shelfRevision=upgradeRevision=null
  $('groupChoices').replaceChildren()
  $('upgradeGroups').hidden=$('upgradeApps').hidden=$('upgradeFavorites').hidden=true
@@ -281,10 +291,10 @@ async function findPrevious(fromGuide){
  if(!result)return
  const list=$('previousList')
  const summaries=result.summaries||[]
- const recommended=summaries.find(v=>v.apps>0)||summaries.find(v=>v.groups||v.items||v.pins||v.bookmarks)
+ const recommended=summaries.find(v=>v.apps>0)||summaries.find(v=>v.groups||v.items||v.pins||v.bookmarks)||summaries.find(v=>v.dock)
  list.replaceChildren(...result.versions.map(name=>{
    const v=summaries.find(item=>item.name===name)
-   const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins+(v.bookmarks||0)===0?'空库':
+   const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins+(v.bookmarks||0)===0?(v.dock?'仅 Dock 设置':'空库'):
      v.apps+' 应用 · '+v.groups+' 组 · '+v.items+' 暂存 · '+v.pins+' 目录'+(v.bookmarks?' · '+v.bookmarks+' 网页':'')
    return new Option(name+'  ·  '+label,name)
  }))
@@ -328,6 +338,13 @@ async function inspectSource(choice){
    }
  }
  const opts=result.paneOptions
+ if(opts?.dock){
+   oldDock=opts.dock
+   const d=oldDock
+   lines.push('Dock · 图标 '+d.size+' px，速度 '+d.speed/100+'×，惯性 '+d.inertia+'%，透明度 '+(100-d.alpha)+'%，模糊 '+(d.blur===undefined?'沿用本机':d.blur+'%')+'，吸附'+(d.snap?'开':'关')+'，自动隐藏'+(d.auto?'开':'关'))
+   $('stageDock').hidden=false
+   buttons()
+ }
  if(opts?.edge||opts?.delay){
    oldPane=opts
    const e=opts.edge

@@ -1,7 +1,7 @@
 import {isAbsolute,normalize} from 'node:path'
 import {statSync} from 'node:fs'
 const max=65536
-function dockStyle(d){
+export function dockStyle(d){
  const skins=['onyx','jade','violet','crystal','smoke']
  const range=(v,min,max,step)=>Number.isInteger(v)&&v>=min&&v<=max&&(v-min)%step===0
  if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).length!==(Object.hasOwn(d,'blur')?9:8)||
@@ -62,6 +62,13 @@ export function settings(shelf){
    // so a repeat import cannot consume the previous undo snapshot.
    if(nextDock&&nextDock.blur===undefined&&old.cfg.dock.blur!==undefined)nextDock.blur=old.cfg.dock.blur
    const changed=nextDock&&JSON.stringify(old.cfg.dock)!==JSON.stringify(nextDock)
+   // Row 3 mirrors only explicit Dock saves, never unrelated pins or credentials.
+   if(nextDock){
+     const snapshot={schemaVersion:1,type:'dock',dock:nextDock}
+     let existing
+     try{existing=read(3)}catch{existing={type:'unknown'}}
+     if(!existing||(existing.type==='dock'&&existing.schemaVersion===1&&JSON.stringify(existing)!==JSON.stringify(snapshot)))write(3,snapshot)
+   }
    if(restore&&Array.isArray(prior.pins)){
      db.exec('DELETE FROM pins')
      for(const p of prior.pins)db.prepare('INSERT INTO pins VALUES(?,?)').run(p.path,p.token)

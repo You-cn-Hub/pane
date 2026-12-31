@@ -58,6 +58,20 @@ const assert=require('node:assert/strict'),previous=require('./desktop/previous.
  assert.deepEqual(options.paneOptions,{edge:{size:48,snap:true,auto:false},delay:500})
  assert(!JSON.stringify(options).includes('fixture-secret'))
  console.log('PASS only permitted old sidebar options and drag delay reach preview')
+ const sample={skin:'crystal',dark:'crystal',alpha:38,blur:0,size:50,speed:120,inertia:40,auto:true,snap:true}
+ const changeStyle=dock=>{
+   const s=new DatabaseSync(path.join(old,'p2-shelf','shelf.db'))
+   s.prepare('INSERT OR REPLACE INTO prefs VALUES(3,?)').run(JSON.stringify({type:'dock',schemaVersion:1,dock}))
+   s.close()
+ }
+ changeStyle(sample)
+ assert.deepEqual((await action(event,'inspectUpgrade','repeat')).paneOptions.dock,sample)
+ assert.equal((await action(event,'previousVersions')).summaries.find(v=>v.name==='P2.62').dock,true)
+ changeStyle({...sample,token:'fixture-secret'})
+ const invalid=await action(event,'inspectUpgrade','repeat')
+ assert.equal(invalid.paneOptions.dock,undefined)
+ assert(!JSON.stringify(invalid).includes('fixture-secret'))
+ console.log('PASS Dock migration whitelist and malformed snapshot isolation')
  const ui=fs.readFileSync('desktop/control.js','utf8')
  const nodes={findPrevious:{},previousList:{replaceChildren(...items){this.items=items;this.length=items.length}},previousRow:{}}
  const fixture={versions:['P2.67','P2.65','P2.62'],summaries:[{name:'P2.67',apps:0,groups:0,items:0,pins:0},...result.summaries]}
