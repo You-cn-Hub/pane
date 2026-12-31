@@ -1,4 +1,38 @@
 const scene=require('./desktop/scene.cjs'),assert=require('node:assert/strict')
+function testSceneDraft(){
+ const source=require('fs').readFileSync('desktop/renderer.js','utf8')
+ const nodes={},stored=new Map(),state={groups:[{id:5,name:'Studio',ids:[1,2]}],apps:[
+   {id:1,sceneReady:true,exe:'editor.exe'},{id:2,sceneReady:true,exe:'draw.exe'}],pins:[]}
+ const element=()=>({children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},
+   querySelectorAll(){return this.children.map(i=>i.children[0]).filter(i=>i.checked)},showModal(){this.open=true},close(){this.open=false}})
+ const $=key=>nodes[key]??=element()
+ const key='scene-v1-5'
+ const context={$,element,info:()=>'',state,busy:false,groupFilter:5,Option:class{},note(){},confirm:()=>false,
+   localStorage:{getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)}}
+ require('vm').runInNewContext(source.slice(source.indexOf("$('scene').onclick="),source.indexOf("$('newGroup').onclick=")),context)
+ const open=()=>$('scene').onclick()
+ open()
+ $('sceneList').children[1].children[0].checked=false
+ $('sceneSave').onclick()
+ assert.deepEqual(JSON.parse(stored.get(key)).items,[{id:1,exe:'editor.exe'}])
+ open()
+ assert(!$('sceneList').children[1].children[0].checked)
+ stored.set(key,'{"items":[]}')
+ $('sceneSave').onclick()
+ assert.match($('sceneInfo').textContent,/其他窗口/)
+ assert.equal(stored.get(key),'{"items":[]}')
+ $('sceneCancel').onclick()
+ stored.set(key,'{"items":[{"id":1,"exe":"old.exe"}]}')
+ open()
+ assert.match($('sceneInfo').textContent,/不再匹配/)
+ assert($('sceneSave').disabled)
+ $('sceneList').children[1].children[0].checked=true
+ $('sceneList').onchange()
+ $('sceneSave').onclick()
+ assert.match(stored.get(key),/old.exe/)
+ console.log('PASS scene save without launch, restore, conflicting window and stale selection protection')
+}
+testSceneDraft()
 ;(async()=>{
  const calls=[],records=[null,{id:1,name:'Editor',kind:'exe',exe:'C:/demo/A.exe'},{id:2,kind:'lnk',exe:'c:/demo/a.exe'},{id:3,kind:'exe',name:'Review',exe:'C:/demo/B.exe',review:1}]
  const run=(ids,target='')=>scene({groupId:1,ids,target,expected:ids.map(id=>records[id]?.exe)},{verify:()=>true,apps:{groups:()=>[{id:1,ids:[1,2,3]}],get:i=>records[i]},pins:['project'],activate:r=>calls.push(r.id),open:p=>calls.push(p)})

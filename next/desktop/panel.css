@@ -223,4 +223,4 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #sceneList label{padding:.45em 0}
 #sceneFolder{min-width:0;flex:1}
 #sceneBox p{margin:0;line-height:1.5}
-#sceneBox .line{justify-content:flex-end}
+#sceneBox .line{justify-content:flex-end;flex-wrap:wrap}

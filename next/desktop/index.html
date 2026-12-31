@@ -116,11 +116,11 @@
 </dialog>
 <dialog id="sceneBox" aria-labelledby="sceneName">
 <h2 id="sceneName">工作场景</h2>
-<p>勾选要打开的应用，最多 8 项。运行中的程序会优先切回已有窗口。仅支持已核对且无启动参数的普通程序。</p>
+<p>最多选 8 个已核对、无启动参数的程序。仅保存不会启动应用或打开目录。</p>
 <div id="sceneList"></div>
 <label>项目目录<select id="sceneFolder"></select></label>
 <p id="sceneInfo" role="status"></p>
-<div class="line"><button id="sceneCancel" autofocus>取消</button><button id="sceneRun" class="solid">打开所选</button></div>
+<div class="line"><button id="sceneCancel" autofocus>取消</button><button id="sceneSave">仅保存</button><button id="sceneRun" class="solid">打开所选</button></div>
 </dialog>
 <dialog id="groupDialog" aria-labelledby="groupTitle">
 <div class="line"><h2 id="groupTitle">新建分组</h2><button id="groupCancel">取消</button></div>

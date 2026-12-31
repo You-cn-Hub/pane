@@ -351,8 +351,13 @@ $('scene').onclick=()=>{
  if(!group)return
  const list=$('sceneList'),folder=$('sceneFolder'),box=$('sceneBox'),go=$('sceneRun')
  const key='scene-v1-'+group.id
- let saved
- try{saved=JSON.parse(localStorage.getItem(key))}catch{}
+ let saved,original
+ try{
+   original=localStorage.getItem(key)
+   saved=JSON.parse(original)
+   if(saved&&!Array.isArray(saved.items))saved={items:[]}
+ }catch{if(original)saved={items:[]}}
+ const save=$('sceneSave')
  $('sceneName').textContent=group.name+' · 工作场景'
  list.replaceChildren()
  const ids=new Set(group.ids)
@@ -361,7 +366,7 @@ $('scene').onclick=()=>{
    const label=element('label'),input=element('input')
    input.type='checkbox';input.value=String(a.id)
    input.disabled=!a.sceneReady
-   input.checked=!!a.sceneReady&&(saved?!!saved.items?.some(i=>i.id===a.id&&i.exe===a.exe):rows.length<=8)
+   input.checked=!!a.sceneReady&&(saved?!!saved.items.some(i=>i?.id===a.id&&i.exe===a.exe):rows.length<=8)
    label.append(input,info(a.name,a.sceneReady?a.exe:'请单独打开',a.exe||a.name))
    list.append(label)
  }
@@ -369,21 +374,43 @@ $('scene').onclick=()=>{
  folder.value=saved?.folder||''
  if(folder.selectedIndex<0)folder.selectedIndex=0
  const checked=()=>Array.from(list.querySelectorAll(':checked'),e=>Number(e.value))
+ const missing=saved?saved.items.length-checked().length:0
+ const warnings=[missing>0?missing+' 个已存应用不再匹配':'',saved?.folder&&!folder.value?'已存目录不可用':''].filter(Boolean)
+ const warning=warnings.length?'。'+warnings.join('，')+'，请重新选择。':''
+ function persist(selected,dir){
+   try{
+     if(localStorage.getItem(key)!==original)return '场景已在其他窗口更新，请重新打开核对。'
+     localStorage.setItem(key,JSON.stringify({items:rows.filter(a=>selected.includes(a.id)).map(a=>({id:a.id,exe:a.exe})),folder:dir}))
+     return ''
+   }catch{return '场景未保存，请检查本机存储。'}
+ }
  function sync(){
    const count=checked().length
    folder.title=folder.value
    $('sceneInfo').textContent='已选 '+count+' 个应用'+(folder.value?' · '+folder.value:'')
-   go.disabled=count>8||(!count&&!folder.value)
+   $('sceneInfo').textContent+=count>8?' · 最多 8 个应用':warning
+   save.disabled=go.disabled=count>8||(!count&&!folder.value)
  }
  list.onchange=folder.onchange=sync;sync()
  $('sceneCancel').onclick=()=>box.close()
+ save.onclick=()=>{
+   if(busy||save.disabled)return
+   if(warning&&!confirm(warnings.join('，')+'。用当前选择替换此场景？'))return
+   const error=persist(checked(),folder.value)
+   if(error){$('sceneInfo').textContent=error;return}
+   box.close()
+   note('已保存「'+group.name+'」场景，未打开任何项目。')
+ }
  go.onclick=()=>{
    if(busy||go.disabled)return
    const selected=checked(),dir=folder.value
    box.close()
    run(async()=>{
      const result=await api.scene(group.id,selected,dir,selected.map(id=>rows.find(a=>a.id===id)?.exe))
-     if(result)try{localStorage.setItem(key,JSON.stringify({items:rows.filter(a=>selected.includes(a.id)).map(a=>({id:a.id,exe:a.exe})),folder:dir}))}catch{}
+     if(result){
+       const message=warning?'已保留原场景。如需替换，请点「仅保存」。':persist(selected,dir)
+       if(message)result.notice=[result.notice,message].filter(Boolean).join(' · ')
+     }
      return result
    })
  }
