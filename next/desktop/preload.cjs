@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('pane',{
  stopCopy:id=>ipcRenderer.send('stop-copy',id),
  web:(op,value)=>ipcRenderer.invoke('web-bookmarks',op,value),
  webChanged:fn=>ipcRenderer.on('web-changed',(_,rows)=>fn(rows)),
- openControl:()=>ipcRenderer.send('control-open'),
+ openControl:route=>ipcRenderer.send('control-open',route==='previous'?'previous':null),
  controlJob:fn=>ipcRenderer.on('control-job',(_,id,op,value)=>fn(id,op,value)),
  controlReply:(id,result)=>ipcRenderer.send('control-reply',id,result),
  inbox:(op,value)=>ipcRenderer.invoke('inbox',op,value),

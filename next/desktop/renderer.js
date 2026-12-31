@@ -875,13 +875,14 @@ function openGuide(first=false){
    $('guideTitle').textContent=title
    $('guideBody').textContent=body
    $('guideTip').textContent=tip
+   $('guidePrevious').hidden=index!==0
    choices.hidden=index!==steps.length-1
    next.textContent=choices.hidden?'下一步':'完成'
    back.disabled=index===0
    $('guideError').textContent=''
    dialog.scrollTop=0
  }
- async function finish(status){
+ async function finish(status,previous=false){
    if(saving)return
    saving=true
    const names=status==='completed'?[...choices.querySelectorAll('input:checked')].map(box=>box.value):[]
@@ -892,6 +893,7 @@ function openGuide(first=false){
      paint()
      if(result.added)note('已添加 '+result.added+' 个分组')
      if(first&&localStorage.getItem('dock')!=='off')api.dock(true)
+     if(previous)api.openControl('previous')
    }catch(e){
      if(status!=='completed'){
        dialog.close()
@@ -905,6 +907,7 @@ function openGuide(first=false){
    if(index===steps.length-1)return finish('completed')
    index++;draw()
  }
+ $('guidePrevious').onclick=()=>finish('skipped',true)
  $('guideSkip').onclick=()=>finish('skipped')
  $('guideClose').onclick=()=>finish('closed')
  dialog.oncancel=e=>{e.preventDefault();finish('closed')}

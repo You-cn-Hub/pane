@@ -181,6 +181,7 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 
 #guideCount,#guideTip{color:inherit;opacity:.85}
 #guideClose,#guideBack{margin-left:auto}
+#guidePrevious{width:100%;min-height:var(--p-hit);border-radius:var(--j-curve);background:var(--p-seat);box-shadow:var(--p-lens);font-weight:600}
 #guideTitle{margin-top:1em;font-size:1.4em}
 #guideBody,#guideTip{line-height:1.75}
 #guideChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}

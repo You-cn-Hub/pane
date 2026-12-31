@@ -20,10 +20,16 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
    if(e.senderFrame!==owner.webContents.mainFrame)return
    pending.get(id)?.(result);pending.delete(id)
  })
- function open(){
+ function open(route){
+   function routeToPrevious(target){
+     if(route!=='previous')return
+     const send=()=>{if(panel===target&&!target.isDestroyed())target.webContents.send('control-previous')}
+     if(target.webContents.isLoadingMainFrame())target.webContents.once('did-finish-load',send)
+     else send()
+   }
    if(panel&&!panel.isDestroyed()){
      if(panel.isMinimized())panel.restore()
-     panel.show();panel.focus();return
+     panel.show();panel.focus();routeToPrevious(panel);return
    }
    const area=screen.getDisplayMatching(owner.getBounds()).workArea
    const width=Math.min(932,area.width),height=Math.min(684,area.height)
@@ -36,9 +42,12 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
    current.webContents.on('will-navigate',e=>e.preventDefault())
    current.once('ready-to-show',()=>{if(!current.isDestroyed())current.show()})
    current.on('closed',()=>{if(panel===current){panel=null;editing=false;upgrade=null;lastSource=null}})
+   if(route==='previous')current.webContents.once('did-finish-load',()=>{
+     if(panel===current&&!current.isDestroyed())current.webContents.send('control-previous')
+   })
    current.loadFile(path.join(__dirname,'control.html'))
  }
- ipcMain.on('control-open',e=>{if(e.senderFrame===owner.webContents.mainFrame)open()})
+ ipcMain.on('control-open',(e,route)=>{if(e.senderFrame===owner.webContents.mainFrame)open(route)})
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{

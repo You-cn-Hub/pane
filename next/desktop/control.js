@@ -197,8 +197,10 @@ async function applyUpgrade(op){
  out.textContent='已新增 '+result.added+changes+'备份位于当前 PaneData 下的 '+result.backup+'。如未显示，请刷新应用列表。'
  status(stars?'收藏补齐完成':apps?'应用导入完成':'分组导入完成')
 }
-$('findPrevious').onclick=async()=>{
+$('findPrevious').onclick=()=>findPrevious(false)
+async function findPrevious(fromGuide){
  if(waiting)return
+ if(fromGuide)status('正在查找可用旧版本…')
  $('previousRow').hidden=true
  const result=await send('previousVersions')
  if(!result)return
@@ -214,6 +216,15 @@ $('findPrevious').onclick=async()=>{
  if(recommended)list.value=recommended.name
  $('previousRow').hidden=!list.length
  status(list.length?'优先选中最近有应用的版本。数量含待核对项，实际可导入内容以只读预览为准。':'未找到同级旧版数据，可手动选择目录')
+ if(!fromGuide||current!=='backup'||dirty)return
+ if(!recommended){
+   if(list.length)status('旧版本为空或无法统计，请退出旧版后选择要预览的目录。')
+   $('inspectUpgrade').focus()
+   return
+ }
+ status('正在只读预览 '+recommended.name+'，不会自动导入。')
+ await inspectSource(recommended.name)
+ if(!$('upgradeReport').hidden)status('正在预览 '+recommended.name+'，尚未导入。可切换版本，或勾选需要的内容。')
 }
 $('inspectPrevious').onclick=()=>inspectSource($('previousList').value)
 $('repeatUpgrade').onclick=()=>inspectSource('repeat')
@@ -388,4 +399,11 @@ window.control.changed(()=>{
  if(!dirty&&!waiting)load('read',null,'AI 已更新界面设置')
  else status('AI 已调整设置，重新载入可查看最新值。')
 })
-show('look');load()
+show('look')
+const initialSettings=load()
+window.control.previous?.(async()=>{
+ await initialSettings
+ if(dirty||waiting)return status('请先保存或还原设置，再从备份与恢复查找旧版。',true)
+ navigate('backup')
+ await findPrevious(true)
+})
