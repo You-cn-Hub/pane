@@ -88,7 +88,11 @@
 <div id="shelfChoices" class="group"></div>
 <button id="importShelf" disabled>仅导入所选引用…</button>
 </section>
-<button id="importGroups" hidden>仅导入无冲突的新分组…</button>
+<section id="upgradeGroups" hidden>
+<p>仅关联本机已有应用。同名分组跳过。成员缺失或匹配不唯一时整组跳过，请先导入应用再重新预览。</p>
+<div id="groupChoices" class="group"></div>
+<button id="importGroups" disabled>导入所选分组…</button>
+</section>
 <h2>配置文件</h2><div class="group">
 <label>导出时包含固定目录路径<input type="checkbox" id="include"></label>
 <div>保存当前配置为 JSON<button id="export">导出配置</button></div>

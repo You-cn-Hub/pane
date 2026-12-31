@@ -85,7 +85,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
            lastSource=source
            result.sourceLabel=path.basename(path.dirname(source))+' / '+path.basename(source)
            if((result.web?.entries.length||result.refs?.entries.length||result.plan?.count||result.appPlan?.entries.length||result.favorites?.entries.length)&&panel===ownerPanel)
-             upgrade={source,current,ownerPanel,web:result.web?.entries||[],revision:result.revision,plan:result.plan,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
+             upgrade={source,current,ownerPanel,web:result.web?.entries||[],revision:result.revision,plan:result.plan,groupSizes:result.groupSizes,entries:result.appPlan?.entries||[],favorites:result.favorites?.entries||[],refs:result.refs}
            return result
          }
          if(op==='importShelf'){
@@ -105,7 +105,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
            if(result.backup&&!owner.isDestroyed())request('go','reload').catch(()=>{})
            return result
          }
-         if(!pending||pending.ownerPanel!==panel||pending.current!==current||(op==='importGroups'?value:value?.revision)!==pending.revision)throw Error('请重新预览旧版目录')
+         if(!pending||pending.ownerPanel!==panel||pending.current!==current||value?.revision!==pending.revision)throw Error('请重新预览旧版目录')
          const {source,plan,revision}=pending
          if(op==='importWeb'){
            const ids=value.ids
@@ -139,12 +139,22 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
            return result
          }
          if(!plan?.count)throw Error('没有可导入的分组')
+         const names=value.names
+         if(!Array.isArray(names)||!names.length||names.length>plan.count)throw Error('请选择分组')
+         const wanted=new Set(names)
+         let links=0
+         const groups=plan.names.filter((name,i)=>{
+           if(!wanted.has(name))return false
+           links+=pending.groupSizes[i]
+           return true
+         })
+         if(groups.length!==names.length)throw Error('请重新预览并选择分组')
          const choice=await dialog.showMessageBox(panel,{type:'question',title:'确认导入新分组',
-           message:'备份本机应用库后，新增 '+plan.count+' 个分组和 '+plan.links+' 条成员关系？',
-           detail:'来源：'+source+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',
+           message:'备份本机应用库后，新增 '+groups.length+' 个分组和 '+links+' 条成员关系？',
+           detail:'来源：'+source+'\n'+groups.slice(0,20).join('、')+(groups.length>20?' 等 '+groups.length+' 个分组':'')+'\n仅关联本机已有应用，跳过冲突分组。不导入应用、排序或暂存记录。',
            buttons:['取消','备份并导入新分组'],defaultId:0,cancelId:0})
          if(choice.response!==1||panel!==ownerPanel)return {canceled:true}
-         const result=await inspect.importGroups(source,current,revision)
+         const result=await inspect.importGroups(source,current,revision,groups)
          if(!owner.isDestroyed())request('go','reload').catch(()=>{})
          return result
        }finally{inspecting=false}

@@ -98,6 +98,21 @@ async function test(){
      assert.deepEqual(bytes(old),original)
      console.log('PASS running launcher library sees newly mapped groups without changing existing memberships')
    }finally{library.close()}
+   const subset=dir('subset')
+   const openSubset=()=>require('./desktop/launcher.cjs').library(subset,{})
+   openSubset().close()
+   db(subset,"INSERT INTO apps(id,source,name) VALUES(91,'C:/private/tool.exe','Local')")
+   const p=await inspect(old,subset),subsetBefore=bytes(subset)
+   for(const names of [[],['fake'],['Studio','Studio']]){
+     await assert.rejects(inspect.importGroups(old,subset,p.revision,names))
+     assert.deepEqual(bytes(subset),subsetBefore)
+   }
+   const saved=await inspect.importGroups(old,subset,p.revision,['Music'])
+   assert.deepEqual(fs.readFileSync(path.join(subset,saved.backup)),subsetBefore)
+   const restarted=openSubset()
+   try{assert.deepEqual(restarted.groups().map(g=>g.name),['Music'])}finally{restarted.close()}
+   assert.deepEqual(bytes(old),original)
+   console.log('PASS selected groups survive restart, invalid selections rejected, original and backup intact')
    const ambiguous=dir('ambiguous')
    db(ambiguous,"CREATE TABLE apps(id INTEGER PRIMARY KEY,source TEXT,name TEXT,kind TEXT,favorite INTEGER); INSERT INTO apps VALUES(1,'shell:MyComputerFolder','PC','shell',1),(2,'shell:mycomputerfolder','Other','shell',0)")
    const starTarget=dir('starTarget')

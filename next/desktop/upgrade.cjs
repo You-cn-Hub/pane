@@ -424,13 +424,17 @@ function compare(source,current,revision,locks,selected,helpers){
    check(plan&&revision===fingerprint)
    if(selected?.bookmarks)return commitWeb(current,target,web,selected.bookmarks)
    if(selected?.favorites)return commitFavorites(current,target,favorites,selected.favorites)
-   if(selected){
+   if(selected&&!selected.groups){
      check(local.apps.items.length+selected.length<=10000)
      return commitApps(current,target,appPlan,selected)
    }
-   check(local.apps.groups.length+plan.add.length<=10000&&
-     local.apps.links+plan.summary.links<=10000)
-   return commitGroups(current,target,plan.add)
+   const names=selected?.groups
+   const wanted=names&&new Set(names)
+   const add=wanted?plan.add.filter(g=>wanted.has(g.name)):plan.add
+   check(!wanted||add.length===names.length)
+   check(local.apps.groups.length+add.length<=10000&&
+     local.apps.links+add.reduce((sum,g)=>sum+g.ids.length,0)<=10000)
+   return commitGroups(current,target,add)
  }
  const refs=s&&local.shelf?shelfPlan(s,local.shelf,[source,current]):null
  if(refs){
@@ -439,7 +443,7 @@ function compare(source,current,revision,locks,selected,helpers){
  }
  return {
    web,paneOptions:{edge:a?.edge||null,delay:s?.delay||null},
-   refs,revision:fingerprint,appPlan,favorites,plan:plan?.summary,
+   refs,groupSizes:plan?.add.map(g=>g.ids.length),revision:fingerprint,appPlan,favorites,plan:plan?.summary,
    apps:a&&{...conflicts(a.items,local.apps?.items||[],'source','name'),legacy:a.legacy,sorted:a.sorted,favorites:a.favorites},
    groups:a&&{...conflicts(a.groups,local.apps?.groups||[],'name'),links:a.links,orphans:a.orphans},
    shelf:s&&{...conflicts(s.items,local.shelf?.items||[],'path'),review:s.items.filter(r=>r.state!=='ready').length},
@@ -474,7 +478,7 @@ function dispatch(source,current,revision,selected){
  return new Promise((resolve,reject)=>{
    const worker=new Worker(__filename,{workerData:{paneUpgrade:true,source,current,revision,selected},resourceLimits:{maxOldGenerationSizeMb:96}})
    const timer=revision===undefined&&setTimeout(()=>worker.terminate(),8000)
-   const fail=()=>reject(Error(selected?.shelf?'未导入引用。请检查暂存库、路径与备份权限后重新预览。':selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
+   const fail=()=>reject(Error(selected?.shelf?'未导入引用。请检查暂存库、路径与备份权限后重新预览。':selected?.favorites?'未补齐收藏。数据可能已变更或备份失败，请重新预览。':selected&&!selected.groups?'未导入应用。请检查两边的应用库和备份目录后重新预览。':revision!==undefined?'未导入分组。数据可能已变更、备份失败或数据库忙碌，请重新预览。':'无法检查。请选择其他版本的本地 PaneData，退出旧版后重试。数据库可能忙碌、损坏或格式不支持。'))
    let replied=false
    worker.once('message',value=>{replied=true;value?resolve(value):fail()})
    worker.once('error',fail)
@@ -492,8 +496,12 @@ module.exports.summaries=versions=>new Promise(resolve=>{
  worker.once('error',fallback)
  worker.once('exit',()=>{clearTimeout(timer);fallback()})
 })
-module.exports.importGroups=async(source,current,revision)=>{
+module.exports.importGroups=async(source,current,revision,names)=>{
  if(typeof revision!=='string'||!/^([0-9a-f]{64}):([0-9a-f]{64})$/.test(revision))throw Error('请重新预览旧版目录')
+ if(names!==undefined){
+   if(!Array.isArray(names)||!names.length||names.length>10000)throw Error('请重新预览并选择分组')
+   return dispatch(source,current,revision,{groups:names})
+ }
  return dispatch(source,current,revision)
 }
 
