@@ -748,7 +748,7 @@ else{
      ]))
    }
    trayMenu()
-   for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
+   if(!process.argv.includes('--pane-self-test'))for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
      try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
    }
    for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>{
@@ -757,12 +757,25 @@ else{
    await win.loadFile(path.join(__dirname,'index.html'))
    await win.webContents.executeJavaScript('firstLoad.then(()=>true)')
    if(process.argv.includes('--pane-self-test')){
+     const start=Date.now(),steps=[]
+     let stage='startup'
+     function record(status){
+       const report={version:app.getVersion(),status,stage,elapsed:Date.now()-start,steps}
+       try{
+         fs.writeFileSync(path.join(app.getPath('userData'),'pane-self-test.json'),JSON.stringify(report),{flag:'wx'})
+       }catch{console.error('Self-test report unavailable')}
+     }
+     function mark(name){
+       stage=name
+       steps.push({stage,ms:Date.now()-start})
+     }
      try{
        const home=app.getPath('userData')
        const link=path.join(fs.realpathSync.native(home),'test.lnk')
        if(!shell.writeShortcutLink(link,{target:process.execPath}))throw Error('shortcut')
        layout(false)
        await win.webContents.executeJavaScript("firstLoad.then(()=>document.getElementById('files').click())")
+       mark('offline-card')
        const offline=await win.webContents.executeJavaScript(`(()=>{
            const get=id=>document.getElementById(id)
            get('openAgent').click()
@@ -782,6 +795,7 @@ else{
          // Native bounds change before Chromium consumes the layout and route messages.
          // Observe the two renderers independently, with one drag and no retries of the action.
          async function expectUI(surface,expression,label){
+           mark(label)
            const deadline=Date.now()+6000
            do{
              if(await surface.webContents.executeJavaScript(expression))return
@@ -794,6 +808,7 @@ else{
          await expectUI(win,"!$('edge').hidden",'Folded sidebar')
          await expectUI(barWin,"!$('dock').hidden&&!busy",'Dock ready')
          if(!folded||!win.isVisible()||!barWin.isVisible())throw Error('Independent surfaces')
+         mark('monitor-selection')
          const monitorId=screen.getPrimaryDisplay().id
          chooseScreen('dock',monitorId)
          chooseScreen('pane',monitorId)
@@ -814,6 +829,7 @@ else{
          await barWin.webContents.executeJavaScript("$('panelKey').click()")
          await expectUI(win,"!document.querySelector('main').hidden",'Pane restored by Dock')
          if(folded||!barWin.isVisible())throw Error('Dock and Pane coexistence')
+         mark('scene-selection')
          const sceneOk=await win.webContents.executeJavaScript(`(()=>{
            const before=state
            state={...before,apps:[{id:1,name:'Sample',exe:'sample.exe',sceneReady:1}],groups:[{name:'Studio',id:1,ids:[1]}]}
@@ -825,6 +841,7 @@ else{
            return ok
          })()`)
          if(!sceneOk)throw Error('Scene selection')
+         mark('note-focus')
          win.focus()
          await win.webContents.executeJavaScript("$('quickNote').click();$('clipLink').focus()")
          await expectUI(win,"document.activeElement===$('clipLink')&&document.hasFocus()",'Note focus')
@@ -838,6 +855,7 @@ else{
          })()`)
          for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1})
          await expectUI(win,"$('noteDraft').value==='<https://example.test/fixture>'",'Trusted link capture')
+         mark('note-refresh')
          const noteDir=path.join(fs.realpathSync.native(home),'sample-vault')
          fs.mkdirSync(noteDir)
          fs.writeFileSync(path.join(noteDir,'设计.md'),'sample')
@@ -882,6 +900,7 @@ else{
        const ui=await win.webContents.executeJavaScript("document.getElementById('items').innerText")
        if(!['启动','打开','定位'].every(t=>ui.includes(t)))throw Error(ui)
        // Exercise the actual IPC/preload bridge in the disposable self-test profile.
+       mark('detached-windows')
        const float=(op,key='')=>win.webContents.executeJavaScript('window.pane.float('+JSON.stringify(op)+','+JSON.stringify(key)+')')
        const group=await win.webContents.executeJavaScript("window.pane.saveGroup(0,'演示分组',[])")
        const groupKey='apps:'+group.active
@@ -909,6 +928,7 @@ else{
        await expectUI(win,"$('floatFiles').getAttribute('aria-pressed')==='false'",'Close child')
        if(floats.keys().length!==2||(await float('merge')).length||!win.isVisible()||!barWin?.isVisible())throw Error('Merge windows')
        if(process.platform==='win32'){
+         mark('native-window-requests')
          const {native}=require('./focus.cjs')
          const title='Pane fixture '+require('node:crypto').randomUUID()
          const sample=new BrowserWindow({title,width:220,height:120,show:false,skipTaskbar:true})
@@ -941,6 +961,7 @@ else{
        fs.appendFileSync(link,'x')
        await require('assert').rejects(check(id,true),/变化/)
        await require('assert').rejects(check(-1,true),/失效/)
+       mark('batch-stop')
        const out=path.join(home,'batch-out')
        fs.mkdirSync(out)
        await core.request({op:'pin',paths:[out]})
@@ -966,8 +987,9 @@ else{
        fs.mkdirSync(out)
        await win.webContents.executeJavaScript("$('reload').onclick()")
        await expectUI(win,"state.disabled.length===1&&$('pins').textContent.includes('需重新固定')",'Replaced pin in file view')
+       record('pass')
        app.exit(0)
-     }catch(e){console.error(e);app.exit(2)}
+     }catch(e){record('fail');console.error('Self-test stage:',stage,e);app.exit(2)}
      return
    }
    layout(false)
