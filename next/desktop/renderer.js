@@ -135,7 +135,7 @@ function summary(){
  $('send').disabled=busy||!target||!rows.length
  $('auditApps').disabled=busy
  $('hint').disabled=$('pick').disabled=busy;$('settings').disabled=busy
- $('send').textContent=busy?'正在处理…':!target?'先固定目的地':rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
+ $('send').textContent=busy?'正在处理…':!target?(state.pins?.length?'请重新选择目的地':'先固定目的地'):rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
  if(typeof transfer!=='undefined'&&transfer)paintTransfer()
  const {visible,hidden}=shelfSelection()
  if(hidden)$('count').textContent+=' · 隐藏已选 '+hidden+' 项'
@@ -605,16 +605,14 @@ async function run(fn){
      next={...next,added:first.added,errors:first.errors.concat(next.errors)}
    }
    if(!next){note('就绪');return}
-   const valid=next.pins.filter(p=>!next.disabled?.includes(p))
-   const newPin=fn===api.list||!state.pins.length?undefined:valid.find(p=>!state.pins.includes(p))
    if(next.appliedDock)window.applyDockPreferences(next.appliedDock)
    if(next.cfg)delay=next.cfg.delay
    if(next.imported){iconCache.clear();if(!floatKey){groupFilter=next.group||0;localStorage.setItem('paneGroup',String(groupFilter));section(true)}}
    else if(next.added.length||(fn!==api.list&&next.pins.length>state.pins.length))section(false)
    pruneIcons(next.apps||[])
    state=next
-   if(!valid.includes(target)||(newPin&&!next.notice))target=newPin||valid[0]
-   if(target&&!floatKey)localStorage.setItem('target',target)
+   target=deliveryTarget(target,next.pins,next.disabled,next.pinned)
+   if(target!==null&&!floatKey)localStorage.setItem('target',target)
    for(const id of state.added)selected.add(id)
    for(const id of selected)if(!state.rows.some(r=>r.id===id&&writable(r)))selected.delete(id)
    const done=state.results.filter(x=>x.state==='done').length
@@ -625,6 +623,14 @@ async function run(fn){
    note([state.notice,state.skipped?'跳过重名 '+state.skipped+' 项':'',state.results.length?'已复制 '+done+' 项':'',errors.length?'异常 '+errors.length+' 项 · '+errors[0]:'',skipped?'已处理或待核对 '+skipped+' 项':''].filter(Boolean).join(' / '))
  }catch(e){note(e.message.split("Error: ").pop())}
  finally{busy=false;paint()}
+}
+function deliveryTarget(previous,pins,disabled=[],chosen){
+ const valid=pins.filter(dir=>!disabled.includes(dir))
+ if(chosen&&valid.includes(chosen))return chosen
+ if(valid.includes(previous))return previous
+ // Empty string remembers an invalidated choice across reloads.
+ if(previous==null&&pins.length===1&&valid.length===1)return valid[0]
+ return previous==null&&!pins.length?null:''
 }
 function describeDockDrop(previous,next){
  const known=new Set(previous.map(r=>r.id)),ids=new Set(next.added)
@@ -849,8 +855,8 @@ api.peerState?.(update=>{
  for(const key of ['rows','pins','disabled','apps','groups','hasBackup'])if(update[key]!==undefined)state[key]=update[key]
  if(update.cfg)delay=update.cfg.delay
  if(update.rows){
-   const valid=state.pins.filter(p=>!state.disabled?.includes(p))
-   if(!valid.includes(target))target=valid[0]
+   target=deliveryTarget(target,state.pins,state.disabled)
+   if(target===''&&!floatKey)localStorage.setItem('target','')
    for(const id of selected)if(!state.rows.some(r=>r.id===id&&writable(r)))selected.delete(id)
  }
  paint()
