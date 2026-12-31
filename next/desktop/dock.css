@@ -116,7 +116,7 @@ body[data-side=right] #edge:after{left:auto;right:1px}
 #skyExamples,#skyActions{display:flex;flex-wrap:wrap;gap:var(--j-step)}
 #dockGroups #skyExamples button{flex:auto;padding:.42em .3em;white-space:nowrap;border:thin solid var(--j-line);border-radius:var(--j-curve)}
 #skyCard{padding:var(--p-gap);border-radius:var(--j-curve);background:var(--j-wash);box-shadow:var(--p-lens);overflow-wrap:anywhere}
-#skyDetail{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:var(--j-step);color:var(--muted);font-size:inherit;line-height:1.5}
+#skyDetail{display:block;white-space:pre-line;max-height:10rem;overflow:auto;overflow-wrap:anywhere;margin-top:var(--j-step);color:var(--muted);font-size:inherit;line-height:1.5}
 #skyActions button{flex:1;border-radius:var(--j-curve)}
 #dockGroups #skyActions button:not(:disabled):hover{box-shadow:var(--p-lens)}
 #dockGroups :is(#skyVoice,#skyOCR){background:var(--j-wash)}

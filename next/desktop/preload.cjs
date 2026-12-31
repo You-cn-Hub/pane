@@ -12,6 +12,9 @@ window.addEventListener('DOMContentLoaded',()=>{
      parent.dispatchEvent(new CustomEvent('sky-done',{detail:JSON.stringify(result)}))
    })
  }
+ ipcRenderer.on('sky-progress',(_,step,total,title)=>{
+   document.getElementById('skyPanel')?.dispatchEvent(new CustomEvent('sky-progress',{detail:JSON.stringify({step,total,title})}))
+ })
  const dialog=document.getElementById('noteBox')
  if(!dialog)return
  let serial=0

@@ -96,7 +96,7 @@
  strip.addEventListener('click',e=>{
    if(!picker.hidden){e.stopImmediatePropagation();showGroups(false)}
  },true)
- window.addEventListener('blur',()=>{if(popup())showGroups(false)})
+ window.addEventListener('blur',()=>{if(popup()&&!sky?.executing)showGroups(false)})
  const query=$('dockQuery'),hits=$('dockHits')
  const sky=window.skyDock?.(query,lookup,updateRegion)
  let selected=0,history=[]

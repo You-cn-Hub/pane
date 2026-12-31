@@ -26,6 +26,27 @@ function plan(input,rows=[]){
  const a=matches[0]
  return {kind:'app',id:a.id,title:'打开 '+a.name,detail:a.exe}
 }
+// Parse the complete list first. Never run the prefix of an invalid request.
+function sequence(input,rows){
+ if(typeof input!=='string'||input.length>320||/[\x00-\x1f]/.test(input))return
+ const parts=input.trim().split(/\s*(?:[;；]|[，,]?\s*(?:然后|接着|最后)|[，,]\s*再|,?\s+then\s+)\s*/i)
+ if(parts.length===1)return plan(input,rows)
+ if(parts.length>6)return
+ const steps=[]
+ for(const [i,part] of parts.entries()){
+   const raw=i===0?part.replace(/^先(?=打开|启动|标注)/,''):part
+   const delay=/^(?:等待|等)\s*([1-5])\s*秒$/.exec(raw)
+   if(delay&&i>0&&i<parts.length-1){
+     steps.push({kind:'wait',ms:Number(delay[1])*1000,title:'等待 '+delay[1]+' 秒',detail:''})
+     continue
+   }
+   const step=plan(raw,rows)
+   if(!step||step.kind==='inspect')return
+   steps.push(step)
+ }
+ const detail=steps.map((s,i)=>(i+1)+'  '+s.title+(s.detail?' · '+s.detail:'')).join('\n')
+ return {kind:'sequence',steps,title:'确认 '+steps.length+' 步本机操作',detail}
+}
 function helper(mode,signal){
  if(!['voice','inspect'].includes(mode))throw Error()
  const exe=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
@@ -68,8 +89,8 @@ function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,d
    if(task||blocked())return {error:'正在处理其他操作'}
    if(op==='preview'){
      ready=null
-     const p=plan(input,apps.list())
-     if(!p)return {error:'未匹配。试试打开下载、标注文字或识别控件。'}
+     const p=sequence(input,apps.list())
+     if(!p)return {error:'未匹配。最多 6 步，用「然后」分隔。识别控件请单独使用。'}
      ready={input,p,frame:e.senderFrame}
      return {title:p.title,detail:p.detail,kind:p.kind}
    }
@@ -90,31 +111,55 @@ function install({ipcMain,app,screen,BrowserWindow,shell,fromBar,apps,launcher,d
      }
      if(op!=='execute'||!current||current.input!==input||current.frame!==e.senderFrame)return {error:'请重新预览'}
      const p=current.p
-     if(JSON.stringify(plan(input,apps.list()))!==JSON.stringify(p))return {error:'目标已变化，请重试'}
-     if(overlay&&!overlay.isDestroyed())overlay.destroy()
-     if(p.kind==='inspect'){
-       const data=await helper('inspect',job.signal)
-       if(job.signal.aborted||!data.text)return {error:'未识别到可读控件，密码框和编辑框已排除'}
-       mark(data.text,screen.getCursorScreenPoint())
-       return {done:'已在本机显示控件名称'}
+     const steps=p.steps||[p]
+     const multi=steps.length>1
+     let completed=0
+     for(const [i,step] of steps.entries()){
+       try{
+         if(i)await require('node:timers/promises').setTimeout(600,undefined,{signal:job.signal})
+         if(job.signal.aborted||!fromBar(e)||blocked())throw Error('已停止')
+         if(JSON.stringify(sequence(input,apps.list()))!==JSON.stringify(p))throw Error('目标已变化，请重新预览')
+         if(multi)e.sender.send('sky-progress',i+1,steps.length,step.title)
+         const state=await executeOne(step)
+         if(state?.error)throw Error(state.error)
+         if(!multi)return state
+         completed++
+       }catch(err){
+         const reason=job.signal.aborted?'已停止':/^[一-鿿]/.test(err.message)?err.message:'执行失败'
+         return {error:multi?reason+' · 已完成 '+completed+'/'+steps.length+' 步，后续未执行':reason}
+       }
      }
-     if(p.kind==='label'){
-       const a=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-       mark(p.detail,{x:a.x+a.width/2,y:a.y+a.height*.32})
-     }else if(p.kind==='system'){
-       const file=folders.includes(p.key)?app.getPath(p.key):path.join(process.env.SystemRoot,'System32',tools[p.key])
-       if(await shell.openPath(file))return {error:'系统未能打开目标'}
-     }else if(p.kind==='app'){
-       const r=apps.get(p.id)
-       if(!r||r.review||r.args||r.exe!==p.detail||!path.isAbsolute(r.exe)||!r.exe.toLowerCase().endsWith('.exe'))return {error:'请先在软件页核对目标'}
-       const result=await launcher.activate(r,opts=>dialog.showMessageBox(opts),launcher.launch,undefined,'start')
-       if(result===false)return {error:'已取消'}
-     }else return {error:'暂不支持此指令'}
-     return {done:p.title+' · 已执行'}
+     return {done:'已完成全部 '+completed+' 步本机操作'}
+     async function executeOne(p){
+       if(p.kind==='wait'){
+         await require('node:timers/promises').setTimeout(p.ms,undefined,{signal:job.signal})
+         return
+       }
+       if(overlay&&!overlay.isDestroyed())overlay.destroy()
+       if(p.kind==='inspect'){
+         const data=await helper('inspect',job.signal)
+         if(job.signal.aborted||!data.text)return {error:'未识别到可读控件，密码框和编辑框已排除'}
+         mark(data.text,screen.getCursorScreenPoint())
+         return {done:'已在本机显示控件名称'}
+       }
+       if(p.kind==='label'){
+         const a=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+         mark(p.detail,{x:a.x+a.width/2,y:a.y+a.height*.32})
+       }else if(p.kind==='system'){
+         const file=folders.includes(p.key)?app.getPath(p.key):path.join(process.env.SystemRoot,'System32',tools[p.key])
+         if(await shell.openPath(file))return {error:'系统未能打开目标'}
+       }else if(p.kind==='app'){
+         const r=apps.get(p.id)
+         if(!r||r.review||r.args||r.exe!==p.detail||!path.isAbsolute(r.exe)||!r.exe.toLowerCase().endsWith('.exe'))return {error:'请先在软件页核对目标'}
+         const result=await launcher.activate(r,opts=>dialog.showMessageBox(opts),launcher.launch,undefined,'start')
+         if(result===false)return {error:'已取消'}
+       }else return {error:'暂不支持此指令'}
+       return {done:p.title+' · 已执行'}
+     }
    }catch(err){return {error:job.signal.aborted?'已停止':/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查目标或权限'}}
    finally{task=null}
  })
  app.once('will-quit',stop)
  return stop
 }
-module.exports={plan,helper,install}
+module.exports={plan,sequence,helper,install}
