@@ -1,0 +1,63 @@
+'use strict'
+window.skyDock=(query,lookup,reflow)=>{
+ const mode=$('skyMode'),panel=$('skyPanel'),run=$('skyRun'),voice=$('skyVoice'),cancel=$('skyCancel')
+ const placeholder=query.placeholder
+ let serial=0,timer,pending=false
+ const render=(title,detail)=>{
+   $('skyTitle').textContent=title
+   $('skyDetail').textContent=detail
+   reflow()
+ }
+ function wait(value){
+   pending=value;query.disabled=value;voice.disabled=value
+   cancel.hidden=!value;run.hidden=value;run.disabled=true
+ }
+ function reset(){
+   if(panel.hidden)return
+   ++serial;clearTimeout(timer)
+   api.skyStop().catch(()=>{})
+   wait(false);panel.hidden=true
+   mode.setAttribute('aria-pressed','false')
+   query.placeholder=placeholder;query.value=''
+ }
+ function preview(){
+   $('dockHits').hidden=$('groupChoices').hidden=true
+   const input=query.value,id=++serial
+   run.disabled=true
+   clearTimeout(timer)
+   if(!input.trim())return render('本机指令','输入打开 + 软件全名，或试试上方示例。语音仅按需使用，识别后须确认。')
+   render('正在匹配…','仅使用本机能力')
+   timer=setTimeout(async()=>{
+     const p=await api.skyPreview(input).catch(()=>({error:'预览失败'}))
+     if(id!==serial||input!==query.value||panel.hidden||pending)return
+     run.disabled=!p.title
+     render(p.title||'无法执行',p.detail||p.error)
+   },130)
+ }
+ mode.onclick=()=>{
+   if(panel.hidden){
+     panel.hidden=false;mode.setAttribute('aria-pressed','true')
+     query.placeholder='输入本机指令 · 回车选中确认按钮';query.value=''
+   }else reset()
+   lookup();query.focus()
+ }
+ for(const b of $('skyExamples').children)b.onclick=()=>{
+   if(pending)return
+   query.value=b.textContent;preview();query.focus()
+ }
+ cancel.onclick=()=>{if(pending)api.skyStop().catch(()=>{})}
+ panel.addEventListener('sky-start',e=>{
+   ++serial;clearTimeout(timer);wait(true)
+   const speak=e.detail==='voice'
+   render(speak?'正在听…':'正在执行…',speak?'本机识别一句话，随时可停止。':$('skyDetail').textContent)
+ })
+ panel.addEventListener('sky-done',e=>{
+   if(!pending||panel.hidden)return
+   const result=JSON.parse(e.detail)
+   wait(false)
+   if(result.text){query.value=result.text;preview()}
+   else render(result.done||'未完成',result.error||'仅在本机处理')
+   query.focus()
+ })
+ return {get active(){return !panel.hidden},reset,preview}
+}

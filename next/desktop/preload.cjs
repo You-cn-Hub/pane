@@ -1,6 +1,17 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
 // Keep clipboard access in the isolated preload. No renderer-callable read method.
 window.addEventListener('DOMContentLoaded',()=>{
+ for(const [id,op] of [['skyVoice','voice'],['skyRun','execute']]){
+   document.getElementById(id)?.addEventListener('click',async event=>{
+     const parent=document.getElementById('skyPanel'),field=document.getElementById('dockQuery')
+     if(!event.isTrusted||!document.hasFocus()||event.currentTarget.disabled||!parent.getClientRects().length)return
+     const input=field.value
+     parent.dispatchEvent(new CustomEvent('sky-start',{detail:op}))
+     let result
+     try{result=await ipcRenderer.invoke('sky',op,input)}catch{result={error:'操作未完成'}}
+     parent.dispatchEvent(new CustomEvent('sky-done',{detail:JSON.stringify(result)}))
+   })
+ }
  const dialog=document.getElementById('noteBox')
  if(!dialog)return
  let serial=0
@@ -18,6 +29,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 })
 const call=(op,data={})=>ipcRenderer.invoke('pane',{op,...data})
 contextBridge.exposeInMainWorld('pane',{
+ skyPreview:text=>ipcRenderer.invoke('sky','preview',text),skyStop:()=>ipcRenderer.invoke('sky','stop'),
  copyProgress:fn=>ipcRenderer.on('copy-progress',(_,v)=>fn(v)),
  stopCopy:id=>ipcRenderer.send('stop-copy',id),
  web:(op,value)=>ipcRenderer.invoke('web-bookmarks',op,value),

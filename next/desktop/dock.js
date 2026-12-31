@@ -98,6 +98,7 @@
  },true)
  window.addEventListener('blur',()=>{if(popup())showGroups(false)})
  const query=$('dockQuery'),hits=$('dockHits')
+ const sky=window.skyDock?.(query,lookup,updateRegion)
  let selected=0,history=[]
  api.recent?.(entry=>{history=paneSearch.remember(history,entry)})
  function highlightHit(i){
@@ -108,6 +109,7 @@
    hits.children[selected].scrollIntoView({block:'nearest'})
  }
  function lookup(){
+   if(sky?.active){sky.preview();return}
    const q=query.value.trim().toLowerCase()
    selected=0
    $('groupChoices').hidden=!!q
@@ -241,6 +243,7 @@
  }
  window.applyDockPreferences=value=>applyPreferences(value,true)
  function showGroups(open){
+   if(!open)sky?.reset()
    picker.hidden=!open
    filter.setAttribute('aria-expanded',String(open))
    pointer=null
@@ -268,6 +271,7 @@
  window.dockLayout=visible=>{
    hideNotice()
    window.panePopup.clear(picker)
+   sky?.reset()
    bar.classList.remove('asleep');picker.hidden=true;filter.setAttribute("aria-expanded","false")
    if(visible){api.appearance(false,prefs.auto);window.drawDock()}
  }
@@ -540,6 +544,11 @@
      e.preventDefault()
      if(picker.hidden)showGroups(true)
      else query.select()
+     return
+   }
+   if(sky?.active&&e.key==='Escape'){e.preventDefault();sky.reset();lookup();query.focus();return}
+   if(sky?.active&&e.target===query){
+     if(e.key==='Enter'){e.preventDefault();if(!e.repeat&&!$('skyRun').disabled)$('skyRun').focus()}
      return
    }
    if(!picker.hidden&&e.target===query&&!hits.hidden){

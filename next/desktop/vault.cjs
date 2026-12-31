@@ -20,7 +20,9 @@ module.exports=function vault(){
        if(!st.isDirectory()||st.isSymbolicLink()||(await fs.realpath(dir)).toLowerCase()!==dir.toLowerCase())throw Error()
        const stamp=[st.dev,st.ino,st.mtimeNs,st.ctimeNs].join('/')
        const prior=incremental&&cache.get(dir)
-       const cached=prior&&prior.stamp===stamp
+       // Windows can assign the same timestamp to two consecutive directory changes.
+       // Always enumerate the selected root. Reuse only settled subdirectory snapshots.
+       const cached=dir!==root&&prior?.settled&&prior.stamp===stamp
        const entries=cached?prior.entries:[]
        if(cached)reused++
        for await(const entry of cached?entries:await fs.opendir(dir)){
@@ -37,7 +39,7 @@ module.exports=function vault(){
          next.set(id,file)
          rows.push({id,name:path.relative(root,file)})
        }
-       directories.set(dir,{stamp,entries})
+       directories.set(dir,{stamp,entries,settled:BigInt(Date.now()-100)>st.mtimeNs/1000000n&&BigInt(Date.now()-100)>st.ctimeNs/1000000n})
      }catch{
        if(dir===root)throw Error('无法读取目录，请避开链接或无权限位置')
        partial=true
