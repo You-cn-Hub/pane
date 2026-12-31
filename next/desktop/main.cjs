@@ -572,13 +572,21 @@ else{
      }
      return result
    })
+   const keys=require('./hotkey.cjs').bind(globalShortcut,apps.hotkey,reveal,process.argv.includes('--pane-self-test'))
+   shortcut=keys.read().active
    controls=require('./controller.cjs')(win,img,reveal,()=>placement,options=>{
      const next=sidebar.configure(placement,options)
      if(next.size===placement.size&&next.auto===placement.auto&&next.snap===placement.snap)return
      apps.sidebar.save(next)
      placement=next
      showSidebar();watchSidebar();win.webContents.send('layout',folded,shortcut,false,placement)
-   },webChanged,checkUpdate,()=>apps.sidebar.previous())
+   },webChanged,checkUpdate,()=>apps.sidebar.previous(),choice=>{
+     if(choice===undefined)return keys.read()
+     const result=keys.apply(choice)
+     shortcut=result.active
+     win.webContents.send('layout',folded,shortcut,false,placement)
+     return result
+   })
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    const messaging=require('./inbox.cjs')
    inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{
@@ -822,9 +830,6 @@ else{
      ]))
    }
    trayMenu()
-   if(!process.argv.includes('--pane-self-test'))for(const [key,label] of [['CommandOrControl+Shift+Space','Ctrl + Shift + 空格'],['Alt+Shift+Space','Alt + Shift + 空格'],['Control+Alt+P','Ctrl + Alt + P']]){
-     try{if(globalShortcut.register(key,reveal)){shortcut=label;break}}catch{}
-   }
    for(const e of ['display-added','display-removed','display-metrics-changed'])screen.on(e,()=>{
      if(!quitting){displayChanged();floats.reflow();trayMenu()}
    })

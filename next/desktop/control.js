@@ -24,6 +24,7 @@ const toggles=['auto','snap','edgeAuto','edgeSnap']
 function status(msg,error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
 function buttons(){
  for(const id of ['save','cancel'])$(id).disabled=!dirty||waiting
+ $('hotkeyChoice').disabled=$('setHotkey').disabled=waiting||dirty||!state?.binding
  $('undo').disabled=waiting||dirty||!state?.backup
  $('edgeHistory').hidden=!state?.previousEdge
  $('stagePreviousEdge').disabled=waiting||dirty||!state?.previousEdge
@@ -106,6 +107,20 @@ function update(){
  css.setProperty('--fill',(100-val('alpha'))+'%')
  buttons()
 }
+function showBinding(binding,fallback){
+ $('hotkeyRow').hidden=!binding
+ if(binding)$('hotkeyChoice').value=binding.choice
+ $('hotkey').textContent=binding?binding.active||(binding.choice==='off'?'仅用托盘':'未注册 · 请用托盘'):fallback
+}
+$('setHotkey').onclick=async()=>{
+ if(waiting||dirty||!state?.binding)return
+ const result=await send('hotkey',$('hotkeyChoice').value)
+ if(result){
+   state.binding=result
+   status(result.active?'已应用 '+result.active:'已关闭全局快捷键，请从托盘唤起。')
+ }
+ showBinding(state.binding)
+}
 function populate(s,msg){
  state=s;dirty=false;window.control.editing(false)
  const d=s.dock
@@ -113,7 +128,7 @@ function populate(s,msg){
    if(numeric.includes(k))$(k).value=v
    if(toggles.includes(k))$(k).checked=v
  }
- $('hotkey').textContent=s.shortcut
+ showBinding(s.binding,s.shortcut)
  $('release').textContent='Pane Next · '+s.release
  $('preview').hidden=true;raw=''
  update();status(msg||('已连接 · '+s.apps+' 个应用 · '+s.files+' 个暂存文件'))

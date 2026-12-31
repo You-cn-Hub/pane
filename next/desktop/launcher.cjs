@@ -99,7 +99,7 @@ function library(home,shell){
  }
  const find=db.prepare('SELECT * FROM apps WHERE source=?')
  return {
- list,move,groups,saveGroup,web:require('./bookmarks.cjs').library(db),guide:guide.create(db,isNew),sidebar:require('./sidebar.cjs').storage(db),
+ list,move,groups,saveGroup,web:require('./bookmarks.cjs').library(db),guide:guide.create(db,isNew),sidebar:require('./sidebar.cjs').storage(db),hotkey:require('./hotkey.cjs').storage(db),
  approveLaunch(row){
    const update=db.prepare('UPDATE apps SET review=0 WHERE id=? AND review=1 AND source=? AND exe=? AND args=? AND cwd IS ?')
    if(!update.run(row.id,row.source,row.exe,row.args,row.cwd).changes)throw Error('应用记录已变化，请重新检查')

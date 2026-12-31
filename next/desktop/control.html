@@ -51,7 +51,11 @@
 </div>
 <div id="edgeHistory" hidden><button id="stagePreviousEdge">取回上次侧栏设置</button>
 <p>仅填入线段长度、吸附和自动收起。核对后保存，位置和显示器保持不变。</p></div>
-<h2>快捷键</h2><div class="group"><div>呼出 Pane <kbd id="hotkey"></kbd></div><div>搜索当前列表<kbd>Ctrl + F</kbd></div><div>打开设置终端<kbd>Ctrl + K</kbd></div></div>
+<h2>快捷键</h2><div class="group"><div>当前唤起方式 <kbd id="hotkey"></kbd></div>
+<div id="hotkeyRow" hidden><select id="hotkeyChoice" aria-label="唤起 Pane">
+<option value="auto">自动选择</option><option value="primary">Ctrl + Shift + 空格</option>
+<option value="alternate">Alt + Shift + 空格</option><option value="letter">Ctrl + Alt + P</option>
+<option value="off">仅用托盘</option></select><button id="setHotkey">应用快捷键</button></div><div>搜索当前列表<kbd>Ctrl + F</kbd></div><div>打开设置终端<kbd>Ctrl + K</kbd></div></div>
 </article>
 <article id="service" hidden>
 <h2>通知</h2><div class="group">
