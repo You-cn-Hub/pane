@@ -934,10 +934,23 @@ else{
            button.scrollIntoView({block:'nearest'})
            await Promise.allSettled($('noteBox').getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))
            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
-           const b=button.getBoundingClientRect()
-           return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}
+           let previous
+           for(let i=0;i<90;i++){
+             const b=button.getBoundingClientRect()
+             const x=Math.round(b.x+b.width/2),y=Math.round(b.y+b.height/2)
+             if(x===previous?.x&&y===previous?.y&&document.hasFocus()&&!button.disabled&&document.elementFromPoint(x,y)===button){
+               button.addEventListener('click',e=>{if(e.isTrusted)button.dataset.testClick='yes'},{once:true})
+               $('noteBox').addEventListener('note-clip',()=>{button.dataset.testReply='yes'},{once:true})
+               return {x,y}
+             }
+             previous={x,y}
+             await new Promise(r=>requestAnimationFrame(r))
+           }
+           throw Error('Note link button not ready')
          })()`)
          for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1})
+         await expectUI(win,"$('clipLink').dataset.testClick==='yes'",'Trusted link click')
+         await expectUI(win,"$('clipLink').dataset.testReply==='yes'",'Clipboard reply')
          await expectUI(win,"$('noteDraft').value==='<https://example.test/fixture>'",'Trusted link capture')
          mark('note-refresh')
          const noteDir=path.join(fs.realpathSync.native(home),'sample-vault')

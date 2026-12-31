@@ -18,6 +18,34 @@ const capture=require('./desktop/capture.cjs')
  console.log('PASS manual capture preserves draft, drops query and fragment, rejects credentials, duplicates and late updates')
 }
 ;(async()=>{
+ const source=fs.readFileSync('desktop/preload.cjs','utf8')
+ const node=()=>({events:{},addEventListener(name,fn){this.events[name]=fn}})
+ const elements=Object.fromEntries(['noteBox','noteDraft','noteStatus','clipLink','clipText'].map(id=>[id,node()]))
+ const win=node(),calls=[],messages=[]
+ elements.noteBox.open=true
+ elements.noteBox.dispatchEvent=e=>messages.push(e.detail)
+ require('node:vm').runInNewContext(source.slice(source.indexOf("window.addEventListener('DOMContentLoaded'"),source.indexOf('const call=')),{
+   window:win,document:{getElementById:id=>elements[id],hasFocus:()=>true},
+   ipcRenderer:{invoke:()=>new Promise(resolve=>calls.push(resolve))},
+   CustomEvent:class{constructor(type,data){this.detail=JSON.parse(data.detail)}}
+ })
+ win.events.DOMContentLoaded()
+ const paste=(trusted=true)=>elements.clipText.events.click({isTrusted:trusted,currentTarget:elements.clipText})
+ await paste(false)
+ assert.equal(calls.length,0)
+ for(const invalidate of [win.events.blur,elements.noteDraft.events.input,elements.noteBox.events.close]){
+   const pending=paste()
+   invalidate()
+   calls.shift()({text:'stale'})
+   await pending
+ }
+ assert.equal(messages.length,0)
+ const first=paste(),second=paste()
+ calls.shift()({text:'late'})
+ calls.shift()({text:'latest'})
+ await Promise.all([first,second])
+ assert.deepEqual(messages.map(m=>m.text),['latest'])
+ console.log('PASS clipboard draft rejects synthetic clicks, intervening edits, focus switches and late replies')
  const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'Pane note ')))
  const note=path.join(home,'测试 笔记.md'),old='保留原文\r\n'
  fs.writeFileSync(note,old)

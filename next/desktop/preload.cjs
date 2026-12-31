@@ -3,15 +3,27 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron')
 window.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.getElementById('noteBox')
  if(!dialog)return
- let serial=0
- dialog.addEventListener('close',()=>{serial++})
+ let serial=0,pending=false
+ function invalidate(){
+   ++serial
+   pending=false
+ }
+ dialog.addEventListener('close',invalidate)
+ document.getElementById('noteDraft').addEventListener('input',invalidate)
+ window.addEventListener('blur',()=>{
+   if(pending&&dialog.open)document.getElementById('noteStatus').textContent='窗口已切换，未粘贴。请重新点击。'
+   invalidate()
+ })
  for(const id of ['clipText','clipLink']){
    document.getElementById(id).addEventListener('click',async event=>{
      if(!event.isTrusted||!dialog.open||!document.hasFocus()||event.currentTarget.disabled)return
      const ticket=++serial
+     pending=true
      let data
      try{data=await ipcRenderer.invoke('note-clipboard')}catch{data={error:'无法读取，请用 Ctrl + V 粘贴'}}
-     if(ticket!==serial||!dialog.open||!document.hasFocus())return
+     if(ticket!==serial)return
+     pending=false
+     if(!dialog.open||!document.hasFocus())return
      dialog.dispatchEvent(new CustomEvent('note-clip',{detail:JSON.stringify({...data,link:id==='clipLink'})}))
    })
  }
