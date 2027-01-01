@@ -113,6 +113,9 @@ function shelfSelection(){
  const hidden=ids.length-visible.filter(r=>selected.has(r.id)).length
  return {visible,ids,hidden}
 }
+function unfinished(){
+ return target?state.rows.filter(r=>r.resumeTo===target&&writable(r)):[]
+}
 function sendSelection(){
  const {ids,hidden}=shelfSelection()
  const destination=target
@@ -123,6 +126,11 @@ function sendSelection(){
 function summary(){
 
  const rows=state.rows.filter(r=>selected.has(r.id))
+ const retry=$('resumeBatch'),remaining=unfinished()
+ retry.hidden=!remaining.length
+ retry.disabled=busy
+ retry.textContent='选未完成 '+remaining.length
+ retry.title='只勾选上次投往当前目录且可重试的文件，清空搜索，不立即复制'
  const bytes=rows.reduce((n,r)=>n+r.bytes,0)
  const sources=new Map()
  for(const row of rows){
@@ -704,6 +712,15 @@ api.copyProgress?.(progress=>{
  paintTransfer()
 })
 $('send').onclick=sendOrStop
+$('resumeBatch').onclick=()=>{
+ const rows=unfinished()
+ if(busy||!rows.length)return
+ $('search').value=''
+ selected.clear()
+ for(const row of rows)selected.add(row.id)
+ paint()
+ note('已选 '+rows.length+' 个未完成项，请核对后复制到 '+target)
+}
 $('all').onclick=()=>{
  const rows=filtered().filter(writable),clear=rows.every(r=>selected.has(r.id))
  for(const r of rows)if(clear)selected.delete(r.id);else selected.add(r.id)

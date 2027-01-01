@@ -4,6 +4,19 @@ import {isAbsolute} from 'node:path'
 import {plan} from './conflicts.mjs'
 import {settings,preview} from './config.mjs'
 const shelf=new Shelf(workerData.home),prefs=settings(shelf)
+// Persist intent before claiming files. A claimed-but-interrupted row requires manual review.
+shelf.db.exec('CREATE TABLE IF NOT EXISTS delivery_intent(item INTEGER PRIMARY KEY,stamp TEXT,destination TEXT,token TEXT)')
+const record=shelf.db.prepare("INSERT OR REPLACE INTO delivery_intent SELECT i.id,i.stamp,p.path,p.token FROM items i,pins p WHERE i.id=? AND p.path=? AND i.state IN ('ready','failed')")
+const forget=shelf.db.prepare('DELETE FROM delivery_intent WHERE item=?')
+const prune=shelf.db.prepare("DELETE FROM delivery_intent WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id=delivery_intent.item AND i.stamp=delivery_intent.stamp AND i.state IN ('ready','failed'))")
+const remaining=shelf.db.prepare("SELECT i.id,d.destination FROM delivery_intent d JOIN items i ON i.id=d.item AND i.stamp=d.stamp JOIN pins p ON p.path=d.destination AND p.token=d.token WHERE i.state IN ('ready','failed')")
+function rows(){
+  prune.run()
+  const items=shelf.list()
+  const targets=new Map(remaining.all().map(r=>[r.id,r.destination]))
+  for(const row of items)if(row.availability==='可用'&&targets.has(row.id))row.resumeTo=targets.get(row.id)
+  return items
+}
 let pending
 function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag,expected}){
   const errors=[],added=[]
@@ -25,8 +38,13 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     return target
   }
   function copy(dir,batch,skipExisting){
-    if(!flag)return shelf.send(dir,batch,undefined,skipExisting)
     const unique=[...new Set(batch)]
+    shelf.db.exec('BEGIN IMMEDIATE')
+    try{
+      for(const id of unique)record.run(id,dir)
+      shelf.db.exec('COMMIT')
+    }catch(e){shelf.db.exec('ROLLBACK');throw e}
+    if(!flag)return shelf.send(dir,unique,undefined,skipExisting)
     let index=0,last=-Infinity
     const result=shelf.send(dir,unique,undefined,skipExisting,()=>{
       if(Atomics.load(flag,0))return false
@@ -59,8 +77,8 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     case 'apply':appliedDock=prefs.update(raw,false,currentDock);notice='已保存配置，上一份设置已备份';break
     case 'restore':appliedDock=prefs.update(null,true,currentDock);notice='已恢复上一次配置';break
     case 'pin':pinned=shelf.pin(paths[0]);break
-    case 'unpin':shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
-    case 'remove':for(const id of ids)shelf.remove(id);break
+    case 'unpin':shelf.db.prepare('DELETE FROM delivery_intent WHERE destination=?').run(target);shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
+    case 'remove':for(const id of ids)if(shelf.remove(id))forget.run(id);break
     case 'renew':
       shelf.renew(expected)
       notice='已更新引用，请重新勾选后复制'
@@ -72,6 +90,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       const p=pending;pending=null
       if(choice==='cancel'){notice='已取消，文件仍在暂存架';break}
       const skip=new Set(choice==='skip'?p.conflicts.map(c=>c.id):[])
+      for(const id of skip)forget.run(id)
       skipped=skip.size
       results=copy(p.target,p.ids.filter(i=>!skip.has(i)),choice==='skip')
       break
@@ -86,7 +105,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     default:throw Error('未知请求')
   }
   const pins=shelf.pins()
-  return {pins:pins.map(p=>p.path),disabled:pins.filter(p=>!shelf.availablePin(p)).map(p=>p.path),rows:shelf.list(),
+  return {pins:pins.map(p=>p.path),disabled:pins.filter(p=>!shelf.availablePin(p)).map(p=>p.path),rows:rows(),
     results,added,errors,pinned,prompt,skipped,notice,appliedDock,cfg:prefs.current(),hasBackup:prefs.hasBackup()}
 }
 parentPort.on('message',msg=>{

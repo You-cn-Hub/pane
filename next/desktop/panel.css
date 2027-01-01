@@ -67,6 +67,7 @@ header .round:hover,#moreMenu:active{background:var(--j-wash)}
 #search,#inboxQuery{flex:none;padding:.75em 1em;background:var(--p-seat);border-radius:var(--j-curve);box-shadow:inset 0 1px 2px var(--j-ghost)}
 input::placeholder{color:var(--j-muted)}
 #groupBar{min-height:var(--p-hit);gap:var(--j-step)}
+#selectLine:has(#resumeBatch:not([hidden])){flex-wrap:wrap}
 #groupBar,#dest,#selectLine{padding-inline:.22rem}
 #category{flex:1;max-width:75%;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 #manageGroup{touch-action:none}
