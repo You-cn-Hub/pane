@@ -99,6 +99,8 @@ b,small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .over{outline:var(--p-outline) solid var(--p-positive);outline-offset:-.2em;background:var(--j-rim)!important}
 #msg{font-size:var(--p-sm);max-height:4em;overflow:auto;overflow-wrap:anywhere}
 #msg:empty,#help{display:none}
+/* Keep pinned drop targets stationary when drag feedback wraps. */
+#pins:not([hidden]):has(.target) + #msg{display:block;line-height:1.45;flex:0 0 2.9em;scrollbar-width:thin}
 #send{background:var(--j-action);color:var(--j-snow);font-weight:600;padding:.75em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #send:disabled{background:var(--j-wash);opacity:1;color:var(--j-muted);font-weight:400}
 dialog,.flyout{padding:var(--p-pad);border:thin solid var(--j-rim);border-radius:var(--j-curve);width:calc(100% - 1.5rem);max-width:23rem;max-height:94vh;color:inherit;background:var(--p-paper);overflow-wrap:anywhere}

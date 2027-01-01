@@ -880,6 +880,24 @@ else{
        if(!shell.writeShortcutLink(link,{target:process.execPath}))throw Error('shortcut')
        layout(false)
        await win.webContents.executeJavaScript("firstLoad.then(()=>document.getElementById('files').click())")
+       mark('fixed-drop-coordinate')
+       await win.webContents.executeJavaScript(`(()=>{
+         const original=state.pins,previous=$('msg').textContent
+         try{
+           state.pins=['example/'.repeat(12)+'one','example/two']
+           paint()
+           note('')
+           const button=$('pins').querySelector('.target')
+           const rect=button.getBoundingClientRect()
+           const dataTransfer=new DataTransfer()
+           dataTransfer.items.add(new File(['demo'],'drawing.txt'))
+           for(const event of ['dragover','dragleave']){
+             button.dispatchEvent(new DragEvent(event,{dataTransfer,bubbles:true,cancelable:true}))
+             const next=button.getBoundingClientRect()
+             if(!rect.height||rect.y!==next.y||rect.height!==next.height)throw Error('Drop target moved')
+           }
+         }finally{state.pins=original;paint();note(previous)}
+       })()`)
        mark('offline-card')
        const offline=await win.webContents.executeJavaScript(`(()=>{
            const get=id=>document.getElementById(id)
