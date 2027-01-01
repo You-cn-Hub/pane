@@ -150,7 +150,7 @@
      if(!box.open||id!==token)return
      if(action==='stop'&&actionInFlight==='divide')$('divisionReport').textContent+='\n停止后续派单 · '+result.status
      if(action==='divide')$('divisionReport').textContent=[
-       result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
+       result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+(r.task?'远端任务 '+r.task:'未返回任务编号')+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
      ].filter(Boolean).join('\n\n')
      if(result.card){
        const c=result.card,k=value.target

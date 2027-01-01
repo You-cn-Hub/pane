@@ -58,7 +58,7 @@ function relay(options={}){
            if(!job.stopped)emit({...event,route,round,from:to,to:'我'})
          })
          if(job.stopped)break
-         results.push({to,status:result.status,reply:result.reply})
+         results.push({to,status:result.status,reply:result.reply,task:result.task})
          job.between=true
          emit({route,round,from:to,to:'我',kind:'分工结果',value:result.status})
          if(!result.reply||i===1)break

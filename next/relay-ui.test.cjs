@@ -5,7 +5,9 @@ const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
 const fixture=require('./relay.test.cjs')
 async function test(){
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'})
+ const home=require('node:os').tmpdir(),cwd=process.cwd()
+ process.chdir(home)
+ const browser=await chromium.launch({env:process.platform==='linux'?{...process.env,HOME:home,TMPDIR:'/proc/'+process.pid+'/cwd'}:process.env,executablePath:process.env.CHROMIUM||'/usr/bin/chromium'})
  const {mock,use,servers,endpoints,messages,errors}=fixture
  try{
    await mock('A');await mock('B')
@@ -92,6 +94,23 @@ async function test(){
    assert.equal(await field('Text').inputValue(),'')
    assert(!await field('Trust').isChecked())
    assert.deepEqual(calls,['discover','discover','send','send','stop','disconnect'])
+   fixture.setMode('')
+   for(const [slot,suffix] of [['A',''],['B','B']]){
+     await field('Url'+suffix).fill(endpoints[slot])
+     await field('Find'+suffix).click()
+     await field('Card'+suffix).waitFor()
+   }
+   await panel.click('#division summary')
+   await panel.fill('#taskA','第一项')
+   await panel.fill('#taskB','第二项')
+   await panel.check('#approveTasks')
+   await panel.click('#divideSend')
+   await panel.waitForFunction(()=>document.getElementById('divisionReport').textContent.includes('两项均已收到回复'))
+   const report=await panel.textContent('#divisionReport')
+   assert.match(report,/远端任务 task-A/)
+   assert.match(report,/未返回任务编号/)
+   assert(!/SECRET|context-/.test(report))
+   console.log('PASS Chromium independent tasks with remote and direct reply labels')
    await settings.locator('#size').dispatchEvent('input')
    await query.fill('互联')
    await query.press('Enter')
@@ -102,6 +121,7 @@ async function test(){
    await use('disconnect')
    for(const s of servers){s.close();s.closeAllConnections()}
    await browser.close()
+   process.chdir(cwd)
  }
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

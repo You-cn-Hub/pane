@@ -83,6 +83,7 @@ async function stream(agent,text,job,emit){
    const id=type==='task'?v.id:v.taskId
    if((!job.task&&type!=='task')||!id||id.length>256||!v.contextId||v.contextId.length>256||
       (job.task&&(job.task!==id||job.context!==v.contextId)))throw Error()
+   if(!job.task&&job.isolated)post('远端任务',displayTask(id))
    job.task=id;job.context=v.contextId
    if(type==='artifactUpdate'){artifact(v.artifact);continue}
    if(type!=='statusUpdate'&&type!=='task')throw Error()
@@ -95,6 +96,9 @@ async function stream(agent,text,job,emit){
    if(key!=='TASK_STATE_SUBMITTED'&&key!=='TASK_STATE_WORKING')return label
  }
  throw Error()
+}
+function displayTask(id){
+ return /^[A-Za-z0-9_.:-]{1,128}$/.test(id)?id:'标识已隐藏'
 }
 function session({timeout=60000,lookup=8000,remember=false}={}){
  let agent=null,active=null
@@ -125,7 +129,7 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
    if(!isolated&&action!=='discover'&&action!=='send')return {status:'无效操作'}
    const find=action==='discover'
    if(!find&&(!agent||typeof value!=='string'||!value.trim()||value.length>4000))return {status:'请先发现代理并输入消息'}
-   const job=active={controller:new AbortController()}
+   const job=active={controller:new AbortController(),isolated}
    let expired=false
    const timer=setTimeout(()=>{expired=true;job.controller.abort()},find?lookup:timeout)
    try{
@@ -139,13 +143,13 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      const status=await stream(isolated?{...agent,context:undefined}:agent,value,job,emit)
      if(job.controller.signal.aborted)throw Error()
      if(!isolated&&remember&&job.context&&['已收到回复','已完成'].includes(status))agent.context=job.context
-     return {status,reply:job.reply}
+     return {status,reply:job.reply,...(isolated&&job.task?{task:displayTask(job.task)}:{})}
    }catch(e){
      if(find&&!job.controller.signal.aborted){
        const reason=e instanceof CardError?e.message:e.code==='ECONNREFUSED'?'本机服务未监听此端口':e instanceof SyntaxError?'卡片 JSON 无效':'无法读取兼容卡片'
        return {status:'发现失败 · '+reason}
      }
-     return {status:expired?'已超时，代理可能仍在运行':job.controller.signal.aborted?'已停止接收':
+     return {...(isolated&&job.task?{task:displayTask(job.task)}:{}),status:expired?'已超时，代理可能仍在运行':job.controller.signal.aborted?'已停止接收':
        find?'发现失败，请检查本机地址、无认证的 A2A 1.0 与流式能力':'响应错误或流中断，未确认任务完成'}
    }finally{
      clearTimeout(timer)
