@@ -7,10 +7,6 @@ if(selfTest&&temporary.supervise(__filename,true)){
  app.exit(process.exitCode||0)
  return
 }
-if(!selfTest){
- setImmediate(()=>temporary.collect())
- app.once('will-quit',()=>temporary.collect())
-}
 const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
@@ -537,6 +533,10 @@ if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'
 }
 if(!app.requestSingleInstanceLock())app.quit()
 else{
+ if(!selfTest){
+   const housekeeping=temporary.maintenance()
+   app.once('will-quit',()=>housekeeping.finish())
+ }
  app.on('second-instance',()=>{if(win)reveal()})
  app.whenReady().then(async()=>{
    apps=launcher.library(app.getPath("userData"),shell)

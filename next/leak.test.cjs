@@ -17,19 +17,31 @@ async function test(){
    return execFileSync(process.execPath,['-e',"process.stdout.write(require('./desktop/temp.cjs').lease().dir)"],{encoding:'utf8',windowsHide:true}).trim()
  }
  const dead=abandoned(),redirect=abandoned(),locked=abandoned()
+ let closed=false
  const lock=fs.openSync(path.join(locked,'busy'),'w')
  const link=path.join(redirect,'jump')
  fs.symlinkSync(outside,link,'junction')
  try{
    t.collect()
    assert(fs.existsSync(dead))
-   t.collect(future)
+   const timer=setInterval(()=>ticks++,15)
+   let ticks=0
+   const gc=t.maintenance(future)
+   try{await gc.ready}finally{clearInterval(timer)}
+   if(process.platform==='win32')assert(ticks>0)
    assert(!fs.existsSync(dead))
    if(process.platform==='win32')assert(fs.existsSync(locked))
+   if(process.platform==='win32'){
+     fs.closeSync(lock);closed=true
+     const late=abandoned()
+     gc.finish(future)
+     assert(!fs.existsSync(late)&&fs.existsSync(locked))
+     console.log('PASS background cleanup, no second attempt on locked workspace, late orphan at exit')
+   }
    assert(fs.existsSync(redirect)&&fs.existsSync(active.dir)&&fs.existsSync(unknown))
    assert.equal(fs.readFileSync(path.join(outside,'keep'),'utf8'),'untouched')
  }finally{
-   fs.closeSync(lock)
+   if(!closed)fs.closeSync(lock)
    if(fs.lstatSync(link).isSymbolicLink())fs.unlinkSync(link)
    assert(active.dispose())
  }

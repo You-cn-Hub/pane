@@ -64,18 +64,45 @@ function purge(dir,detached){
  fs.rmSync(dir,{recursive:true})
  return true
 }
-function collect(now=Date.now()){
+function collect(now=Date.now(),attempted=new Set(),onAttempt=()=>{}){
  try{
    canonical(root)
    for(const name of fs.readdirSync(root)){
-     if(!prefix.test(name))continue
+     if(!prefix.test(name)||attempted.has(name))continue
      try{
        const dir=path.join(root,name),data=owner(dir)
        if(now-data.created<=day||now-fs.lstatSync(dir).birthtimeMs<=day||alive(data.pid))continue
+       attempted.add(name)
+       onAttempt(name)
        purge(dir,true)
      }catch{} // best effort only
    }
  }catch{}
+}
+// Keep locks, process enumeration and large directory walks off the startup path.
+function maintenance(now=Date.now()){
+ const attempted=new Set()
+ let running=false
+ const ready=new Promise(resolve=>{
+   try{
+     if(!fs.existsSync(root))return resolve()
+     const {Worker}=require('node:worker_threads')
+     const worker=new Worker(__filename,{workerData:{paneMaintenance:1,now}})
+     running=true
+     worker.on('message',name=>{if(typeof name==='string'&&prefix.test(name))attempted.add(name)})
+     worker.once('error',()=>{})
+     worker.once('exit',()=>{running=false;resolve()})
+     worker.unref()
+   }catch{running=false;resolve()}
+ })
+ return {ready,finish(at=Date.now()){
+   // A scan still running already owns these paths. Never race it at exit.
+   if(!running)collect(at,attempted)
+ }}
+}
+const {isMainThread,workerData,parentPort}=require('node:worker_threads')
+if(!isMainThread&&require.main===module&&workerData?.paneMaintenance===1){
+ collect(workerData.now,new Set(),name=>parentPort.postMessage(name))
 }
 function lease(kind='suite'){
  const name='pane-'+kind+'-'+randomUUID()
@@ -123,4 +150,4 @@ function supervise(file,self=false){
  }
  return true
 }
-module.exports={lease,using,collect,report,supervise,root,logs}
+module.exports={lease,using,collect,maintenance,report,supervise,root,logs}
