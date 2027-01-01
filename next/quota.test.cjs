@@ -4,6 +4,22 @@ const {once}=require('node:events')
 const {snapshot,read}=require('./desktop/codex.cjs')
 const {session,valid}=require('./desktop/quota.cjs')
 const {view}=require('./desktop/quota.js')
+const {manual,importPage}=require('./desktop/quota.js')
+const fee={object:'organization.costs.result',amount:{currency:'usd',value:0.000012},api_key_id:'private'}
+const page={object:'page',has_more:true,data:[{object:'bucket',start_time:1000,end_time:2000,results:[fee]}]}
+const imported=importPage(page)
+assert.equal(imported.rows[0].value,'USD 0.000012')
+assert.match(imported.source,/后页/)
+assert(!JSON.stringify(imported).includes('private'))
+assert.throws(()=>importPage({...page,data:[...page.data,...page.data]}))
+const usage={object:'organization.usage.completions.result',input_tokens:11,output_tokens:2,num_model_requests:1}
+page.data[0].results=[usage,fee]
+assert.throws(()=>importPage(page))
+page.data[0].results=[usage]
+assert.match(importPage(page).rows[0].value,/输入 11/)
+assert.throws(()=>manual({title:'Plan',cycle:'每月',amount:'-1',currency:'USD'}))
+assert.equal(manual({title:'Plan',cycle:'每月',amount:'0',currency:'USD'}).rows[0].value,'USD 0')
+console.log('PASS separate subscription, costs and usage, no identifiers, pagination and overlap validation')
 const cli=require('./desktop/quota.cjs')
 Promise.all([cli.verify('codex.exe'),cli.verify('C:/fake/codex.cmd'),cli.discover(AbortSignal.abort())]).then(results=>{
  assert.deepEqual(results,[null,null,null])

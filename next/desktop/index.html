@@ -200,8 +200,8 @@
 <p class="line"><button id="agentSend" class="solid">发送</button><button id="agentStop">停止后续发送</button><button id="agentReset">断开并清空</button></p>
 </dialog>
 <dialog id="quotaBox" aria-labelledby="quotaHeading">
-<div class="line"><h2 id="quotaHeading">Codex 订阅额度</h2><button id="quotaClose">关闭</button></div>
-<p>自动查找并验证本机 Codex CLI，未找到时可手动选择。CLI 会联网只读查询额度，不发送提示词。关闭即断开。</p>
+<div class="line"><h2 id="quotaHeading">AI 用量与费用</h2><button id="quotaClose">关闭</button></div>
+<h3>Codex 订阅额度</h3><p>自动查找并验证本机 Codex CLI，未找到时可手动选择。CLI 会联网只读查询额度，不发送提示词。关闭即断开。</p>
 <p id="quotaStatus" role="status"></p>
 <section><b id="quotaValue0"></b><div id="quotaReset0"></div></section>
 <section><b id="quotaValue1"></b><div id="quotaReset1"></div></section>
@@ -209,6 +209,24 @@
 <label><input id="quotaPoll" type="checkbox" disabled>面板打开时每 5 分钟刷新</label>
 <p class="line"><button class="solid" id="quotaStart">连接 Codex CLI</button><button id="quotaStop" hidden>断开</button></p>
 <div>剩余 ≤ 10%（5 小时）或 ≤ 25%（每周）分别提示。与 API 费用和 token 统计分开。</div>
+<h3>订阅与 API 记录</h3>
+<div id="costList"></div>
+<details><summary>添加订阅或导入 API 明细</summary>
+<form id="costForm" autocomplete="off">
+<p>本地保存，最多 30 份。请勿填写账号和密钥。不同来源、区间或币种不合计。</p>
+<label>记录范围<input id="costScope" maxlength="32" placeholder="例如 个人、项目 A 或部分账单"></label>
+<h4>手动记录订阅</h4>
+<label>订阅名称<input id="planName" maxlength="32"></label>
+<div class="line"><label>价格<input id="planPrice" inputmode="decimal" maxlength="16" placeholder="未知"></label>
+<label>币种<input id="currency" maxlength="3" placeholder="CNY / USD"></label></div>
+<label>周期<select id="cycle"><option>周期未知</option><option>每月</option><option>每年</option></select></label>
+<label>下次续费<input id="renew" type="date"></label>
+<button type="button" id="planReview">预览订阅</button>
+<h4>OpenAI API 明细</h4>
+<p>选择 Costs 或 Completions Usage 的单页 JSON 响应，按 UTC 显示，未验证文件真实性。只保留本页时间段及金额或用量，分组标识不保存。明细可能仅覆盖部分用量。</p>
+<input type="file" id="costFile" aria-label="导入 API 明细" accept=".json">
+<pre role="status" id="costStatus"></pre><button type="button" class="solid" id="costSave" hidden>确认保存</button>
+</form></details>
 </dialog>
 <dialog id="inbox" aria-labelledby="inboxTitle">
 <div class="line"><h2 id="inboxTitle">信息中心</h2><button id="syncInbox">刷新</button><button id="inboxSources">来源</button><button id="closeInbox">关闭</button></div>

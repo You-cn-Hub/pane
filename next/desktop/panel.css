@@ -195,6 +195,10 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #guideChoices label:has(:disabled){opacity:.65;cursor:default}
 #guideError:empty{display:none}
 
+#quotaBox summary{cursor:pointer;padding:.65em 0;overflow-wrap:anywhere}
+#quotaBox pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto;font:inherit}
+#costForm label{display:block;min-width:0;margin-block:.55em}
+#costForm :is(input,select){display:block;width:100%;min-width:0}
 #quotaBox section{margin-block:1em;padding-inline-start:.75em;border-inline-start:.2em solid currentColor}
 #quotaBox section b{font-size:1.12em}
 #quotaBox section div,#quotaTime{font-size:.95em}

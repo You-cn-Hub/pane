@@ -15,7 +15,7 @@ const shortcuts=[
  ['软件','apps','apps','应用列表'],['文件','files','files','暂存架'],['信息中心','inbox','openInbox'],['通知与邮箱','mail','sourceSettings'],
  ['添加软件','add','add','添加应用'],['添加文件','file','file'],['新建分组','group','newGroup'],['导入桌面','desktop','desktop'],
  ['导入文件夹','folder','folder'],['系统入口','system','systemEntries'],['商店应用','store','storeEntries'],['检查失效','audit','auditApps'],
- ['固定目的地','pin','pin'],['刷新列表','reload','reload'],['Codex 额度','quota','openQuota'],['AI 互联中心','a2a','openAgent','本机 A2A 智能体 转发 交替'],
+ ['固定目的地','pin','pin'],['刷新列表','reload','reload'],['AI 用量与费用','quota','openQuota','Codex 额度 订阅 账单 API 费用 续费'],['AI 互联中心','a2a','openAgent','本机 A2A 智能体 转发 交替'],
  ['显示或隐藏 Dock','dock','showDock','打开 Dock 关闭 Dock'],['收起 Pane','fold','fold']
 ]
 let state,dirty=false,waiting=false,current='look',raw='',preview

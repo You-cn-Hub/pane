@@ -23,7 +23,120 @@ const paneQuota=(()=>{
        detail:new Date(w.reset).toLocaleString()+' 重置 · 还剩 '+left}
    })
  }
+ // Retain only display fields. Never persist raw billing pages or account identifiers.
+ function importPage(page){
+   if(page?.object!=='page'||typeof page.has_more!=='boolean'||!Array.isArray(page.data)||!page.data.length)throw Error('请选择 OpenAI Costs 或 Completions Usage 响应页')
+   let kind,previous=0
+   const rows=[]
+   for(const b of page.data){
+     if(b?.object!=='bucket'||!Number.isSafeInteger(b.start_time)||!Number.isSafeInteger(b.end_time)||
+        b.start_time<previous||b.end_time<=b.start_time||b.end_time>1e11||!Array.isArray(b.results))throw Error('时间范围重叠或格式错误')
+     previous=b.end_time
+     const fmt=t=>new Date(t*1000).toISOString().slice(0,19).replace('T',' ')
+     for(const r of b.results){
+       const type=r?.object
+       if(kind&&kind!==type)throw Error('请分开导入费用和用量')
+       kind=type
+       const period=fmt(b.start_time)+' 至 '+fmt(b.end_time)+' UTC（不含结束）'
+       let value
+       if(type==='organization.costs.result'){
+         if(typeof r.amount?.currency!=='string'||!/^[a-z]{3}$/i.test(r.amount.currency)||!Number.isFinite(r.amount.value))throw Error('缺少金额或币种')
+         value=r.amount.currency.toUpperCase()+' '+r.amount.value
+       }else if(type==='organization.usage.completions.result'){
+         if(![r.input_tokens,r.output_tokens,r.num_model_requests].every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('缺少用量字段')
+         value='输入 '+r.input_tokens+' · 输出 '+r.output_tokens+' tokens · '+r.num_model_requests+' 次请求'
+       }else throw Error('仅支持 Costs 或 Completions Usage')
+       rows.push({period,value})
+       if(rows.length>200)throw Error('每页最多 200 条，请缩短查询范围')
+     }
+   }
+   if(!rows.length)throw Error('此页无明细，无法判断是否为零')
+   return {title:kind==='organization.costs.result'?'OpenAI API 费用':'OpenAI API 用量',source:'OpenAI 格式文件 · 未验证来源 · 本页明细'+(page.has_more?' · 仍有后页':''),rows}
+ }
+ function manual(input){
+   const {title,amount,currency,cycle,renew}=input
+   if(!title||title.length>32||!['每月','每年','周期未知'].includes(cycle))throw Error('请填写订阅名称和周期')
+   if(amount&&(!/^(0|[1-9]\d{0,8})(\.\d{1,6})?$/.test(amount)||!/^[A-Za-z]{3}$/.test(currency)))throw Error('请填写非负金额和三字母币种')
+   if(renew&&(!/^\d{4}-\d\d-\d\d$/.test(renew)||new Date(renew).toISOString().slice(0,10)!==renew))throw Error('续费日期无效')
+   return {title:'订阅 · '+title,source:'手动记录',rows:[{period:cycle+' · 下次续费 '+(renew||'未知'),value:amount?currency.toUpperCase()+' '+amount:'价格未知'}]}
+ }
+ function ledger($){
+   const key='usageLedger.v1',out=$('costStatus'),list=$('costList'),file=$('costFile')
+   let preview=null,seq=0
+   const field=id=>$(id).value.trim()
+   function read(){
+     const rows=JSON.parse(localStorage.getItem(key)||'[]')
+     if(!Array.isArray(rows)||rows.length>30)throw Error('本地账目格式异常')
+     return rows
+   }
+   function describe(item){
+     return [item.title+' · '+item.scope,item.source,'记录于 '+new Date(item.time).toLocaleString(),
+       ...item.rows.map((r,i)=>(i+1)+'. '+r.value+'\n'+r.period)].join('\n')
+   }
+   function render(){
+     list.replaceChildren()
+     try{
+       for(const item of read()){
+         const block=document.createElement('details'),label=document.createElement('summary')
+         label.textContent=item.title+' · '+item.scope
+         const detail=document.createElement('pre'),remove=document.createElement('button')
+         detail.textContent=describe(item)
+         remove.textContent='移除此记录'
+         remove.onclick=()=>{
+           if(!confirm('仅移除 Pane 中这条本地记录？'))return
+           try{
+             localStorage.setItem(key,JSON.stringify(read().filter(row=>row.id!==item.id)))
+             render()
+           }catch{out.textContent='未能移除记录'}
+         }
+         block.append(label,detail,remove);list.append(block)
+       }
+       if(!list.children.length)list.textContent='暂无本地记录'
+     }catch{out.textContent='无法读取本地记录'}
+   }
+   function clear(){
+     seq++;preview=null;$('costSave').hidden=true;out.textContent=''
+   }
+   for(const id of ['costScope','planName','planPrice','currency','cycle','renew','costFile'])$(id).oninput=clear
+   function review(item){
+     const scope=field('costScope')||'范围未知'
+     preview={...item,scope,id:crypto.randomUUID(),time:Date.now()}
+     out.textContent='待保存 · '+describe(preview)
+     $('costSave').hidden=false
+   }
+   $('planReview').onclick=()=>{
+     clear()
+     try{review(manual({title:field('planName'),amount:field('planPrice'),currency:field('currency'),cycle:field('cycle'),renew:field('renew')}))}
+     catch(e){out.textContent=e.message}
+   }
+   file.onchange=async()=>{
+     clear()
+     const id=seq,f=file.files[0]
+     file.value=''
+     if(!f)return
+     if(f.size>1048576){out.textContent='请选择 1 MB 以内的 JSON';return}
+     try{
+       const raw=await f.text()
+       if(id!==seq)return
+       let page
+       try{page=JSON.parse(raw)}catch{throw Error('JSON 格式无效')}
+       review(importPage(page))
+     }catch(e){if(id===seq)out.textContent=e.message}
+   }
+   $('costSave').onclick=()=>{
+     if(!preview)return
+     try{
+       const records=read()
+       if(records.length>=30)throw Error('已达 30 项，请先移除旧记录')
+       if(records.some(x=>x.title===preview.title&&x.scope===preview.scope&&JSON.stringify(x.rows)===JSON.stringify(preview.rows)))throw Error('同一范围已有相同记录')
+       localStorage.setItem(key,JSON.stringify([preview,...records]))
+       clear();render();out.textContent='已保存在本机'
+     }catch(e){out.textContent=e.message}
+   }
+   return {open:render,close(){clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
+ }
  function attach($,api){
+   const costs=$('costForm')?.reset?ledger($):null
    const box=$('quotaBox'),poll=$('quotaPoll'),start=$('quotaStart'),stop=$('quotaStop')
    let data={status:'offline'},last=null,ticket=0,tick=null,next=0,busy=false
    function render(){
@@ -77,6 +190,7 @@ const paneQuota=(()=>{
    }
    $('openQuota').onclick=()=>{
      
+     costs?.open()
      box.showModal()
      render()
      tick=setInterval(()=>{
@@ -88,9 +202,9 @@ const paneQuota=(()=>{
    start.onclick=()=>request(data.connected?'refresh':'connect')
    stop.onclick=disconnect
    $('quotaClose').onclick=()=>box.close()
-   box.onclose=()=>{clearInterval(tick);disconnect()}
+   box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {view,attach}
+ return {view,attach,importPage,manual}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)
