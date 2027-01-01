@@ -60,6 +60,17 @@ const paneQuota=(()=>{
    if(renew&&(!/^\d{4}-\d\d-\d\d$/.test(renew)||new Date(renew).toISOString().slice(0,10)!==renew))throw Error('续费日期无效')
    return {title:'订阅 · '+title,source:'手动记录',rows:[{period:cycle+' · 下次续费 '+(renew||'未知'),value:amount?currency.toUpperCase()+' '+amount:'价格未知'}]}
  }
+ function allowance({title,hours,remaining,reset},now=Date.now()){
+   const end=new Date(reset).getTime()
+   if(!title||title.length>32||!/^([1-9]\d{0,2}|1\d{3})$/.test(hours)||Number(hours)>1000||
+      !/^(0|[1-9]\d?|100)$/.test(remaining)||!Number.isFinite(end)||end<=now||end-now>Number(hours)*3600000)
+     throw Error('请填名称、1–1000 小时窗口、0–100 整数余额和窗口内的未来重置时间')
+   return {title:'额度 · '+title,source:'手动读数 · 未连接供应商',reset:end,remaining:Number(remaining),
+     rows:[{period:hours+' 小时 · '+new Date(end).toLocaleString()+' 重置',value:'记录时剩余 '+remaining+'%'}]}
+ }
+ function windowLabel(item,now=Date.now()){
+   return item.reset?(now>=item.reset?' · 已过重置时间，当前未知':' · 手填剩余 '+item.remaining+'%'):''
+ }
  function ledger($){
    const key='usageLedger.v1',out=$('costStatus'),list=$('costList'),file=$('costFile')
    let preview=null,seq=0
@@ -73,12 +84,18 @@ const paneQuota=(()=>{
      return [item.title+' · '+item.scope,item.source,'记录于 '+new Date(item.time).toLocaleString(),
        ...item.rows.map((r,i)=>(i+1)+'. '+r.value+'\n'+r.period)].join('\n')
    }
+   const counters=new Map()
+   function tick(){
+     for(const [node,item] of counters)node.textContent=item.title+' · '+item.scope+windowLabel(item)
+   }
    function render(){
+     counters.clear()
      list.replaceChildren()
      try{
        for(const item of read()){
          const block=document.createElement('details'),label=document.createElement('summary')
-         label.textContent=item.title+' · '+item.scope
+         label.textContent=item.title+' · '+item.scope+windowLabel(item)
+         if(item.reset)counters.set(label,item)
          const detail=document.createElement('pre'),remove=document.createElement('button')
          detail.textContent=describe(item)
          remove.textContent='移除此记录'
@@ -97,12 +114,17 @@ const paneQuota=(()=>{
    function clear(){
      seq++;preview=null;$('costSave').hidden=true;out.textContent=''
    }
-   for(const id of ['costScope','planName','planPrice','currency','cycle','renew','costFile'])$(id).oninput=clear
+   for(const id of ['costScope','planName','planPrice','currency','cycle','renew','costFile','windowHours','windowLeft','windowReset'])$(id).oninput=clear
    function review(item){
      const scope=field('costScope')||'范围未知'
      preview={...item,scope,id:crypto.randomUUID(),time:Date.now()}
      out.textContent='待保存 · '+describe(preview)
      $('costSave').hidden=false
+   }
+   $('windowReview').onclick=()=>{
+     clear()
+     try{review(allowance({title:field('planName'),hours:field('windowHours'),remaining:field('windowLeft'),reset:field('windowReset')}))}
+     catch(e){out.textContent=e.message}
    }
    $('planReview').onclick=()=>{
      clear()
@@ -126,6 +148,7 @@ const paneQuota=(()=>{
    $('costSave').onclick=()=>{
      if(!preview)return
      try{
+       if(preview.reset&&preview.reset<=Date.now())throw Error('已过重置时间，请重新记录')
        const records=read()
        if(records.length>=30)throw Error('已达 30 项，请先移除旧记录')
        if(records.some(x=>x.title===preview.title&&x.scope===preview.scope&&JSON.stringify(x.rows)===JSON.stringify(preview.rows)))throw Error('同一范围已有相同记录')
@@ -133,7 +156,7 @@ const paneQuota=(()=>{
        clear();render();out.textContent='已保存在本机'
      }catch(e){out.textContent=e.message}
    }
-   return {open:render,close(){clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
+   return {open:render,tick,close(){counters.clear();clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
  }
  function attach($,api){
    const costs=$('costForm')?.reset?ledger($):null
@@ -195,6 +218,7 @@ const paneQuota=(()=>{
      render()
      tick=setInterval(()=>{
        if(!box.open||document.hidden)return
+       costs?.tick()
        if(!busy&&poll.checked&&data.connected&&Date.now()>=next)request('refresh')
        else if(data.status==='ok'||last)render()
      },1000)
@@ -204,7 +228,7 @@ const paneQuota=(()=>{
    $('quotaClose').onclick=()=>box.close()
    box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {view,attach,importPage,manual}
+ return {view,attach,importPage,manual,allowance,windowLabel}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)

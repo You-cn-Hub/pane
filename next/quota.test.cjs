@@ -26,6 +26,14 @@ Promise.all([cli.verify('codex.exe'),cli.verify('C:/fake/codex.cmd'),cli.discove
  console.log('PASS CLI discovery rejects relative names, wrappers and cancellation')
 })
 const now=1800000000000
+const {allowance,windowLabel}=require('./desktop/quota.js')
+const sampleWindow={title:'demo',hours:'5',remaining:'0',reset:new Date(now+3600000).toISOString()}
+const sampleReading=allowance(sampleWindow,now)
+assert.match(windowLabel(sampleReading,now),/0%/)
+assert.match(windowLabel(sampleReading,now+3600000),/未知/)
+for(const invalid of [{remaining:'101'},{hours:'0'},{remaining:''},{reset:new Date(now-1000).toISOString()},{reset:new Date(now+36000000).toISOString()}])
+ assert.throws(()=>allowance({...sampleWindow,...invalid},now))
+console.log('PASS manual quota validation, zero balance and expiration without guessing reset')
 const short={windowDurationMins:300,usedPercent:90,resetsAt:now/1000+3600}
 const week={windowDurationMins:10080,usedPercent:75,resetsAt:now/1000+86401}
 const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secondary:short},other:{primary:short}}}
