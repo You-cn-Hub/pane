@@ -231,6 +231,7 @@ function icon(){
  return nativeImage.createFromBitmap(data,{width:32,height:32})
 }
 const mainVault=require('./vault.cjs')()
+let indexing=false
 let pendingScan,scanId=0,scanOwner
 async function handle(event,msg,notify=()=>{},child){
  if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event)&&!child)throw Error('无效窗口')
@@ -287,6 +288,25 @@ async function handle(event,msg,notify=()=>{},child){
  }else if(op==='cancelScan'){
    if(token===scanId&&scanOwner===event.senderFrame)pendingScan=null
    return null
+ }else if(op==='buildIndex'||op==='clearIndex'){
+   const vault=child?child.vault:mainVault
+   if(!vault||indexing)throw Error('请先选库或等待其他索引操作完成')
+   const store=require('./note-index.cjs').store(app.getPath('userData'),require('electron').safeStorage)
+   indexing=true
+   try{
+     if(op==='clearIndex'){
+       const answer=await dialog.showMessageBox(parent,{type:'question',message:'删除此配置的本地笔记索引？',detail:'仅删除磁盘摘要并清空本窗口缓存。不改动笔记。',buttons:['取消','清除索引'],defaultId:0,cancelId:0})
+       if(answer.response!==1)return {canceled:true}
+       vault.clear(store)
+       return {cleared:true}
+     }
+     return await vault.build(store,async root=>{
+       const answer=await dialog.showMessageBox(parent,{type:'question',message:'读取当前目录列表中的 Markdown 正文并更新索引？',
+         detail:[root,'仅本机，最多 5000 篇、单篇 1 MiB、合计 256 MiB。字符摘要可能透露词语，使用系统加密保存在 PaneData（最多 24 MiB）。','仅保留一份，复用未变摘要，替换上次索引。重启后需重选目录并再次确认。新增或删除文件请先刷新目录。'].join('\n'),
+         buttons:['取消','建立或复用索引'],defaultId:0,cancelId:0})
+       return answer.response===1
+     })
+   }finally{indexing=false}
  }else if(op==='searchNotes'||op==='openNote'){
    const vault=child?child.vault:mainVault
    if(!vault)throw Error('请先选库')

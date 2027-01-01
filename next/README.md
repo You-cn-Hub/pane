@@ -2,6 +2,8 @@
 
 本页介绍 `pane-next` 的源码功能。GitHub Releases 中的便携包可能早于此分支，下载前请核对版本。
 
+[P2.151 · 可选的 Obsidian 本地正文索引](P2.151.md)
+
 [P2.150 · 选库后复核目录身份](P2.150.md)
 
 [English quick start](QUICKSTART.en.md)

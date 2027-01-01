@@ -2,8 +2,10 @@
 const fs=require('node:fs').promises,path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const {allowed}=require('./capture.cjs')
+const hints=require('./note-index.cjs')
 const safeDir=dir=>allowed(path.join(dir,'note.md'))&&!dir.split(/[\\/]/).some(p=>/^node_modules$/i.test(p))
 module.exports=function vault(){
+ let filters=new Map()
  let index=new Map(),current,identity,cache=new Map()
  async function verify(root,expected){
    const st=await fs.lstat(root,{bigint:true})
@@ -56,6 +58,7 @@ module.exports=function vault(){
    const order=new Intl.Collator('zh-CN',{numeric:true})
    rows.sort((a,b)=>order.compare(a.name,b.name))
    await verify(root,selected)
+   if(!incremental)filters.clear()
    identity=selected
    cancel(!incremental)
    index=next;current=root;cache=directories
@@ -78,34 +81,68 @@ module.exports=function vault(){
    if(resolve(id)!==file)throw Error('请重新选库')
    return {file,s}
  }
+ async function read(file,s,version){
+   const handle=await fs.open(file,'r')
+   try{
+     if(stamp(await handle.stat({bigint:true}))!==version)throw Error()
+     const buf=Buffer.alloc(Number(s.size))
+     let pos=0
+     while(pos<buf.length){
+       const {bytesRead}=await handle.read(buf,pos,buf.length-pos,pos)
+       if(!bytesRead)throw Error()
+       pos+=bytesRead
+     }
+     if(stamp(await handle.stat({bigint:true}))!==version||buf.includes(0))throw Error()
+     return {version,text:new TextDecoder('utf-8',{fatal:true}).decode(buf).toLowerCase()}
+   }finally{await handle.close()}
+ }
+ async function build(store,confirm){
+   if(!current)throw Error('请先选库')
+   const token=++generation
+   if(!await confirm(current)||generation!==token)return {canceled:true}
+   await verify(current,identity)
+   const prior=store.load(),next=new Map()
+   let bytes=0,reused=0,skipped=0
+   for(const id of index.keys()){
+     if(generation!==token)return {canceled:true}
+     try{
+       const {file,s}=await checked(id)
+       const version=stamp(s),key=hints.key(identity,file,version)
+       if(s.size>1048576n||bytes+Number(s.size)>268435456){skipped++;continue}
+       bytes+=Number(s.size)
+       if(prior.has(key)){next.set(key,prior.get(key));reused++}
+       else next.set(key,hints.summarize((await read(file,s,version)).text))
+     }catch{skipped++}
+   }
+   await verify(current,identity)
+   if(generation!==token)return {canceled:true}
+   store.save(next)
+   filters=next
+   return {indexed:next.size,reused,skipped}
+ }
+ function clear(store){
+   cancel(true)
+   filters.clear()
+   store.clear()
+ }
  async function search(raw){
    if(!current||typeof raw!=='string'||!raw.trim()||raw.length>120)throw Error('请选库并输入 1–120 字的关键词')
    const token=++generation,query=raw.trim().toLowerCase()
    const matches=[],next=new Map()
-   let skipped=0,bytes=0,reused=0
+   let skipped=0,bytes=0,reused=0,excluded=0
    for(const id of index.keys()){
      if(token!==generation)return {canceled:true}
      try{
        const {file,s}=await checked(id)
+       const bits=filters.size&&filters.get(hints.key(identity,file,stamp(s)))
+       if(bits&&!hints.possible(bits,query)){excluded++;continue}
        if(s.size>1048576n||bytes+Number(s.size)>33554432){skipped++;continue}
        bytes+=Number(s.size)
        const version=stamp(s)
        let entry=contents.get(file)
        if(entry?.version===version)reused++
        else{
-         const handle=await fs.open(file,'r')
-         try{
-           if(stamp(await handle.stat({bigint:true}))!==version)throw Error()
-           const buf=Buffer.alloc(Number(s.size))
-           let pos=0
-           while(pos<buf.length){
-             const {bytesRead}=await handle.read(buf,pos,buf.length-pos,pos)
-             if(!bytesRead)throw Error()
-             pos+=bytesRead
-           }
-           if(stamp(await handle.stat({bigint:true}))!==version||buf.includes(0))throw Error()
-           entry={version,text:new TextDecoder('utf-8',{fatal:true}).decode(buf).toLowerCase()}
-         }finally{await handle.close()}
+         entry=await read(file,s,version)
        }
        next.set(file,entry)
        if(entry.text.includes(query))matches.push(id)
@@ -113,7 +150,7 @@ module.exports=function vault(){
    }
    if(token!==generation)return {canceled:true}
    contents=next
-   return {matches,skipped,reused}
+   return {matches,skipped,reused,excluded}
  }
- return {scan,resolve,refresh,search,cancel,checked}
+ return {build,clear,scan,resolve,refresh,search,cancel,checked}
 }

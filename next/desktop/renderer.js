@@ -332,7 +332,29 @@ function filterNotes(result){
 }
 vaultResults.onchange=()=>{$('openNote').disabled=!vaultResults.value;saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
 vaultQuery.oninput=()=>filterNotes()
-let searching=false
+let searching=false,indexingNotes=false
+$('buildIndex').onclick=async()=>{
+ if(indexingNotes){await api.cancelNotes();return}
+ if(busy)return
+ indexingNotes=true
+ setNoteBusy(true)
+ $('buildIndex').textContent='取消索引'
+ $('noteStatus').textContent='等待确认或正在更新本机索引…'
+ try{
+   const result=await api.buildIndex()
+   $('noteStatus').textContent=result.canceled?'已取消，原索引未改动':'已索引 '+result.indexed+' 篇，复用 '+result.reused+'，跳过 '+result.skipped+'。新增或删除笔记后请先刷新目录，再更新索引。'
+ }catch(e){$('noteStatus').textContent=e.message}
+ finally{indexingNotes=false;setNoteBusy(false);$('buildIndex').textContent='更新或复用索引…'}
+}
+$('clearIndex').onclick=async()=>{
+ if(busy)return
+ setNoteBusy(true)
+ try{
+   const result=await api.clearIndex()
+   $('noteStatus').textContent=result.cleared?'已清除本地索引，仍可按需搜索':'未清除'
+ }catch(e){$('noteStatus').textContent=e.message}
+ finally{setNoteBusy(false)}
+}
 $('bodySearch').onclick=async()=>{
  if(searching){await api.cancelNotes();return}
  if(busy)return
@@ -343,7 +365,7 @@ $('bodySearch').onclick=async()=>{
  try{
    const data=await api.searchNotes(vaultQuery.value)
    if(data.canceled){filterNotes();$('noteStatus').textContent='搜索已取消'}
-   else{filterNotes(data);$('noteStatus').textContent='正文缓存仅在本窗口使用，关闭清除。单篇上限 1 MiB，共 32 MiB。'}
+   else{filterNotes(data);$('noteStatus').textContent=(data.excluded?'索引排除 '+data.excluded+' 篇。':'')+'正文缓存关闭清除，磁盘索引单独清除。单篇 1 MiB，候选共 32 MiB。'}
  }catch(e){filterNotes();$('noteStatus').textContent=e.message}
  finally{searching=false;setNoteBusy(false);$('bodySearch').textContent='搜索正文'}
 }
@@ -356,6 +378,8 @@ $('openNote').onclick=async()=>{
 }
 function setNoteBusy(value){
  $('openNote').disabled=value||!vaultResults.value
+ $('buildIndex').disabled=value&&!indexingNotes
+ $('clearIndex').disabled=value
  $('bodySearch').disabled=value&&!searching
  busy=$('clipText').disabled=$('clipLink').disabled=draftNote.disabled=$('refreshVault').disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
  saveNote.disabled=value||!draftNote.value.trim()
