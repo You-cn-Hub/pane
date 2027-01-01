@@ -209,6 +209,11 @@ const mainVault=require('./vault.cjs')()
 let pendingScan,scanId=0,scanOwner
 async function handle(event,msg,notify=()=>{},child){
  if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event)&&!child)throw Error('无效窗口')
+ if(msg.op==='cancelNotes'){
+   const vault=child?child.vault:mainVault
+   vault?.cancel(true)
+   return null
+ }
  if(picking||core.busy())throw Error('请等待当前操作完成')
  const parent=child?.window||win
  const {op,target,ids,paths,mode,raw,token,choice}=msg
@@ -257,6 +262,14 @@ async function handle(event,msg,notify=()=>{},child){
  }else if(op==='cancelScan'){
    if(token===scanId&&scanOwner===event.senderFrame)pendingScan=null
    return null
+ }else if(op==='searchNotes'||op==='openNote'){
+   const vault=child?child.vault:mainVault
+   if(!vault)throw Error('请先选库')
+   if(op==='searchNotes')return vault.search(msg.text)
+   const {file}=await vault.checked(msg.noteId)
+   if(!/obsidian/i.test(app.getApplicationNameForProtocol('obsidian://open')))throw Error('未识别 Obsidian 协议，请检查安装')
+   await shell.openExternal('obsidian://open?path='+encodeURIComponent(file))
+   return {opened:true}
  }else if(op==='pickVault'||op==='refreshVault'){
    picking=true
    try{
@@ -1026,8 +1039,11 @@ else{
            const ok=visible&&$('vaultResults').options.length===2&&$('noteSave').textContent.includes('核对')
            await $('refreshVault').onclick()
            const refreshed=$('vaultResults').options.length===3&&!$('vaultResults').value&&$('noteDraft').value==='sample'&&$('vaultQuery').value==='设计'
+           $('vaultQuery').value='sample'
+           await $('bodySearch').onclick()
+           const found=$('vaultResults').options.length===3&&!$('vaultResults').value&&$('noteDraft').value==='sample'
            $('noteCancel').click()
-           return ok&&refreshed
+           return ok&&refreshed&&found
          })()`)
          if(!noteOk)throw Error('Note entry')
          await win.webContents.executeJavaScript("$('webManage').click()")

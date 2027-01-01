@@ -316,17 +316,43 @@ $('noteCancel').onclick=()=>noteBox.close()
 noteBox.oncancel=e=>{if(busy)e.preventDefault()}
 const vaultPick=$('vaultPick'),vaultQuery=$('vaultQuery'),vaultResults=$('vaultResults')
 let vaultData
-function filterNotes(){
+function filterNotes(result){
  if(!vaultData)return
  const query=vaultQuery.value.trim().toLowerCase().replaceAll('/','\\')
- const found=vaultData.rows.filter(r=>r.name.toLowerCase().includes(query))
+ const ids=result?.matches?new Set(result.matches):null
+ const found=vaultData.rows.filter(r=>ids?ids.has(r.id):r.name.toLowerCase().includes(query))
  vaultResults.replaceChildren(new Option('未选目标 · 手动选文件',''),...found.slice(0,80).map(r=>new Option(r.name,r.id)))
  $('vaultStatus').textContent=vaultData.label+' · '+found.length+' 篇'+(found.length>80?'，显示前 80 篇':'')+(vaultData.partial?' · 目录未扫全':'')
+ if(ids)$('vaultStatus').textContent+=' · 正文命中'+(result.skipped?' · 跳过 '+result.skipped+' 篇':'')
  vaultResults.onchange()
 }
-vaultResults.onchange=()=>{saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
-vaultQuery.oninput=filterNotes
+vaultResults.onchange=()=>{$('openNote').disabled=!vaultResults.value;saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
+vaultQuery.oninput=()=>filterNotes()
+let searching=false
+$('bodySearch').onclick=async()=>{
+ if(searching){await api.cancelNotes();return}
+ if(busy)return
+ searching=true
+ setNoteBusy(true)
+ $('bodySearch').textContent='取消搜索'
+ $('vaultStatus').textContent='正在本地查找正文…'
+ try{
+   const data=await api.searchNotes(vaultQuery.value)
+   if(data.canceled){filterNotes();$('noteStatus').textContent='搜索已取消'}
+   else{filterNotes(data);$('noteStatus').textContent='正文缓存仅在本窗口使用，关闭清除。单篇上限 1 MiB，共 32 MiB。'}
+ }catch(e){filterNotes();$('noteStatus').textContent=e.message}
+ finally{searching=false;setNoteBusy(false);$('bodySearch').textContent='搜索正文'}
+}
+$('openNote').onclick=async()=>{
+ if(busy||!vaultResults.value)return
+ setNoteBusy(true)
+ try{await api.openNote(vaultResults.value);$('noteStatus').textContent='已请求 Obsidian 打开，草稿保留'}
+ catch(e){$('noteStatus').textContent=e.message}
+ finally{setNoteBusy(false)}
+}
 function setNoteBusy(value){
+ $('openNote').disabled=value||!vaultResults.value
+ $('bodySearch').disabled=value&&!searching
  busy=$('clipText').disabled=$('clipLink').disabled=draftNote.disabled=$('refreshVault').disabled=vaultPick.disabled=vaultQuery.disabled=vaultResults.disabled=$('noteCancel').disabled=value
  saveNote.disabled=value||!draftNote.value.trim()
 }
@@ -347,7 +373,7 @@ async function loadVault(refresh){
  }catch(e){$('noteStatus').textContent=e.message}
  finally{setNoteBusy(false);vaultPick.textContent=vaultData?'重选目录…':'选库检索…';if(vaultData)vaultQuery.focus()}
 }
-noteBox.onclose=()=>{draftNote.value='';draftNote.oninput();vaultQuery.value='';filterNotes()}
+noteBox.onclose=()=>{api.cancelNotes().catch(()=>{});draftNote.value='';draftNote.oninput();vaultQuery.value='';filterNotes()}
 saveNote.onclick=async()=>{
  if(busy||!draftNote.value.trim())return
  setNoteBusy(true)
