@@ -650,7 +650,13 @@ else{
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    if(!selfTest)clipHistory=require('./history.cjs').create({
      base:process.env.LOCALAPPDATA||app.getPath('userData'),profile:app.getPath('userData'),
-     storage:require('electron').safeStorage,copy:text=>require('electron').clipboard.writeText(text),
+     storage:require('electron').safeStorage,copy:(text,kind)=>{
+       const {clipboard}=require('electron')
+       if(kind!=='image')return clipboard.writeText(text)
+       const image=nativeImage.createFromBuffer(Buffer.from(text,'base64'))
+       if(image.isEmpty())throw Error('image')
+       clipboard.writeImage(image)
+     },
      notify:()=>{if(!quitting&&!win.isDestroyed())win.webContents.send('history-changed')}
    })
    ipcMain.handle('clip-history',(event,op,id)=>{

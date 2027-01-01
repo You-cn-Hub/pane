@@ -34,17 +34,65 @@ run('off');send('ignored')
 assert.equal(run().rows.length,0)
 h.close()
 console.log('PASS opt in, pause, restart, expiry, secrets, favorites, copy and clear')
+h=create(options)
+run('on');ready()
+send('\0files:\\\\server\\private')
+assert.equal(run().rows.length,0)
+send('\0files:C:\\one.txt\r\nD:\\two.txt')
+const files=run().rows[0]
+assert.equal(files.kind,'files')
+run('copy',files.id)
+assert.equal(copy,'C:\\one.txt\r\nD:\\two.txt')
+send('\0image:iVBORw0KGgo'+'A'.repeat(700000))
+assert.equal(run().rows.length,1)
+for(let i=0;i<18;i++){
+ send('\0image:iVBORw0KGgo'+i)
+ if(!i)run('star',run().rows[0].id)
+}
+assert.equal(run().rows.filter(r=>r.kind==='image').length,16)
+assert.equal(run().rows[0].text,'iVBORw0KGgo0')
+assert.equal(run('clear').rows.length,1)
+run('erase');run('off');h.close()
+console.log('PASS path-only references, image retention cap and favorite protection')
 if(process.platform==='win32'){
  const source=path.join(base,'Station.cs'),exe=path.join(base,'Station.exe')
  fs.writeFileSync(source,`using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 class Station{
+ [DllImport("kernel32")] static extern IntPtr GlobalAlloc(uint flags,UIntPtr bytes);
+ [DllImport("kernel32")] static extern IntPtr GlobalFree(IntPtr ptr);
+ static int Formats(){
+   IntPtr p=GlobalAlloc(0x40,new UIntPtr(256));
+   if(p==IntPtr.Zero)return 8;
+   try{
+     Marshal.WriteInt32(p,20);
+     Marshal.WriteInt32(p,16,1);
+     byte[] paths=System.Text.Encoding.Unicode.GetBytes("C:\\\\one.txt\\0D:\\\\two.txt\\0\\0");
+     Marshal.Copy(paths,0,IntPtr.Add(p,20),paths.Length);
+     if(ClipWatch.Files(p)!="\\0files:C:\\\\one.txt\\r\\nD:\\\\two.txt")return 9;
+     byte[] dib=new byte[48];
+     dib[0]=40;dib[4]=2;dib[8]=1;dib[12]=1;dib[14]=32;dib[42]=255;dib[44]=255;
+     Marshal.Copy(dib,0,p,48);
+     if(ClipWatch.ImageData(p,47)!=null)return 10;
+     string img=ClipWatch.ImageData(p,48);
+     if(img==null||!img.StartsWith("\\0image:"))return 11;
+     using(var stream=new System.IO.MemoryStream(Convert.FromBase64String(img.Substring(7))))
+     using(var b=new System.Drawing.Bitmap(stream)){
+       if(b.Width!=2||b.Height!=1||b.GetPixel(0,0).R!=255||b.GetPixel(1,0).B!=255)return 12;
+     }
+     Marshal.WriteInt32(p,4,2147483647);
+     if(ClipWatch.ImageData(p,48)!=null)return 13;
+   }finally{GlobalFree(p);}
+   return 0;
+ }
+
  [DllImport("user32",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowStation(string n,uint f,uint a,IntPtr p);
  [DllImport("user32",SetLastError=true)] static extern bool SetProcessWindowStation(IntPtr h);
  [DllImport("user32",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr CreateDesktop(string n,IntPtr d,IntPtr m,uint f,uint a,IntPtr p);
  [DllImport("user32",SetLastError=true)] static extern bool SetThreadDesktop(IntPtr h);
  [STAThread] static int Main(){
+   int result=Formats();if(result!=0)return result;
    if(!ClipWatch.Blocked("KeePassXC")||!ClipWatch.Blocked("1Password")||ClipWatch.Blocked("notepad"))return 6;
    foreach(string name in new[]{"ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard"})
      if(!ClipWatch.ProtectedFormat(s=>s==name))return 7;
@@ -72,6 +120,6 @@ class Station{
  const csc=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
  execFileSync(csc,['/nologo','/main:Station','/out:'+exe,source,path.resolve('desktop/ClipWatch.cs')],{windowsHide:true})
  execFileSync(exe,[],{windowsHide:true,timeout:10000})
- console.log('PASS Windows source and exclusion policy')
+ console.log('PASS Windows DROPFILES, RGB, truncated DIB, source and exclusion policy')
  if(process.env.PANE_PRIVATE_STATION_TEST==='1')console.log('PASS private window station')
 }

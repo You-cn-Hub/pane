@@ -7,3 +7,4 @@
 #clipRows article>div:first-child{white-space:pre-wrap;overflow:auto;max-height:7rem;user-select:text;overflow-wrap:anywhere}
 #clipRows button{padding:5px;font-size:12px}
 #clipRows small{opacity:.8;margin-right:auto}
+#clipRows img{max-width:100%;max-height:6rem;object-fit:contain;border-radius:8px}

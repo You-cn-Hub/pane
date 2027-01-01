@@ -10,12 +10,13 @@
    const area=el('Rows')
    area.replaceChildren()
    for(const r of rows){
-     if(!r.text.toLowerCase().includes(query))continue
+     const type=r.kind==='image'?'图片':r.kind==='files'?'文件':/^https?:\/\//i.test(r.text)?'网址':'文字'
+     if(!type.includes(query)&&(r.kind==='image'||!r.text.toLowerCase().includes(query)))continue
      const card=document.createElement('article')
      const line=document.createElement('div')
      line.className='line'
      const label=document.createElement('small')
-     label.textContent=(/^https?:\/\//i.test(r.text)?'网址 · ':'')+new Date(r.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+     label.textContent=type+' · '+new Date(r.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
      line.append(label)
      function action(title,op){
        const button=document.createElement('button')
@@ -24,10 +25,16 @@
        line.append(button)
      }
      action(r.star?'取消收藏':'收藏','star')
-     action('复制','copy')
+     action(r.kind==='files'?'复制路径':'复制','copy')
      action('删除','delete')
      const text=document.createElement('div')
-     text.textContent=r.text
+     if(r.kind==='image'){
+       const img=document.createElement('img')
+       img.alt='剪贴板图片'
+       img.loading='lazy'
+       img.src='data:image/png;base64,'+r.text
+       text.append(img)
+     }else text.textContent=r.text
      card.append(text,line)
      area.append(card)
    }
