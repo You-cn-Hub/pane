@@ -620,7 +620,7 @@ function paint(){
    const row=element('div',undefined,'row'),label=element('label'),box=element('input')
    box.type='checkbox';box.checked=selected.has(r.id);box.disabled=!writable(r)
    box.onchange=()=>{if(box.checked)selected.add(r.id);else selected.delete(r.id);summary()}
-   const status=[labels[r.state],size(r.bytes),r.reason||r.availability].join(' · ')
+   const status=[r.keepBoth&&r.state==='done'?'已复制 · 双份待核对':labels[r.state],size(r.bytes),r.reason||r.availability].join(' · ')
    label.append(box,info(name(r.path),status,r.path+'\n'+r.output+'\n'+status))
    row.append(label)
    const launch=/\.(lnk|exe)$/i.test(r.path)

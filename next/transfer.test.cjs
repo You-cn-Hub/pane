@@ -70,5 +70,38 @@ const sync=require('node:module').syncBuiltinESMExports
    assert(!fs.existsSync(plan.to))
    assert.equal(fs.readFileSync(src,'utf8'),'test')
    console.log('PASS replaced and re-pinned destination invalidates confirmation')
+   const main=fs.readFileSync('desktop/main.cjs','utf8')
+   const worker=fs.readFileSync('desktop/worker.mjs','utf8')
+   const vm=require('node:vm')
+   const frame={detached:false},parent={isDestroyed:()=>false}
+   let response=0,keepBoth=true,options
+   const preview=()=>keepBoth?{keepBoth,plan:previewPair(shelf,id,dir)}:{from:src,to:plan.to}
+   const handler=vm.runInNewContext("async(op,ids)=>{let picking,request;if(false){"+
+     main.slice(main.indexOf(" }else if(op==='moveFile'"),main.indexOf(" }else if(op==='review')"))+
+     "}return request}",{target:dir,core:{request:preview},event:{senderFrame:frame},parent,
+     dialog:{showMessageBox:(_,value)=>{options=value;return {response}}}})
+   await assert.rejects(handler('moveFile',[id,id]))
+   assert.equal(await handler('moveFile',[id]),null)
+   assert.equal(options.defaultId,0)
+   assert.match(options.buttons[1],/保留原件/)
+   response=1
+   frame.detached=true
+   assert.equal(await handler('moveFile',[id]),null)
+   frame.detached=false
+   keepBoth=false
+   for(const op of ['moveFile','undoFile'])assert.equal((await handler(op,[id])).op,'relocate')
+   keepBoth=true
+   const request=await handler('moveFile',[id])
+   assert.equal(request.op,'preparePair')
+   const run=vm.runInNewContext("(expected)=>{let results,notice,flag;switch('preparePair'){"+
+     worker.slice(worker.indexOf("    case 'preparePair':"),worker.indexOf("    case 'relocate':"))+
+     "}return results}",{moves:{preview},dirOf:path.dirname,shelf,cancellation:()=>undefined,preparePair})
+   assert.throws(()=>run({...request.expected,plan:{...request.expected.plan,stamp:'wrong'}}))
+   assert(!fs.existsSync(plan.to))
+   assert.equal(run(request.expected)[0].state,'done')
+   assert.equal(fs.readFileSync(src,'utf8'),'test')
+   assert.equal(fs.readFileSync(plan.to,'utf8'),'test')
+   assert.throws(()=>run(request.expected))
+   console.log('PASS main and worker preparation branches with simulated drive selection, cancel and stale frame')
  }finally{shelf.close()}
 })()

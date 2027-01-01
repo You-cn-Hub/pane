@@ -1,7 +1,8 @@
 import {parentPort,workerData} from 'node:worker_threads'
+import {preparePair,pendingPairs} from './transfer.mjs'
 import * as moves from './relocate.mjs'
 import {Shelf} from '../shelf.mjs'
-import {isAbsolute} from 'node:path'
+import {isAbsolute,dirname as dirOf} from 'node:path'
 import {plan} from './conflicts.mjs'
 import {settings,preview} from './config.mjs'
 const shelf=new Shelf(workerData.home),prefs=settings(shelf)
@@ -18,6 +19,8 @@ for(const row of shelf.db.prepare("SELECT * FROM items WHERE state IN ('moving',
 function rows(){
   prune.run()
   const items=shelf.list()
+  const pairs=pendingPairs(shelf)
+  for(const row of items)if(pairs.has(row.id))row.keepBoth=true
   const targets=new Map(remaining.all().map(r=>[r.id,r.destination]))
   for(const row of items)if(row.availability==='可用'&&targets.has(row.id))row.resumeTo=targets.get(row.id)
   return items
@@ -41,7 +44,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.availablePin(pin))throw Error('目录不可用或已变化，请重新固定')
     return true
   }
-  if(op==='previewMove')return moves.preview(shelf,ids[0],target,undo===true)
+  if(op==='previewMove')return moves.preview(shelf,ids[0],target,undo===true,true)
   if(op==='verifyPair'){
     if(ids.length!==1)throw Error('请单选一个已完成项')
     return shelf.verifyPair(ids[0],cancellation(flag))
@@ -100,6 +103,18 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     case 'pin':pinned=shelf.pin(paths[0]);break
     case 'unpin':shelf.db.prepare('DELETE FROM delivery_intent WHERE destination=?').run(target);shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
     case 'remove':for(const id of ids)if(shelf.remove(id))forget.run(id);break
+    case 'preparePair':{
+      const plan=expected.plan
+      const current=moves.preview(shelf,plan.id,dirOf(plan.to),false,true)
+      if(!current.keepBoth||JSON.stringify(expected)!==JSON.stringify(current))throw Error('文件已变化，请重新确认')
+      const signal=cancellation(flag)
+      if(flag)parentPort.postMessage({progress:{index:1,total:1}})
+      results=preparePair(shelf,plan,true,signal)
+      if(results[0]?.state==='done')notice='已复制，原件保留。可在定位窗口核对双份'
+      else if(signal?.aborted)notice='已停止，原件保留'
+      else notice='未确认完成，请核对两处文件'
+      break
+    }
     case 'relocate':
       moves.relocate(shelf,expected)
       forget.run(expected.id)

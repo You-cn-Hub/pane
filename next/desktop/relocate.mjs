@@ -1,3 +1,4 @@
+import {previewPair} from './transfer.mjs'
 import temporary from './temp.cjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -26,7 +27,7 @@ function folderKey(dir){
 }
 function fileKey(stamp){return stamp.split('/').slice(0,2).join('/')}
 function signature(stamp){return stamp.split('/').slice(0,4).join('/')}
-export function preview(shelf,id,target,undo=false){
+export function preview(shelf,id,target,undo=false,allowPreparation=false){
  const row=shelf.db.prepare('SELECT * FROM items WHERE id=?').get(id)
  if(!row||(undo?row.state!=='moved':!['ready','failed'].includes(row.state)))throw Error('请选择可移动的引用')
  const from=row.path,a=path.dirname(from)
@@ -34,7 +35,10 @@ export function preview(shelf,id,target,undo=false){
  if(!b||!path.isAbsolute(b)||same(a,b))throw Error('请先选择不同的目的地')
  const to=path.join(b,path.basename(from))
  if(!permitted(from)||!permitted(to))throw Error('当前仅支持本机普通文档，请改用复制')
- if(!same(path.parse(a).root,path.parse(b).root))throw Error('跨盘请使用复制，保留原件')
+ if(!same(path.parse(a).root,path.parse(b).root)){
+   if(undo||!allowPreparation)throw Error('跨盘请使用复制，保留原件')
+   return {keepBoth:true,plan:previewPair(shelf,id,b)}
+ }
  const src=folderKey(a),dst=folderKey(b)
  if(src===dst||src.split('/')[0]!==dst.split('/')[0])throw Error('只允许在同一分区内移动')
  if(undo){

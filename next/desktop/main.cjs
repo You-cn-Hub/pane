@@ -516,13 +516,18 @@ async function handle(event,msg,notify=()=>{},child){
    picking=true
    try{
      const expected=await core.request({op:'previewMove',ids,target,undo})
-     const result=await dialog.showMessageBox(parent,{
+     const result=await dialog.showMessageBox(parent,expected.keepBoth?{
+       type:'question',title:'跨盘复制并保留原件',
+       message:'跨盘暂不移动原件。是否只复制并校验？',
+       detail:['从　'+expected.plan.from,'到　'+expected.plan.to,'遇到同名停止，不覆盖。成功后保留两份，可在「定位」中核对 SHA-256。不会自动删除或回收原件。'].join('\n'),
+       buttons:['取消','只复制，保留原件'],defaultId:0,cancelId:0
+     }:{
        type:'warning',title:undo?'撤销移动':'移动原件',
        message:undo?'将文件移回原目录？':'确认移动这个文件？原路径将不再保留文件。',
        detail:'从　'+expected.from+'\n到　'+expected.to+'\n同名不会覆盖。文件被修改、移走或移除暂存记录后无法直接撤销。',
        buttons:['取消',undo?'移回原处':'移动原件'],defaultId:0,cancelId:0})
-     if(result.response!==1||parent.isDestroyed()||event.senderFrame?.detached)return null
-     request={op:'relocate',expected}
+     if(result.response!==1||parent.isDestroyed()||!event.senderFrame||event.senderFrame.detached)return null
+     request={op:expected.keepBoth?'preparePair':'relocate',expected}
    }finally{picking=false}
  }else if(op==='review'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个中断项')
@@ -581,7 +586,7 @@ async function handle(event,msg,notify=()=>{},child){
      }finally{picking=false}
    }
  }
- const copying=request.op==='send'||request.op==='resolve'||(request.op==='drop'&&request.target)
+ const copying=request.op==='preparePair'||request.op==='send'||request.op==='resolve'||(request.op==='drop'&&request.target)
  let state
  if(copying){
    const id=require('node:crypto').randomUUID(),frame=event.senderFrame
