@@ -56,7 +56,7 @@ async function run(){
  const group=apps.saveGroup(0,'工作',[]),other=apps.saveGroup(0,'常用',[])
  const src=fs.readFileSync('./desktop/main.cjs','utf8')
  const opened=[]
- const handle=vm.runInNewContext(src.slice(src.indexOf('let pendingScan'),src.indexOf('if(app.isPackaged&&fs.existsSync'))+';handle',{
+ const handle=vm.runInNewContext(src.slice(src.indexOf('let pendingScan'),src.indexOf('\n}\n',src.indexOf('async function handle('))+2)+';handle',{
    get apps(){return apps},picking:false,win:{webContents:{mainFrame:1}},core:{busy:()=>false,request:()=>({})},
    require:f=>{assert.equal(f,'./windows.cjs');return {open:r=>opened.push(r.source)}}
  })

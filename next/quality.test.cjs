@@ -28,7 +28,7 @@ async function run(){
  let apps=library(root,{})
  let prompts=0,launches=0,response=0
  const src=fs.readFileSync('desktop/main.cjs','utf8')
- const handle=vm.runInNewContext(src.slice(src.indexOf('async function handle('),src.indexOf('if(app.isPackaged&&fs.existsSync'))+';handle',{
+ const handle=vm.runInNewContext(src.slice(src.indexOf('async function handle('),src.indexOf('\n}\n',src.indexOf('async function handle('))+2)+';handle',{
    apps,path,fs,picking:false,win:{webContents:{mainFrame:1}},launcher:{launch(){launches++}},
    core:{busy:()=>false},dialog:{showMessageBox(){prompts++;return {response}}}
  })

@@ -558,8 +558,10 @@ async function handle(event,msg,notify=()=>{},child){
  if(state.pins)pins=state.pins.filter(p=>!state.disabled.includes(p))
  return state
 }
-if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))||selfTest){
- const data=process.argv.includes('--pane-self-test')?path.join(require('node:os').tmpdir(),'profile'):path.join(path.dirname(process.execPath),'PaneData')
+const installed=app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'installed.flag'))
+if(installed||app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))||selfTest){
+ const data=process.argv.includes('--pane-self-test')?path.join(require('node:os').tmpdir(),'profile'):
+   installed?path.join(process.env.LOCALAPPDATA||app.getPath('appData'),'Pane','Profiles',app.getVersion(),'PaneData'):path.join(path.dirname(process.execPath),'PaneData')
  try{
    fs.mkdirSync(data,{recursive:true})
    fs.accessSync(data,fs.constants.W_OK)
@@ -942,6 +944,7 @@ else{
        if(job.signal.aborted)return
        const detail=['当前预览 '+require('../package.json').version,'公开预览 '+(p?.tag||'未找到'),'独立稳定版 '+(stable?.tag||'未找到')+'（仅展示，保留原通道）'].join('\n')
        if(!p?.newer)return await ask({message:p?'没有更新的预览 Release':'未找到可比较的预览 Release',detail})
+       if(installed)return await ask({message:'检测到新版，请使用对应的安装包',detail:detail+'\n本机安装版不会被便携包替换。请从官方发布页获取可用的 MSI。'})
        if(!p.asset)return await ask({message:'新版缺少带 SHA-256 的 Windows x64 便携包',detail})
        const home=app.getPath('userData'),base=path.dirname(process.execPath)
        if(!app.isPackaged||home!==path.join(base,'PaneData'))return await ask({message:'请使用便携版进行更新',detail})

@@ -62,7 +62,7 @@ async function run(){
    let args='',prompts=0,launched=null,remaining
    const apps=library(home,{readShortcutLink:()=>({target:exe,args})})
    const first=apps.saveGroup(0,'游戏',[]),second=apps.saveGroup(0,'常用',[])
-   const handle=vm.runInNewContext(source.slice(source.indexOf('async function handle('),source.indexOf('if(app.isPackaged&&fs.existsSync'))+';handle',{
+   const handle=vm.runInNewContext(source.slice(source.indexOf('async function handle('),source.indexOf('\n}\n',source.indexOf('async function handle('))+2)+';handle',{
      apps,path,fs,picking:false,win:{webContents:{mainFrame:1}},
      app:{getPath:()=>home},process:{env:{}},dialog:{showOpenDialog:()=>({filePaths:[home]}),showMessageBox(){prompts++;return {response:0}}},
      launcher:{launch:r=>{launched=r.id},scan:async(roots,deep)=>({files:[links[deep?1:0]],errors:deep?['skip']:[]})},

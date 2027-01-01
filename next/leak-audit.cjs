@@ -85,8 +85,14 @@ async function launch(dir,work,fn,refs){
      for(let n=0;n<80&&!page;n++){page=context.pages().find(p=>p.url().endsWith('/index.html'));await sleep(150)}
      assert(page)
      page.setDefaultTimeout(8000)
+     await page.waitForFunction(()=>typeof firstLoad!=='undefined'&&typeof window.pane?.quit==='function')
+     await page.evaluate(()=>firstLoad.then(()=>true))
      const result=await fn({page,context,pid:child.pid})
+     await page.waitForFunction(()=>!busy)
      await page.evaluate(()=>window.pane.quit()).catch(()=>{})
+     clearTimeout(timeout)
+     const guard=setTimeout(()=>child.kill(),12000)
+     closed.then(()=>clearTimeout(guard),()=>clearTimeout(guard))
      assert.equal(await closed,0)
      return result
    }finally{
