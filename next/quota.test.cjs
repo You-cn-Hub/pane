@@ -219,3 +219,15 @@ async function run(){
  console.log('PASS opt-in only, no concurrent reads, cancellation during native picker and disconnect')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
+
+{
+ const {reschedule}=require('./desktop/quota.js')
+ const old={...manual({title:'计划',cycle:'每月',currency:'USD',amount:'20'}),scope:'个人',id:'one'}
+ const [next]=reschedule([old],old,'2032-02-29',42)
+ assert.equal(next.time,42)
+ assert.equal(next.rows[0].value,old.rows[0].value)
+ assert.throws(()=>reschedule([old],old,'2031-02-29'))
+ assert.throws(()=>reschedule([next],old,'2032-04-01'))
+ assert.throws(()=>reschedule([old,{...next,id:'two'}],old,'2032-02-29'))
+ console.log('PASS subscription renewal edit, invalid dates, stale original and duplicates')
+}

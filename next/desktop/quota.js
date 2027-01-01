@@ -107,6 +107,18 @@ const paneQuota=(()=>{
    const status=days<0?'日期已过，扣款未知':days===0?'今天续费':days===1?'明天续费':days+' 天后续费'
    return {text:price+' · 手填 '+date+'（'+status+'）',soon:days>=0&&days<=7}
  }
+ function reschedule(records,item,date,now=Date.now()){
+   const matches=records.filter(r=>r.id===item.id)
+   const row=item.rows?.[0]
+   const period=/^(每月|每年|周期未知) · 下次续费 (未知|[0-9]{4}-[0-9]{2}-[0-9]{2})$/.exec(row?.period)
+   if(!item.id||matches.length!==1||JSON.stringify(matches[0])!==JSON.stringify(item)||!renewal(item)||!period||item.rows.length!==1)
+     throw Error('订阅已变化，请重新核对')
+   if(!date||date===period[2])throw Error('请选择不同的续费日')
+   const updated=manual({title:item.title.slice('订阅 · '.length),cycle:period[1],renew:date})
+   const next={...item,time:now,rows:[{...row,period:updated.rows[0].period}]}
+   if(conflicts(next,records)==='duplicate')throw Error('同一范围已有相同记录')
+   return records.map(r=>r.id===item.id?next:r)
+ }
  function windowLabel(item,now=Date.now()){
    return item.reset?(now>=item.reset?' · 已过重置时间，当前未知':' · 手填剩余 '+item.remaining+'%'):''
  }
@@ -154,7 +166,25 @@ const paneQuota=(()=>{
              render()
            }catch{out.textContent='未能移除记录'}
          }
-         block.append(label,detail,remove);list.append(block)
+         block.append(label,detail)
+         if(renewal(item)){
+           const date=document.createElement('input'),change=document.createElement('button'),message=document.createElement('p')
+           date.type='date'
+           date.setAttribute('aria-label','新续费日')
+           message.setAttribute('role','status')
+           change.textContent='更新续费日…'
+           change.onclick=()=>{
+             try{
+               const records=read(),next=reschedule(records,item,date.value)
+               if(!confirm(describe(item)+'\n新续费日 '+date.value+'\n只更新本地记录，不确认扣款或操作实际订阅。'))return
+               if(JSON.stringify(read())!==JSON.stringify(records))throw Error('账目已变化，请重新核对')
+               localStorage.setItem(key,JSON.stringify(next))
+               clear();render()
+             }catch(e){message.textContent=e.message}
+           }
+           block.append(date,change,message)
+         }
+         block.append(remove);list.append(block)
        }
        if(!list.children.length)list.textContent='暂无本地记录'
      }catch{out.textContent='无法读取本地记录'}
@@ -289,7 +319,7 @@ const paneQuota=(()=>{
    $('quotaClose').onclick=()=>box.close()
    box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
+ return {reschedule,view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)
