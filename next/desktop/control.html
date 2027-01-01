@@ -66,6 +66,7 @@
 <div><span>AI 互联中心<small>本机 A2A · 默认手动单次，可选交替 2–4 次（含首条）</small></span><button data-go="openAgent">打开面板</button></div></div>
 </article>
 <article id="backup" hidden>
+<div class="group"><div>根据使用习惯生成设置<button id="toTune">AI 辅助配置</button></div></div>
 <h2>升级预览</h2>
 <div class="group"><div><span>同级便携版本<small>只读统计应用、分组、暂存和目录数量。点击预览后才读取差异。</small></span><button id="findPrevious">查找旧版</button></div>
 <div id="previousRow" hidden><select id="previousList" aria-label="旧版目录"></select><button id="inspectPrevious">只读预览</button></div></div>
@@ -115,11 +116,11 @@
 <div id="preview" hidden><pre id="diff"></pre><button id="dockOnly">仅应用 Dock</button> <button id="apply" class="primary">应用配置</button></div>
 </article>
 <article id="tune" hidden>
-<div class="group"><label>让常用的 AI 了解你的操作习惯<button id="copyTune" class="primary">复制提示词</button></label></div>
-<p>把提示词发给你的 AI，回答几个问题。已连接 MCP 并获「调整界面设置」权限的 AI 可以直接应用。</p>
-<h2>未连接的 AI 可手动应用</h2>
+<div class="group"><div>导出当前配置或从文件恢复<button id="toBackup">配置与备份</button></div><label>生成配置问卷<button id="copyTune" class="primary">复制提示词</button></label></div>
+<p>自行把提示词发给 AI。只包含当前界面参数。回答问题后，将生成的 JSON 粘贴到下方。</p>
+<h2>预览并应用</h2>
 <textarea id="tuneText" aria-label="AI 返回的 JSON 配置" rows="6" spellcheck="false" placeholder="把 AI 最后生成的 JSON 代码块粘贴到这里"></textarea>
-<p><button id="applyTune" class="primary">应用配置</button> <button id="undoTune" hidden>撤销调校</button></p>
+<pre id="tuneDiff" hidden></pre><p><button id="previewTune">预览差异</button> <button id="applyTune" class="primary" hidden>应用配置</button> <button id="undoTune" hidden>撤销本次配置</button></p>
 <p id="tuneMsg" role="status">仅调整外观、Dock 与 Pane。不会更改应用、目录或服务授权。</p>
 </article>
 <article id="access" hidden></article>

@@ -5,10 +5,10 @@ const pages=[
  ['dock','Dock','调整程序坞的图标、滚动和自动隐藏。','M3 6h18v12H3z M7 10v4 M12 10v4 M17 10v4','程序坞 图标 大小 惯性 滚动 自动隐藏'],
  ['pane','Pane','调整侧栏收起后的线段与唤起方式。','M3 4h18v16H3z M14 4v16 M17 9v6','侧栏 线段 悬浮 吸附 快捷键 收起 延迟'],
  ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI Codex'],
- ['tune','AI 调校','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','提示词 复制 问答 个性化 配置 偏好'],
+ ['tune','AI 辅助配置','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','调校 提示词 复制 问答 个性化 配置 偏好'],
  ['access','AI 接口','管理本机 MCP 连接。此页更改立即生效。','M9 3v5M15 3v5M5 8h14v3a7 7 0 0 1-14 0z M12 18v3','MCP 权限 密钥 调用记录 客户端'],
  ['quick','快捷操作','选择操作，或在左上角输入命令。','M4 6l6 6-6 6 M12 18h8','命令'],
- ['backup','备份与恢复','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复 升级预览 迁移 继承 PaneData']
+ ['backup','配置与备份','导入、导出或撤销最近一次配置变更。','M4 12a8 8 0 1 0 2-5L3 10 M3 5v5h5 M12 8v5l3 2','导入 导出 撤销 JSON 恢复 升级预览 迁移 继承 PaneData']
 ]
 const shortcuts=[
  ['检查 GitHub 更新','update','checkUpdate','版本 稳定 预览 Releases'],
@@ -122,6 +122,7 @@ $('setHotkey').onclick=async()=>{
  showBinding(state.binding)
 }
 function populate(s,msg){
+ resetReview();$('undoTune').hidden=true
  state=s;dirty=false;window.control.editing(false)
  const d=s.dock
  for(const [k,v] of Object.entries({...d,blur:d.blur??52,alpha:100-d.alpha,delay:s.delay,length:s.edge.size,edgeAuto:s.edge.auto,edgeSnap:s.edge.snap})){
@@ -142,7 +143,7 @@ function draft(){
 }
 for(const id of [...numeric,...toggles])$(id).oninput=()=>{
  if(!dirty)window.control.editing(true)
- dirty=true;update();status('有未保存的更改')
+ resetReview();dirty=true;update();status('有未保存的更改')
 }
 async function load(op='read',value,msg){
  const s=await send(op,value)
@@ -462,10 +463,9 @@ window.addEventListener('focus',()=>{if(state&&!dirty&&!waiting&&$('preview').hi
 function tunePrompt(){
  const {mode,delay,edge,dock}=draft()
  return [
-   '请当我的 Pane 桌面助手设置顾问。用中文一次只问一个问题，等我回答再继续。先问我最想改善的使用场景，再按需要问 3 到 6 个问题。每题给 2 到 4 个我能想象的选项，允许自由回答或跳过。不要问技术参数，不索取截图、文件、路径、消息或账号。仅可调用已获授权的 pane_preferences 界面设置工具。',
+   '请当我的 Pane 桌面助手设置顾问。用中文一次只问一个问题，等我回答再继续。先问我最想改善的使用场景，再按需要问 3 到 6 个问题。每题给 2 到 4 个我能想象的选项，允许自由回答或跳过。不要问技术参数，不索取截图、文件、路径、消息或账号。只生成配置，不调用工具，不执行命令。',
    '结合我的偏好询问是否常用全屏、是否误触、深浅背景和文字清晰度、图标与滚动手感、侧栏收起和唤起。回答已经明确的就跳过。未涉及的设置保留原值。若我说直接生成，就结束提问。',
-   '如果你的工具里有 pane_preferences，请用 action=read 获取最新 settings 和 revision，以读取结果为准。问答完成后再次 read 保留未涉及的最新值，直接用 action=apply 传入完整 settings 和最新 revision，核对返回值，用两句话告诉我实际改了什么。无需我粘回配置。若我要求撤销，用 action=undo 和当前 revision。不要尝试改权限或其他文件。',
-   '仅在没有该工具或无法写入时，说明原因和取舍，然后只给一个可复制的 JSON 代码块。沿用下面的全部字段及层级，不加说明字段、命令、目录、授权或注释。检查每个值满足规则。提醒我复制代码块内容，回到设置终端 → AI 调校 → 粘贴并应用。',
+   '问答结束后说明取舍，只给一个可复制的 JSON 代码块。沿用下面的全部字段及层级，不加说明字段、命令、目录、授权或注释。检查每个值满足规则。提醒我复制代码块内容，回到设置终端 → AI 辅助配置 → 粘贴 → 预览差异 → 应用配置。',
    'mode 固定为 glass。delay 为拖入文件展开延迟 160、320 或 500 毫秒。edge.size 为 32 短、40 标准、48 长。edge.auto 为侧栏自动收起，edge.snap 为贴边吸附，均为布尔值。',
    'Pane 与 Dock 使用果冻玻璃，dock.skin 和 dock.dark 均固定为 crystal。size 为 32 到 60 的偶数。alpha 为不透明度 0 到 100，数值越大越实。blur 为磨砂强度 0 到 100。两项同时作用于 Pane 和 Dock。',
    'dock.speed 为 50 到 200，步长 10。inertia 为 0 到 100，步长 5。auto 为 Dock 自动隐藏，snap 为滚动后图标对齐，均为布尔值。所有数值为整数。',
@@ -483,7 +483,18 @@ $('copyTune').onclick=async()=>{
    $('tuneMsg').textContent='剪贴板不可用，请按 Ctrl + C 复制选中的提示词。'
  }
 }
-$('applyTune').onclick=async()=>{
+$('toBackup').onclick=()=>navigate('backup')
+$('toTune').onclick=()=>navigate('tune')
+let reviewed=''
+function resetReview(){
+ reviewed=''
+ $('applyTune').hidden=$('tuneDiff').hidden=true
+ $('tuneDiff').textContent=''
+}
+$('tuneText').oninput=()=>{resetReview();$('tuneMsg').textContent='请预览后再应用。'}
+$('previewTune').onclick=()=>reviewTune(false)
+$('applyTune').onclick=()=>reviewTune(true)
+async function reviewTune(apply){
  if(!state||waiting)return
  const msg=$('tuneMsg')
  try{
@@ -496,18 +507,42 @@ $('applyTune').onclick=async()=>{
      !exact(v.dock,'alpha|auto|blur|dark|inertia|size|skin|snap|speed')||
      ![32,40,48].includes(v.edge.size)||typeof v.edge.auto!=='boolean'||typeof v.edge.snap!=='boolean')
      throw Error('字段不匹配，请让 AI 严格按照提示词的格式重新生成。')
+   const d=v.dock,valid=(n,min,max,step=1)=>Number.isInteger(n)&&n>=min&&n<=max&&n%step===0
+   if(v.mode!=='glass'||![160,320,500].includes(v.delay)||d.skin!=='crystal'||d.dark!=='crystal'||
+      !valid(d.size,32,60,2)||!valid(d.speed,50,200,10)||!valid(d.inertia,0,100,5)||
+      !valid(d.alpha,0,100)||!valid(d.blur,0,100)||typeof d.auto!=='boolean'||typeof d.snap!=='boolean')
+     throw Error('设置值超出范围，请按提示词检查。')
+   if(dirty)throw Error('请先保存或还原其他更改。')
    const previous=draft()
+   const key=JSON.stringify([previous,v])
+   if(!apply||reviewed!==key){
+     const lines=[]
+     const format=x=>typeof x==='boolean'?x?'开启':'关闭':x
+     function diff(a,b,labels){
+       for(const [k,label] of Object.entries(labels))if(a[k]!==b[k])lines.push(label+'  '+format(a[k])+' → '+format(b[k]))
+     }
+     diff(previous,v,{delay:'拖入延迟 (ms)'})
+     diff(previous.edge,v.edge,{size:'侧栏长度',auto:'自动收起',snap:'贴边吸附'})
+     diff(previous.dock,d,{size:'图标大小',speed:'滚动速度',inertia:'惯性',alpha:'不透明度',blur:'磨砂',auto:'Dock 自动隐藏',snap:'图标对齐'})
+     $('tuneDiff').textContent=lines.join('\n')||'与当前设置一致'
+     $('tuneDiff').hidden=false
+     $('applyTune').hidden=!lines.length
+     reviewed=lines.length?key:''
+     msg.textContent='尚未写入。请核对以上变化。'
+     return
+   }
    const s=await send('save',v)
    if(!s)throw Error('未应用。'+$('status').textContent)
-   populate(s,'AI 调校已应用')
+   populate(s,'AI 辅助配置已应用')
    $('tuneText').value=''
    $('undoTune').hidden=false
    $('undoTune').onclick=async()=>{
+     if(dirty||waiting)return status('请先还原未保存的更改',true)
      const old=await send('save',previous)
-     if(old){populate(old,'已恢复调校前的设置');$('undoTune').hidden=true;msg.textContent='已恢复调校前的设置。'}
+     if(old){populate(old,'已恢复应用前的设置');$('undoTune').hidden=true;msg.textContent='已恢复应用前的设置。'}
    }
    msg.textContent='已应用。可到外观、Dock 或 Pane 查看效果。'
- }catch(e){msg.textContent=e.message}
+ }catch(e){resetReview();msg.textContent=e.message}
 }
 window.control.changed(()=>{
  $('undoTune').hidden=true
@@ -519,7 +554,7 @@ show('look')
 const initialSettings=load()
 window.control.previous?.(async()=>{
  await initialSettings
- if(dirty||waiting)return status('请先保存或还原设置，再从备份与恢复查找旧版。',true)
+ if(dirty||waiting)return status('请先保存或还原设置，再从配置与备份查找旧版。',true)
  navigate('backup')
  await findPrevious(true)
 })
