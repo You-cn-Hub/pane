@@ -7,6 +7,19 @@ module.exports=({x,y,width,height},folded,dock=false)=>{
  return sidebar.bounds({x,y,width,height},folded,sidebar.normalize())
 }
 
+let hiddenTaskbar=false,fullscreen=null
+module.exports.blocked=id=>fullscreen!==null&&id===fullscreen
+module.exports.area=d=>hiddenTaskbar||module.exports.blocked(d.id)?d.bounds:d.workArea
+module.exports.observe=function(line,screen){
+ if(!/^[01]( -?\d+ -?\d+)?$/.test(line))return false
+ const [hidden,x,y]=line.split(' ').map(Number)
+ const id=x===undefined?null:screen.getDisplayNearestPoint(screen.screenToDipPoint({x,y})).id
+ const changed=hiddenTaskbar!==!!hidden||fullscreen!==id
+ hiddenTaskbar=!!hidden
+ fullscreen=id
+ return changed
+}
+
 // Electron cursor positions and display bounds use device-independent pixels.
 module.exports.nearDock=function nearDock(point,windowRect,bounds,asleep){
  const {x,y}=point
@@ -15,8 +28,8 @@ module.exports.nearDock=function nearDock(point,windowRect,bounds,asleep){
  const dx=Math.abs(x-windowRect.x-windowRect.width/2)
  const edge=windowRect.y+windowRect.height
  if(asleep)return dx<=Math.min(115,windowRect.width/2)&&
-   ((y>=edge-12&&y<=edge)||y>=bottom-5)
- // Allow the pointer to travel back across the taskbar to the Dock.
+   y>=edge-12&&y<edge
+ // Keep an open Dock visible while crossing the taskbar.
  return dx<=windowRect.width/2&&y>=edge-148&&(y<=edge||dx<=115)
 }
 

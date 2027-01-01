@@ -31,7 +31,52 @@ class Focus {
      return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(title)));
    }
  }
+ [StructLayout(LayoutKind.Sequential)] struct Rect { public int left,top,right,bottom; }
+ [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int size; public Rect bounds,work; public int flags; }
+ [StructLayout(LayoutKind.Sequential)] struct BarData { public int size; public IntPtr hwnd; public uint callback,edge; public Rect rect; public IntPtr param; }
+ [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint msg,ref BarData data);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect rect);
+ [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
+ [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
+ [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int max);
+ static string FullScreen(int owner){
+   IntPtr h=GetForegroundWindow();
+   int pid; GetWindowThreadProcessId(h,out pid);
+   if(pid==owner||!IsWindowVisible(h)||IsIconic(h))return "";
+   var name=new StringBuilder(128);
+   GetClassName(h,name,128);
+   switch(name.ToString()){
+     case "Progman": case "WorkerW": case "Shell_TrayWnd": case "Shell_SecondaryTrayWnd": return "";
+   }
+   Rect r;
+   var m=new MonitorInfo{size=Marshal.SizeOf(typeof(MonitorInfo))};
+   if(!GetWindowRect(h,out r)||!GetMonitorInfo(MonitorFromWindow(h,0),ref m))return "";
+   Rect b=m.bounds;
+   // A maximized framed window can extend past the screen with a hidden taskbar.
+   if((GetWindowLong(h,-16)&0xc00000)==0xc00000 &&
+      (r.left<b.left||r.top<b.top||r.right>b.right||r.bottom>b.bottom))return "";
+   if(r.left>b.left||r.top>b.top||r.right<b.right||r.bottom<b.bottom)return "";
+   return " "+(b.left+(b.right-b.left)/2)+" "+(b.top+(b.bottom-b.top)/2);
+ }
+ static int Watch(int owner){
+   SetProcessDPIAware();
+   using(var parent=Process.GetProcessById(owner)){
+     string last=null;
+     var data=new BarData{size=Marshal.SizeOf(typeof(BarData))};
+     uint hide=0;int tick=0;
+     do{
+       if(tick++%8==0)hide=(uint)(SHAppBarMessage(4,ref data).ToUInt64()&1);
+       string next=hide+FullScreen(owner);
+       if(next!=last){Console.WriteLine(next);Console.Out.Flush();last=next;}
+     }while(!parent.WaitForExit(160));
+   }
+   return 0;
+ }
  static int Main(string[] args){
+   if(args.Length==2&&args[0]=="--display-watch"){
+     try{return Watch(Int32.Parse(args[1]));}catch{return 1;}
+   }
    if(args.Length<1||args.Length>3)return 2;
    string action=args.Length==3?args[2]:"focus";
    bool scan=action=="scan";

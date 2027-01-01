@@ -27,6 +27,7 @@ function watchSidebar(){
    if(!win||win.isDestroyed()||quitting){clearInterval(sideWatch);return}
    const p=screen.getCursorScreenPoint(),b=win.getBounds()
    const inside=sidebar.inside(p,b,folded,placement)
+   if(folded&&position.blocked(sideDisplay))return
    if(!ready(Date.now(),inside,dragWindow||picking||core.busy()||!win.isVisible()))return
    win.webContents.send('auto-fold',!folded)
  },100)
@@ -69,16 +70,28 @@ function sidebarAction(e,action,options){
  watchSidebar()
  win.webContents.send('layout',folded,shortcut,false,placement)
 }
+function observeScreen(){
+ const child=require('node:child_process').spawn(path.join(__dirname,'Focus.exe'),['--display-watch',String(process.pid)],{windowsHide:true,stdio:['ignore','pipe','ignore']})
+ const apply=line=>{
+   if(quitting||!position.observe(line,screen)||!barWin?.isVisible())return
+   positionDock(dockTarget(screen.getDisplayMatching(barWin.getBounds())),true)
+ }
+ require('node:readline').createInterface({input:child.stdout}).on('line',apply)
+ child.on('error',()=>apply('0'))
+ child.once('close',()=>apply('0'))
+ app.once('will-quit',()=>{if(child.exitCode===null)child.kill()})
+}
 function watchDock(enabled,delay=1050){
  clearInterval(watch)
  asleep=false
  if(!barWin?.isVisible()||studio||!enabled)return
- const bounds=screen.getDisplayMatching(barWin.getBounds()).bounds
+ const display=screen.getDisplayMatching(barWin.getBounds())
  let outside=Date.now()
  watch=setInterval(()=>{
    if(!barWin||barWin.isDestroyed()){clearInterval(watch);return}
    const p=screen.getCursorScreenPoint(),r=barWin.getBounds()
-   const near=position.nearDock(p,r,bounds,asleep)
+   if(position.blocked(display.id))return
+   const near=position.nearDock(p,r,display.bounds,asleep)
    if(near||picking)outside=Date.now()
    const hide=Date.now()>noticeUntil&&Date.now()-outside>delay
    if(hide)delay=1050
@@ -98,13 +111,14 @@ function passThrough(value){
 function dockTarget(fallback){
  return dockDisplay===null?fallback:sidebar.monitor({display:dockDisplay},screen.getAllDisplays(),screen.getPrimaryDisplay())
 }
-function positionDock(display){
+function positionDock(display,geometryOnly=false){
  if(!barWin?.isVisible())return
  barShape=null
  passThrough(true)
- barWin.setBounds(position(display.workArea,false,true))
+ barWin.setOpacity?.(position.blocked(display.id)?0:1)
+ barWin.setBounds(position(position.area(display),false,true))
  barWin.webContents.send('dock-reflow')
- if(!studio)barWin.webContents.send('layout',false,shortcut,true,placement)
+ if(!studio&&!geometryOnly)barWin.webContents.send('layout',false,shortcut,true,placement)
 }
 function displayChanged(){
  if(!win||win.isDestroyed())return
@@ -145,7 +159,7 @@ function createSurface(img,bounds,alwaysOnTop=true){
 }
 async function showBar(){
  if(barReady)return barReady
- const area=dockTarget(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea
+ const area=position.area(dockTarget(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())))
  barWin=createSurface(icon(),position(area,false,true))
  barWin.on('close',e=>{
    if(!quitting){e.preventDefault();hideBar()}
@@ -156,6 +170,7 @@ async function showBar(){
    await barWin.webContents.executeJavaScript('firstLoad.then(()=>true)')
    if(quitting)return
    passThrough(true)
+   barWin.setOpacity(position.blocked(screen.getDisplayMatching(barWin.getBounds()).id)?0:1)
    barWin.showInactive()
    barWin.webContents.send('layout',false,shortcut,true,placement)
    win.webContents.send('bar-visible',true)
@@ -577,6 +592,7 @@ else{
      }
      return result
    })
+   observeScreen()
    const keys=require('./hotkey.cjs').bind(globalShortcut,apps.hotkey,reveal,process.argv.includes('--pane-self-test'))
    shortcut=keys.read().active
    controls=require('./controller.cjs')(win,img,reveal,()=>placement,options=>{
@@ -726,7 +742,7 @@ else{
    })
    // Use the native window region. Full-screen windows can suppress forwarded mousemove.
    ipcMain.on('dock-notice',(e,shelf)=>{
-     if(quitting||!fromBar(e))return
+     if(quitting||!fromBar(e)||position.blocked(screen.getDisplayMatching(barWin.getBounds()).id))return
      noticeUntil=Date.now()+(shelf===true?4400:2400)
      if(asleep){
        asleep=false
@@ -734,7 +750,7 @@ else{
      }
    })
    ipcMain.on('dock-region',(e,geometry)=>{
-     if(asleep||quitting||!fromBar(e))return
+     if(asleep||quitting||!fromBar(e)||position.blocked(screen.getDisplayMatching(barWin.getBounds()).id))return
      const rows=position.dockRegion(barWin.getBounds(),geometry)
      if(!rows)return
      const next=JSON.stringify(rows)
@@ -748,7 +764,8 @@ else{
    })
    ipcMain.on('fold',(e,value,automatic)=>{
      if(e.senderFrame!==win.webContents.mainFrame||picking)return
-     if(automatic){
+     if(automatic&&!value&&position.blocked(sideDisplay))return
+     if(automatic&&automatic!=='hover'){
        if(dragWindow||value===folded||!placement.auto||placement.side==='free'||core.busy())return
        const p=screen.getCursorScreenPoint(),b=win.getBounds()
        const inside=sidebar.inside(p,b,folded,placement)

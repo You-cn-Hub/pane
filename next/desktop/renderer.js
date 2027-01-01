@@ -783,7 +783,7 @@ $('edge').addEventListener('pointermove',e=>{
  if(e.buttons||windowGesture||wakeTimer||placement.auto&&placement.side!=='free')return
  wakeTimer=setTimeout(()=>{
    wakeTimer=null
-   if(!$('edge').hidden&&$('edge').matches(':hover')&&!busy&&!windowGesture&&!timer&&Date.now()>fileHoverUntil)api.fold(false)
+   if(!$('edge').hidden&&$('edge').matches(':hover')&&!busy&&!windowGesture&&!timer&&Date.now()>fileHoverUntil)api.fold(false,'hover')
  },350)
 })
 for(const name of ['pointerleave','pointerdown','dragenter'])$('edge').addEventListener(name,stopWake)
@@ -803,7 +803,7 @@ function hoverDelivery(e,fromDock){
    $('pins').scrollTop=0
    note('松到固定目录直接复制，松到暂存架只添加引用。')
    if(fromDock)api.dock(false,{files:true,drag:true})
-   else api.fold(false)
+   else api.fold(false,'hover')
  },delay)
 }
 const fileKey=$('panelKey')

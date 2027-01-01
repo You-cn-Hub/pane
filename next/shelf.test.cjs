@@ -9,7 +9,7 @@ async function test(){
  const work={...bounds,height:1032}
  const rect=position(work,false,true)
  const near=(x,y,asleep=true)=>position.nearDock({x,y},rect,bounds,asleep)
- assert(near(-960,-1));assert(near(-960,-50))
+ assert(!near(-960,-1));assert(near(-960,-50))
  assert(!near(-960,-25));assert(near(-960,-25,false))
  assert(!near(-960,0));assert(!near(-960,1,false))
  assert(!near(-1300,-2));assert(!near(-960,-62))
@@ -18,6 +18,18 @@ async function test(){
  assert(position.nearDock({x:160,y:149},tiny,tiny,true))
  assert(!position.nearDock({x:160,y:150},tiny,tiny,true))
  console.log('PASS screen edge, taskbar crossing, negative coordinates and adjacent displays')
+ const display={id:7,bounds,workArea:work}
+ const screen={screenToDipPoint:p=>({x:p.x/2,y:p.y/2}),getDisplayNearestPoint:p=>{assert.equal(p.x,-960);return display}}
+ assert.equal(position.area(display),work)
+ assert(position.observe('1',screen))
+ assert.equal(position.area(display),bounds)
+ assert(position.observe('0 -1920 -1080',screen))
+ assert(position.blocked(7)&&!position.blocked(8))
+ assert.equal(position.area(display),bounds)
+ assert(!position.observe('bad',screen))
+ assert(position.observe('0',screen))
+ assert.equal(position.area(display),work)
+ console.log('PASS fullscreen monitor, physical to DIP mapping, taskbar mode and exit')
  const {backdrop,shape}=require(app+'glass.cjs')
  const rects=shape(740,80)
  assert(rects.every(r=>r.x>=0&&r.x+r.width<=740&&r.y>=0&&r.y+r.height<=80))
