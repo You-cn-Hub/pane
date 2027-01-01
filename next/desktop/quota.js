@@ -129,6 +129,30 @@ const paneQuota=(()=>{
  function windowLabel(item,now=Date.now()){
    return item.reset?(now>=item.reset?' · 已过重置时间，当前未知':' · 手填剩余 '+item.remaining+'%'):''
  }
+ function readings(records,now=Date.now()){
+   const labels=new Map(),groups=new Map()
+   for(const item of records){
+     const hours=/^([1-9]\d{0,3}) 小时 · /.exec(item.rows?.[0]?.period)?.[1]
+     if(!hours||!item.reset||!item.title.startsWith('额度 · ')||!Number.isInteger(item.remaining))continue
+     const key=JSON.stringify([item.title,item.scope,hours,item.reset])
+     const group=groups.get(key)||[]
+     group.push(item)
+     groups.set(key,group)
+   }
+   for(const group of groups.values()){
+     group.sort((a,b)=>b.time-a.time)
+     for(const [i,item] of group.entries()){
+       const stamp=new Date(item.time).toLocaleString()
+       const delta=item.remaining-group[1]?.remaining
+       const history=i>0||now>=item.reset||item.time>now
+       const trend=!history&&group.length>1&&group[1].time<item.time?
+         ' · 较上次 '+(delta>0?'+':'')+delta+' 个百分点':''
+       const when=item.time>now?'记录时间异常，当前未知':now>=item.reset?'已过重置时间，当前未知':i?'历史读数':'最新手填读数'
+       labels.set(item,' · '+when+' · '+stamp+' 记录时剩余 '+item.remaining+'%'+trend+' · '+item.rows[0].period)
+     }
+   }
+   return labels
+ }
  function ledger($){
    const key='usageLedger.v1',out=$('costStatus'),list=$('costList'),file=$('costFile')
    let preview=null,seq=0,baseline
@@ -156,12 +180,13 @@ const paneQuota=(()=>{
    }
    filter.onchange=filterList
    function tick(){
-     for(const [node,item] of counters)if(item.reset||item.source==='手动记录')updateLabel(node,item)
+     const labels=readings([...counters.values()])
+     for(const [node,item] of counters)if(item.reset||item.source==='手动记录')updateLabel(node,item,labels)
      filterList()
    }
-   function updateLabel(node,item){
+   function updateLabel(node,item,labels){
      const due=renewal(item)
-     const text=item.title+' · '+item.scope+(due?.text??windowLabel(item))
+     const text=item.title+' · '+item.scope+(due?.text??labels.get(item)??windowLabel(item))
      if(node.textContent!==text)node.textContent=text
      node.classList.toggle('low',!!due?.soon)
    }
@@ -169,9 +194,10 @@ const paneQuota=(()=>{
      counters.clear()
      list.replaceChildren()
      try{
-       for(const item of read()){
+       const records=read(),labels=readings(records)
+       for(const item of records){
          const block=document.createElement('details'),label=document.createElement('summary')
-         updateLabel(label,item)
+         updateLabel(label,item,labels)
          counters.set(label,item)
          const detail=document.createElement('pre'),remove=document.createElement('button')
          detail.textContent=describe(item)
@@ -340,7 +366,7 @@ const paneQuota=(()=>{
    $('quotaClose').onclick=()=>box.close()
    box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {category,reschedule,view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
+ return {readings,category,reschedule,view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)

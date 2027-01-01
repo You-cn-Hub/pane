@@ -61,6 +61,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    assert.equal(await page.inputValue('#planName'),'其他')
    assert.equal((await saved()).length,0)
    console.log('PASS Chromium ledger sync, stale preview invalidated without losing draft')
+   await page.fill('#windowHours','5')
+   await page.fill('#windowReset',await page.evaluate(()=>{
+     const d=new Date(Date.now()+2*3600000)
+     return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+   }))
+   for(const value of ['52','45']){
+     await page.fill('#windowLeft',value)
+     await page.click('#windowReview')
+     await page.click('#costSave')
+   }
+   await page.selectOption('#costFilter','windows')
+   assert.match(await page.textContent('#costList'),/最新手填读数.*-7 个百分点/)
+   assert.match(await page.textContent('#costList'),/历史读数/)
+   console.log('PASS Chromium two manual readings and percentage-point change')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()

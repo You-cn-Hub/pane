@@ -241,3 +241,16 @@ run().catch(e=>{console.error(e);process.exitCode=1})
  assert.equal(category({reset:123}),'windows')
  console.log('PASS ledger filters distinguish seven-day boundary, elapsed, unknown, usage and API')
 }
+{
+ const {readings}=require('./desktop/quota.js')
+ const a={...sampleReading,scope:'个人',time:now-2000,remaining:32}
+ const b={...a,time:now-1000,remaining:20}
+ const c={...a,scope:'工作'},d={...a,reset:a.reset+3000}
+ const labels=readings([a,b,c,d],now)
+ assert.match(labels.get(a),/历史/)
+ assert.match(labels.get(b),/最新.*20%.*-12 个百分点/)
+ for(const x of [c,d])assert(!labels.get(x).includes('百分点'))
+ assert.match(readings([b],b.reset).get(b),/当前未知/)
+ assert.match(readings([a],now-3000).get(a),/异常/)
+ console.log('PASS exact-window quota history, scope isolation, clock rollback and expiry')
+}
