@@ -139,3 +139,31 @@ async function run(){
  console.log('PASS duplicate open, frame ownership, load recovery, drag/cancel, display changes, draft guard, group deletion, restore and merge')
 }
 run().catch(err=>{console.error(err);process.exitCode=1})
+
+// Exercise the actual IPC dispatcher with a second window loading from lastState.
+;(()=>{
+ const source=require('node:fs').readFileSync('desktop/main.cjs','utf8')
+ const script=source.slice(source.indexOf('   let lastState,promptOwner'),source.indexOf('   const shake=observeScreen()'))
+ const published=[]
+ let invoke,result
+ const child={key:'files',loading:false}
+ const context={ipcMain:{handle:(key,fn)=>{assert.equal(key,'pane');invoke=fn}},
+   quitting:false,fromBar:()=>false,floats:{source:()=>child,prune:()=>{}},
+   windows:{request},apps:{list:()=>[],groups:()=>[],guide:{}},handle:async()=>result,
+   both:(name,data)=>published.push([name,data])}
+ require('node:vm').runInNewContext(script,context)
+ return (async()=>{
+   const shelf=[{path:'reference',id:1}]
+   result={rows:shelf,pins:[],disabled:[],groups:[],apps:[]}
+   await invoke({},{op:'list'})
+   for(const op of ['pickVault','refreshVault']){
+     result={rows:[{name:'private.md',id:'secret'}],label:'private'}
+     assert.equal((await invoke({},{op})).rows[0].name,'private.md')
+   }
+   child.loading=true
+   assert.equal((await invoke({},{op:'list'})).rows,shelf)
+   assert.equal(published.length,1)
+   assert.equal(published[0][1].rows,shelf)
+   console.log('PASS vault picker and refresh stay private and preserve peer shelf hydration')
+ })()
+})()

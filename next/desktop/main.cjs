@@ -709,12 +709,14 @@ else{
      try{result=await handle(e,msg,both,child)}
      finally{if(msg.op==='resolve')promptOwner=null}
      if(result?.prompt)promptOwner={sender:e.sender,frame:e.senderFrame,token:result.prompt.token}
-     if(result?.rows||result?.groups){
-       if(result.groups)floats.prune(result.groups)
-       const update=result.rows?
+     // Only application state carries groups. Vault results also use rows but belong to one frame.
+     if(Array.isArray(result?.groups)){
+       floats.prune(result.groups)
+       const shelf=Array.isArray(result.rows)&&Array.isArray(result.pins)&&Array.isArray(result.disabled)
+       const update=shelf?
          {rows:result.rows,pins:result.pins,disabled:result.disabled,apps:result.apps,groups:result.groups,cfg:result.cfg,hasBackup:result.hasBackup}:
          {groups:result.groups}
-       if(result.rows)lastState=update
+       if(shelf)lastState=update
        both('peer-state',update,e.sender)
      }
      return result
