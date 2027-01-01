@@ -126,17 +126,18 @@ module.exports=function vault(){
    if(!current)throw Error('请先选库')
    if(job)throw Error('已有索引任务')
    const token=++generation
+   const expected=store.snapshot()
    if(!await confirm(current)||generation!==token)return {canceled:true}
    await verify(current,identity)
    if(generation!==token)return {canceled:true}
    const listing=await enumerate(current,true,token)
    if(!listing||generation!==token)return {canceled:true}
    job={done:0,total:listing.files.size,paused:false}
-   try{return await populate(store,token,listing)}
+   try{return await populate(store,token,listing,expected)}
    finally{job=undefined}
  }
- async function populate(store,token,listing){
-   const prior=store.load(),next=new Map()
+ async function populate(store,token,listing,expected){
+   const prior=store.load(expected),next=new Map()
    let bytes=0,reused=0,skipped=0
    for(const target of listing.files.values()){
      while(job.paused&&generation===token)await new Promise(resolve=>{job.wake=resolve})
@@ -156,15 +157,15 @@ module.exports=function vault(){
      await verify(current,identity)
      if(generation!==token)return {canceled:true}
    }while(job.paused)
-   store.save(next)
+   store.save(next,expected)
    filters=next
    contents.clear()
    return {indexed:next.size,reused,skipped,listing:listing.commit()}
  }
- function clear(store){
+ function clear(store,expected){
    cancel(true)
    filters.clear()
-   store.clear()
+   store.clear(expected)
  }
  // Parallelize only metadata. Body reads and budget accounting stay in directory order.
  async function* candidates(token){

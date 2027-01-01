@@ -301,9 +301,10 @@ async function handle(event,msg,notify=()=>{},child){
    for(const name of events)sender.once(name,stop)
    try{
      if(op==='clearIndex'){
+       const expected=store.snapshot()
        const answer=await dialog.showMessageBox(parent,{type:'question',message:'删除此配置的本地笔记索引？',detail:'仅删除磁盘摘要并清空本窗口缓存。不改动笔记。',buttons:['取消','清除索引'],defaultId:0,cancelId:0})
        if(answer.response!==1)return {canceled:true}
-       vault.clear(store)
+       vault.clear(store,expected)
        return {cleared:true}
      }
      return await vault.build(store,async root=>{

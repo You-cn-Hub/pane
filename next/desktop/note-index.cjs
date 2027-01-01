@@ -39,19 +39,29 @@ function store(home,storage){
    }
    return st
  }
- function load(){
+ function snapshot(){
+   const st=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false})
+   return st?[st.dev,st.ino,st.birthtimeNs,st.ctimeNs,st.mtimeNs,st.size,st.nlink].join('/'):null
+ }
+ function unchanged(expected){
+   if(snapshot()!==expected)throw Error('索引已变化，请重新确认')
+ }
+ function load(expected=snapshot()){
+   unchanged(expected)
    if(!storage.isEncryptionAvailable())throw Error('系统加密不可用，未启用索引')
    const st=inspect()
    if(!st)return new Map()
    try{
      const data=Buffer.from(storage.decryptString(fs.readFileSync(file).subarray(magic.length)),'base64')
+     unchanged(expected)
      if(data.length%2080||data.length>5000*2080)throw Error()
      const result=new Map()
      for(let i=0;i<data.length;i+=2080)result.set(data.toString('hex',i,i+32),data.subarray(i+32,i+2080))
      return result
    }catch{throw Error('无法解密或校验旧索引，请先清除')}
  }
- function save(entries){
+ function save(entries,expected=snapshot()){
+   unchanged(expected)
    if(!storage.isEncryptionAvailable())throw Error('系统加密不可用')
    const chunks=[]
    for(const [id,bits] of entries)chunks.push(Buffer.from(id,'hex'),bits)
@@ -62,9 +72,17 @@ function store(home,storage){
    const fd=fs.openSync(tmp,'wx',0o600)
    try{
      try{fs.writeFileSync(fd,encrypted);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
-     fs.renameSync(tmp,file)
+     unchanged(expected)
+     if(expected===null)fs.linkSync(tmp,file)
+     else fs.renameSync(tmp,file)
    }finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
  }
- return {load,save,clear(){if(inspect())fs.unlinkSync(file)}}
+ return {load,save,snapshot,clear(expected=snapshot()){
+   unchanged(expected)
+   if(inspect()){
+     unchanged(expected)
+     fs.unlinkSync(file)
+   }
+ }}
 }
 module.exports={key,summarize,possible,store}
