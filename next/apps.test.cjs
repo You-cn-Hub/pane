@@ -57,7 +57,7 @@ async function run(){
  const shell={readShortcutLink:f=>({target:f===links[2]?path.join(root,'missing.exe'):f===links[3]?probe:exe,cwd,args:'"'+probe+'" "中文 参数" "A&B" '+links.indexOf(f)})}
  {
    const vm=require('node:vm')
-   const source=fs.readFileSync(path.join(__dirname,'desktop/main.cjs'),'utf8')
+   const source=fs.readFileSync(path.join(__dirname,'desktop/main.cjs'),'utf8').replace(/\r\n/g,'\n')
    const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane IPC '))
    let args='',prompts=0,launched=null,remaining
    const apps=library(home,{readShortcutLink:()=>({target:exe,args})})
