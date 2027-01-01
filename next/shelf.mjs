@@ -6,20 +6,27 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 
-function digest(path,signal) {
+function version(s){return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/')}
+function digest(path,signal,expected) {
   if(signal?.aborted)signal.throwIfAborted()
   const fd=fs.openSync(path,'r')
   try {
+    const check=()=>{
+      const stat=fs.fstatSync(fd,{bigint:true})
+      if(!stat.isFile()||version(stat)!==expected)throw Error('校验期间文件已变化')
+    }
+    check()
     const hash=createHash('sha256'), buf=Buffer.allocUnsafe(1024*1024)
     let n
     while ((n=fs.readSync(fd,buf,0,buf.length,null))) {if(signal?.aborted)signal.throwIfAborted();hash.update(buf.subarray(0,n))}
+    check()
     return hash.digest('hex')
   } finally { fs.closeSync(fd) }
 }
 export function inspect(path) {
   const s=fs.lstatSync(path,{bigint:true})
   if(!s.isFile()) throw Error('仅支持普通文件')
-  return {stamp:[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/'), bytes:Number(s.size)}
+  return {stamp:version(s), bytes:Number(s.size)}
 }
 function folder(path) {
   const dir=fs.realpathSync.native(path)
@@ -103,7 +110,7 @@ export class Shelf {
         const stamp=inspect(item.output).stamp
         if(!item.outputStamp||fs.realpathSync.native(item.output)!==item.output||
           stamp.split('/').slice(0,4).join('/')!==item.outputStamp.split('/').slice(0,4).join('/')||
-          digest(item.output)!==digest(item.path)||!valid()||!this.availablePin(pin)||inspect(item.output).stamp!==stamp)return hold
+          digest(item.output,null,stamp)!==digest(item.path,null,item.stamp)||!valid()||!this.availablePin(pin)||inspect(item.output).stamp!==stamp)return hold
         return {...info,action:'done',outputStamp:stamp}
       }
       return {...info,action:'ready'}
@@ -147,7 +154,7 @@ export class Shelf {
     if(!this.db.prepare('PRAGMA table_info(items)').all().some(c=>c.name==='outputStamp'))
       this.db.exec('ALTER TABLE items ADD COLUMN outputStamp TEXT')
     const batch=randomUUID(), results=[]
-    const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='' WHERE id=? AND state IN ('ready','failed') RETURNING *")
+    const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='',outputStamp=NULL WHERE id=? AND state IN ('ready','failed') RETURNING *")
     const selected=new Set(ids),reserved=new Set()
     const filenameKey=name=>process.platform==='win32'?name.toLowerCase():name
     if(selected.size>1&&!skipExisting){
@@ -179,7 +186,7 @@ export class Shelf {
         }
         verifyTarget()
         staged=inspect(tmp).stamp
-        if(digest(tmp,signal)!==digest(item.path,signal)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
+        if(digest(tmp,signal,staged)!==digest(item.path,signal,item.stamp)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
         const {name,ext}=parse(item.path)
         for(let i=1;i<=10000;i++){
           signal?.throwIfAborted()
@@ -211,13 +218,16 @@ export class Shelf {
           fs.unlinkSync(tmp)
         } catch {reason+=' 临时文件未清理，请核对原目的地中的 '+parse(tmp).base}
       }
-      const state=published?'done':stopped&&!reason?'ready':'failed'
       let outputStamp=null
       if(published)try{
         const stamp=inspect(out).stamp
-        if(this.availablePin(pin)&&stamp.split('/').slice(0,4).join('/')===staged.split('/').slice(0,4).join('/'))outputStamp=stamp
+        if(this.availablePin(pin)&&fs.realpathSync.native(out)===out&&
+           fs.realpathSync.native(item.path)===item.path&&inspect(item.path).stamp===item.stamp&&stamp.split('/').slice(0,4).join('/')===staged.split('/').slice(0,4).join('/'))outputStamp=stamp
       }catch{}
-      this.db.prepare('UPDATE items SET state=?,reason=?,output=?,outputStamp=? WHERE id=?').run(state,reason,published?out:'',outputStamp,id)
+      // Once linked, retrying can duplicate a delivered file. Retain publication evidence for review.
+      const state=published?(outputStamp?'done':'sending'):stopped&&!reason?'ready':'failed'
+      if(state==='sending')reason='无法核实发布后的文件，请核对原件和副本。'+reason
+      this.db.prepare('UPDATE items SET state=?,reason=?,output=?,outputStamp=? WHERE id=?').run(state,reason,published?out:'',published?outputStamp||staged:null,id)
       results.push({id,state,output:published?out:'',reason})
     }
     return results
