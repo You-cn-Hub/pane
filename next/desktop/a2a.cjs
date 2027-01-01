@@ -121,7 +121,8 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      return {status:'已停止接收，未确认代理任务已取消'}
    }
    if(active)return {status:'请等待当前操作完成'}
-   if(action!=='discover'&&action!=='send')return {status:'无效操作'}
+   const isolated=action==='dispatch'
+   if(!isolated&&action!=='discover'&&action!=='send')return {status:'无效操作'}
    const find=action==='discover'
    if(!find&&(!agent||typeof value!=='string'||!value.trim()||value.length>4000))return {status:'请先发现代理并输入消息'}
    const job=active={controller:new AbortController()}
@@ -135,9 +136,9 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
        agent=found
        return {status:'已发现，请核对地址与身份',card:agent.info}
      }
-     const status=await stream(agent,value,job,emit)
+     const status=await stream(isolated?{...agent,context:undefined}:agent,value,job,emit)
      if(job.controller.signal.aborted)throw Error()
-     if(remember&&job.context&&['已收到回复','已完成'].includes(status))agent.context=job.context
+     if(!isolated&&remember&&job.context&&['已收到回复','已完成'].includes(status))agent.context=job.context
      return {status,reply:job.reply}
    }catch(e){
      if(find&&!job.controller.signal.aborted){

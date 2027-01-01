@@ -104,6 +104,25 @@ async function run(){
    await send({...forward,replyId:multiline.id,text:multiline.value})
    assert.equal(messages.at(-1)[1],'first\nsecond')
    console.log('PASS Windows multiline replies match the textarea preview during forwarding')
+   mode=''
+   const pair={confirmed:true,endpoints,tasks:{A:'only A',B:'only B'},target:'B'}
+   const initial=messages.length
+   await use('divide',{...pair,confirmed:false})
+   await use('divide',{...pair,endpoints:{A:endpoints.B,B:endpoints.A}})
+   assert.equal(messages.length,initial)
+   const log=[]
+   const report=await use('divide',pair,e=>log.push(e))
+   assert.deepEqual(messages.slice(initial),[['B','only B',undefined],['A','only A',undefined]])
+   assert.equal(report.results.length,2)
+   assert(report.route&&log.every(e=>e.route===report.route))
+   const interrupted=await use('divide',pair,e=>{if(e.kind==='分工结果')use('stop')})
+   assert.equal(interrupted.results.length,1)
+   assert.equal(messages.length,initial+3)
+   mode='error'
+   const failed=await use('divide',pair)
+   assert.equal(failed.results.length,1)
+   assert.equal(messages.length,initial+4)
+   console.log('PASS independent tasks, private contexts, route identity, reversed order, abort and failure boundary')
    assert.deepEqual(errors,[])
    console.log('PASS error and mixed-content stop, cancel during SSE, concurrency guard, clear stale replies and context')
  }finally{

@@ -55,6 +55,15 @@
      find(k).disabled=busy||!!cards[k]||!url(k).value.trim()
    }
    $('forgetAgent').disabled=busy||!book.length
+   for(const k of slots){
+     const endpoint=cards[k]?.endpoint
+     const role=book.find(p=>p.endpoint===endpoint)
+     $('to'+k).textContent=[k,role?.label,role?.role,endpoint||'请先发现'].filter(Boolean).join(' · ')
+     $('task'+k).disabled=busy
+   }
+   $('leader').disabled=$('approveTasks').disabled=busy
+   $('divideStop').hidden=!busy||actionInFlight!=='divide'
+   $('divideSend').disabled=busy||!pair||!$('approveTasks').checked||!$('taskA').value.trim()||!$('taskB').value.trim()
    source.disabled=busy||!pair
    target.disabled=busy||!!selected
    rounds.disabled=busy||!pair
@@ -80,11 +89,14 @@
  $('cardJson').oninput=$('cardSlot').onchange=checkCard
  function changed(){
    checkCard()
-   trust.checked=share.checked=false
+   $('approveTasks').checked=trust.checked=share.checked=false
    controls()
  }
  function reset(){
    $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
+   $('division').open=false
+   $('leader').value='A'
+   $('taskA').value=$('taskB').value=$('divisionReport').textContent=''
    $('agentBook').open=false
    $('agentLabel').value=$('agentRole').value=bookNote.textContent=''
    token++
@@ -111,6 +123,7 @@
  }
  api.agentItem((id,item)=>{
    if(!box.open||id!==token||!busy)return
+   if(item.route)$('divisionReport').textContent='派单 '+item.route+'\n第 '+item.round+' 项 · '+item.from+' → '+item.to+' · '+item.kind
    if(item.kind==='可选回复'){
      replies.set(item.id,{source:item.from,text:item.value})
      source.add(new Option(item.from+' 回复 '+(++serial)+' · '+item.value.slice(0,18),item.id))
@@ -135,6 +148,10 @@
    try{
      const result=await api.agent(action,value,id)
      if(!box.open||id!==token)return
+     if(action==='stop'&&actionInFlight==='divide')$('divisionReport').textContent+='\n停止后续派单 · '+result.status
+     if(action==='divide')$('divisionReport').textContent=[
+       result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
+     ].filter(Boolean).join('\n\n')
      if(result.card){
        const c=result.card,k=value.target
        cards[k]=c
@@ -145,7 +162,10 @@
      }
      status.textContent=(action==='stop'&&actionInFlight==='send'?'已停止后续发送 · ':'')+result.status
    }catch{
-     if(id===token)status.textContent='连接中断，未确认任务结果'
+     if(id===token){
+       status.textContent='连接中断，未确认任务结果'
+       if(actionInFlight==='divide')$('divisionReport').textContent+='\n'+status.textContent
+     }
    }finally{
      if(id===token){busy=false;rounds.value='1';changed()}
    }
@@ -190,6 +210,15 @@
    stop.disabled=true
    status.textContent=actionInFlight==='discover'?'正在停止发现…':'正在停止后续发送，尚未确认远端取消…'
    run('stop',null).finally(()=>{stop.disabled=false})
+ }
+ $('taskA').oninput=$('taskB').oninput=$('leader').onchange=changed
+ $('approveTasks').onchange=controls
+ $('divideStop').onclick=()=>stop.click()
+ $('divideSend').onclick=()=>{
+   if($('divideSend').disabled)return
+   $('divisionReport').textContent='正在派单…'
+   run('divide',{target:$('leader').value,confirmed:$('approveTasks').checked,
+     endpoints:{A:cards.A.endpoint,B:cards.B.endpoint},tasks:{A:$('taskA').value,B:$('taskB').value}})
  }
  $('agentReset').onclick=reset
  $('agentClose').onclick=()=>box.close()

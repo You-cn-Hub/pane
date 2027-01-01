@@ -182,6 +182,14 @@
 <p id="cardResult" role="status"></p></details>
 <p id="agentStatus" role="status"></p>
 <div id="agentLog" role="log"></div>
+<details id="division"><summary>分工派单 · 两份独立任务</summary>
+<p>按所选顺序各发一次，不附以往对话，也不互传结果。第一端未返回可用纯文本即停止。代理可能联网或收费。</p>
+<label>先发给<select id="leader"><option>A</option><option>B</option></select></label>
+<label id="toA">A</label><textarea id="taskA" aria-labelledby="toA" maxlength="4000" placeholder="只发给 A 的任务"></textarea>
+<label id="toB">B</label><textarea id="taskB" aria-labelledby="toB" maxlength="4000" placeholder="只发给 B 的任务"></textarea>
+<label><input id="approveTasks" type="checkbox">核对两份正文和地址，同意各发一次</label>
+<button class="solid" id="divideSend" disabled>按顺序派单</button><button id="divideStop" hidden>停止派单</button>
+<pre id="divisionReport" role="status"></pre></details>
 <label>来源<select id="agentSource"><option value="">我输入的内容</option></select></label>
 <div class="line"><label>接收<select id="agentTarget"><option>A</option><option>B</option></select></label>
 <select id="agentRounds" aria-label="最大发送次数"><option value="1">手动单次（默认）</option><option value="2">交替 2 次</option><option value="3">交替 3 次</option><option value="4">交替 4 次</option></select></div>

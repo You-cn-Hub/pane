@@ -211,7 +211,9 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #agentBox .line button{flex:none}
 #agentBook .line{flex-wrap:wrap}
 #agentBook :is(select,input){width:100%;min-width:0}
-#agentBookStatus{overflow-wrap:anywhere}
+#agentBookStatus,#division label{overflow-wrap:anywhere}
+#division label{display:block;margin:.55em 0}
+#divisionReport{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
 
 @media(max-height:640px){main{--p-pad:.8rem;--p-gap:.43rem}#pins{max-height:13vh}}
 @media(max-height:450px){#workspace{overflow:auto}#basket{min-height:7rem}#pins{min-height:3rem}#dest{flex:none}}

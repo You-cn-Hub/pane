@@ -41,6 +41,34 @@ function relay(options={}){
        }
        return result
      }
+     if(action==='divide'){
+       const order=[job.target,other(job.target)]
+       const tasks=order.map(k=>input.tasks?.[k])
+       if(input.confirmed!==true||order.some(k=>!cards[k]||cards[k].endpoint!==input.endpoints?.[k])||
+          tasks.some(t=>typeof t!=='string'||!t.trim()||t.length>4000))return {status:'请核对两个端点和各自的任务'}
+       const route=randomUUID()
+       const results=[]
+       for(const [i,to] of order.entries()){
+         job.target=to
+         job.between=false
+         const round=i+1
+         emit({route,round,from:'我',to,kind:'分工',value:tasks[i]})
+         if(job.stopped)break
+         const result=await agents[to]('dispatch',tasks[i],event=>{
+           if(!job.stopped)emit({...event,route,round,from:to,to:'我'})
+         })
+         if(job.stopped)break
+         results.push({to,status:result.status,reply:result.reply})
+         job.between=true
+         emit({route,round,from:to,to:'我',kind:'分工结果',value:result.status})
+         if(!result.reply||i===1)break
+         await new Promise(resolve=>setImmediate(resolve))
+         if(job.stopped)break
+       }
+       const status=job.stopped?'已停止':results.length<2?'第一端未返回可用纯文本，未派发第二项':
+         results[1].reply?'两项均已收到回复':'第二项未返回可用纯文本，请核对状态'
+       return {route,results,status}
+     }
      const {target,rounds,confirmed,endpoints,source,replyId}=input
      let body=input.text,from=source
      const pair=rounds>1||from!=='我'
