@@ -6,6 +6,12 @@ const keys=[
 ]
 function storage(db){
  return {
+   shake(enabled){
+     if(enabled===undefined&&!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_shake'").get())return false
+     db.exec('CREATE TABLE IF NOT EXISTS file_shake(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER)')
+     if(typeof enabled==='boolean')db.prepare('INSERT OR REPLACE INTO file_shake VALUES(1,?)').run(Number(enabled))
+     return db.prepare('SELECT enabled FROM file_shake WHERE id=1').get()?.enabled===1
+   },
    picker(enabled){
      db.exec('CREATE TABLE IF NOT EXISTS file_shortcut(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER)')
      if(typeof enabled==='boolean')db.prepare('INSERT OR REPLACE INTO file_shortcut VALUES(1,?)').run(Number(enabled))

@@ -59,17 +59,100 @@ class Focus {
    if(r.left>b.left||r.top>b.top||r.right<b.right||r.bottom<b.bottom)return "";
    return " "+(b.left+(b.right-b.left)/2)+" "+(b.top+(b.bottom-b.top)/2);
  }
+ [StructLayout(LayoutKind.Sequential)] struct Point { public int x,y; }
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int button);
+ [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+ [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+ [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint id,ref ThreadInfo info);
+ [StructLayout(LayoutKind.Sequential)] struct ThreadInfo {
+   public int size,flags;
+   public IntPtr active,focus,capture,menu,move,caret;
+   public Rect rect;
+ }
+ static volatile bool shakeEnabled;
+ internal class Shake {
+   bool fired;
+   int extreme,direction,legs,step;
+   long start;
+   public void Reset(){direction=legs=0;fired=false;}
+   public bool Sample(long ms,int x,int threshold){
+     if(fired)return false;
+     if(legs==0||ms-start>1250){
+       start=ms;extreme=x;step=threshold;direction=0;legs=1;
+       return false;
+     }
+     int delta=x-extreme;
+     if(direction*delta>0){extreme=x;return false;}
+     if(Math.Abs(delta)<step)return false;
+     direction=Math.Sign(delta);extreme=x;
+     if(++legs>=5){fired=true;return true;}
+     return false;
+   }
+ }
+ class Drag {
+   readonly Shake shape=new Shake();
+   bool held;
+   IntPtr origin;
+   int step;
+   public void Clear(){held=false;shape.Reset();}
+   public bool Poll(long time){
+     if((GetAsyncKeyState(GetSystemMetrics(23)==0?1:2)&0x8000)==0){Clear();return false;}
+     IntPtr h=GetForegroundWindow();
+     if(!held){
+       held=true;origin=IntPtr.Zero;
+       var name=new StringBuilder(128);
+       GetClassName(h,name,128);
+       switch(name.ToString()){
+         case "CabinetWClass":case "ExploreWClass":case "Progman":case "WorkerW":break;
+         default:return false;
+       }
+       int pid;GetWindowThreadProcessId(h,out pid);
+       using(var process=Process.GetProcessById(pid))
+         if(!process.ProcessName.Equals("explorer",StringComparison.OrdinalIgnoreCase))return false;
+       step=(int)Math.Max(48,GetDpiForWindow(h)/2);
+       origin=h;
+     }
+     if(h!=origin||h==IntPtr.Zero){origin=IntPtr.Zero;return false;}
+     var gui=new ThreadInfo{size=Marshal.SizeOf(typeof(ThreadInfo))};
+     if(!GetGUIThreadInfo(0,ref gui)||(gui.flags&30)!=0){origin=IntPtr.Zero;return false;}
+     Point p;
+     return GetCursorPos(out p)&&shape.Sample(time,p.x,step);
+   }
+ }
  static int Watch(int owner){
    SetProcessDPIAware();
    using(var parent=Process.GetProcessById(owner)){
      string last=null;
      var data=new BarData{size=Marshal.SizeOf(typeof(BarData))};
      uint hide=0;int tick=0;
+     var drag=new Drag();
+     var clock=Stopwatch.StartNew();
+     long update=0;
+     new System.Threading.Thread(delegate(){
+       try{
+         string line;
+         while((line=Console.ReadLine())!=null){
+           shakeEnabled=line=="shake-on";
+           Console.WriteLine(shakeEnabled?"shake-on":"shake-off");
+           Console.Out.Flush();
+         }
+       }catch{}
+       shakeEnabled=false;
+     }){IsBackground=true}.Start();
      do{
+       long now=clock.ElapsedMilliseconds;
+       if(now>=update){
+       update=now+160;
        if(tick++%8==0)hide=(uint)(SHAppBarMessage(4,ref data).ToUInt64()&1);
        string next=hide+FullScreen(owner);
        if(next!=last){Console.WriteLine(next);Console.Out.Flush();last=next;}
-     }while(!parent.WaitForExit(160));
+       }
+       try{
+         if(!shakeEnabled)drag.Clear();
+         else if(drag.Poll(now)&&FullScreen(owner)==""){Console.WriteLine("shake");Console.Out.Flush();}
+       }catch{drag.Clear();}
+     }while(!parent.WaitForExit(shakeEnabled?40:160));
    }
    return 0;
  }

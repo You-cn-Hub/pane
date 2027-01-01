@@ -86,15 +86,34 @@ function sidebarAction(e,action,options){
  win.webContents.send('layout',folded,shortcut,false,placement)
 }
 function observeScreen(){
- const child=require('node:child_process').spawn(path.join(__dirname,'Focus.exe'),['--display-watch',String(process.pid)],{windowsHide:true,stdio:['ignore','pipe','ignore']})
+ const child=require('node:child_process').spawn(path.join(__dirname,'Focus.exe'),['--display-watch',String(process.pid)],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+ let enabled=!selfTest&&apps.hotkey.shake(),active=false
+ child.stdin.on('error',()=>{active=false})
+ function write(){if(child.stdin.writable)child.stdin.write(enabled?'shake-on\n':'shake-off\n')}
+ if(enabled)write()
  const apply=line=>{
+   if(line==='shake-on'||line==='shake-off'){active=line==='shake-on';return}
+   if(line==='shake'){
+     if(!active||!enabled||quitting||picking||dragWindow||core.busy()||!incomingReady||win.isDestroyed())return
+     const display=screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+     if(!position.blocked(display.id))win.webContents.send('shake-files')
+     return
+   }
    if(quitting||!position.observe(line,screen)||!barWin?.isVisible())return
    positionDock(dockTarget(screen.getDisplayMatching(barWin.getBounds())),true)
  }
  require('node:readline').createInterface({input:child.stdout}).on('line',apply)
  child.on('error',()=>apply('0'))
- child.once('close',()=>apply('0'))
+ child.once('close',()=>{active=false;apply('0')})
  app.once('will-quit',()=>{if(child.exitCode===null)child.kill()})
+ return value=>{
+   if(value!==undefined){
+     if(typeof value!=='boolean'||selfTest||(value&&!child.stdin.writable))throw Error('暂时无法启用摇动入口')
+     enabled=apps.hotkey.shake(value)
+     write()
+   }
+   return {enabled,available:!selfTest&&child.stdin.writable}
+ }
 }
 function watchDock(enabled,delay=1050){
  clearInterval(watch)
@@ -663,7 +682,7 @@ else{
      }
      return result
    })
-   observeScreen()
+   const shake=observeScreen()
    const keys=require('./hotkey.cjs').bind(globalShortcut,apps.hotkey,reveal,process.argv.includes('--pane-self-test'))
    const fileKey=require('./hotkey.cjs').bindPicker(globalShortcut,apps.hotkey,()=>{
      if(quitting||picking||core.busy()||!win||win.isDestroyed()||win.webContents.isLoading())return
@@ -683,7 +702,7 @@ else{
      shortcut=result.active
      win.webContents.send('layout',folded,shortcut,false,placement)
      return result
-   },appearance,fileKey,sendTo?.toggle)
+   },appearance,fileKey,sendTo?.toggle,shake)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    if(!selfTest)clipHistory=require('./history.cjs').create({
      base:process.env.LOCALAPPDATA||app.getPath('userData'),profile:app.getPath('userData'),
@@ -855,6 +874,11 @@ else{
    })
    ipcMain.on('fold',(e,value,automatic)=>{
      if(e.senderFrame!==win.webContents.mainFrame||picking)return
+     if(automatic==='shake'){
+       const display=screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+       if(!value&&!position.blocked(display.id)&&!dragWindow&&!core.busy())layout(false,display)
+       return
+     }
      if(automatic&&!value&&position.blocked(sideDisplay))return
      if(automatic&&automatic!=='hover'){
        if(dragWindow||value===folded||!placement.auto||placement.side==='free'||core.busy())return

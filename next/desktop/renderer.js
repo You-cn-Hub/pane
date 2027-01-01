@@ -769,6 +769,16 @@ async function receivePending(){
    await run(api.receiveReferences)
  }finally{waitingReferences=false;receivePending()}
 }
+api.shakeFiles?.(()=>{
+ if(busy||dragApp||floatKey||isDock||windowGesture||document.querySelector('dialog[open]'))return
+ fileHoverUntil=Date.now()+3200
+ section(false)
+ $('search').value=''
+ paint()
+ $('pins').scrollTop=0
+ note('拖到暂存架保留引用，拖到固定目录复制。')
+ api.fold(false,'shake')
+})
 api.fileShortcut(()=>{
  if(busy||dragApp||floatKey||isDock||document.querySelector('dialog[open]'))return
  section(false)

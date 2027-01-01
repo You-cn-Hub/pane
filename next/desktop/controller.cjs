@@ -1,7 +1,7 @@
 'use strict'
 const path=require('node:path')
 const {BrowserWindow,ipcMain,screen,app,dialog,shell}=require('electron')
-module.exports=function controller(owner,icon,showPane,placement,configure,webChanged,checkUpdate,previousEdge=()=>null,hotkey=()=>null,appearance=()=>null,fileKey=()=>null,sendTo=()=>null){
+module.exports=function controller(owner,icon,showPane,placement,configure,webChanged,checkUpdate,previousEdge=()=>null,hotkey=()=>null,appearance=()=>null,fileKey=()=>null,sendTo=()=>null,shake=()=>null){
  let panel,seq=0,editing=false,upgrade,inspecting=false,lastSource,lastGroups
  ipcMain.on('control-editing',(e,value)=>{
    if(panel&&!panel.isDestroyed()&&e.senderFrame===panel.webContents.mainFrame)editing=value===true
@@ -51,6 +51,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
  ipcMain.handle('control-action',async(e,op,value)=>{
    if(!panel||e.senderFrame!==panel.webContents.mainFrame)return {error:'无效窗口'}
    try{
+     if(op==='shake')return shake(value)
      if(op==='sendTo')return await sendTo(value)
      if(op==='fileKey')return fileKey(value)
      if(op==='optics')return appearance(value)
@@ -199,7 +200,7 @@ module.exports=function controller(owner,icon,showPane,placement,configure,webCh
      const result=await request(op,value)
      if(result?.error||op==='preview'||op==='export')return result
      if(op==='save')configure(value.edge)
-     return {...result,sendTo:sendTo(),fileKey:fileKey(),optics:appearance(),edge:placement(),previousEdge:previousEdge(),binding:hotkey(),release:require('./services.cjs').label}
+     return {...result,shake:shake(),sendTo:sendTo(),fileKey:fileKey(),optics:appearance(),edge:placement(),previousEdge:previousEdge(),binding:hotkey(),release:require('./services.cjs').label}
    }catch(err){return {error:err.message}}
  })
  async function preferences(value){
