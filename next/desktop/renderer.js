@@ -154,13 +154,13 @@ function summary(){
 let transfer=null
 function paintTransfer(){
  const button=$('send')
- button.disabled=transfer.stopping||transfer.index===transfer.total
+ button.disabled=transfer.stopping
  button.textContent='复制 '+transfer.index+' / '+transfer.total+
-   (transfer.stopping?' · 当前项完成后停止':transfer.index===transfer.total?' · 最后一项':' · 停止后续复制')
+   (transfer.stopping?' · 正在停止':' · 停止复制')
 }
 function sendOrStop(){
  if(!transfer)return sendSelection()
- if(transfer.stopping||transfer.index===transfer.total)return
+ if(transfer.stopping)return
  transfer.stopping=true
  paintTransfer()
  api.stopCopy(transfer.id)

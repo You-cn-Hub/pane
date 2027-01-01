@@ -6,12 +6,13 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 
-function digest(path) {
+function digest(path,signal) {
+  if(signal?.aborted)signal.throwIfAborted()
   const fd=fs.openSync(path,'r')
   try {
     const hash=createHash('sha256'), buf=Buffer.allocUnsafe(1024*1024)
     let n
-    while ((n=fs.readSync(fd,buf,0,buf.length,null))) hash.update(buf.subarray(0,n))
+    while ((n=fs.readSync(fd,buf,0,buf.length,null))) {if(signal?.aborted)signal.throwIfAborted();hash.update(buf.subarray(0,n))}
     return hash.digest('hex')
   } finally { fs.closeSync(fd) }
 }
@@ -128,7 +129,7 @@ export class Shelf {
       if(signal?.aborted||(begin&&!begin())) break
       const item=claim.get(batch,id)
       if(!item) continue
-      let out='',reason='',tmp,owned=false,published=false,staged
+      let out='',reason='',stopped=false,tmp,owned=false,published=false,staged
       try {
         if(!this.availablePin(pin)) throw Error('目的地已变化，请重新固定')
         if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请核对并更新引用')
@@ -136,6 +137,7 @@ export class Shelf {
         const space=fs.statfsSync(dir)
         if(space.bavail*space.bsize<item.bytes) throw Error('空间不足')
         tmp=join(dir,'.pane-'+randomUUID()+'.part')
+        if(signal?.aborted)signal.throwIfAborted()
         fs.copyFileSync(item.path,tmp,fs.constants.COPYFILE_EXCL)
         owned=true
         const verifyTarget=()=>{
@@ -143,7 +145,7 @@ export class Shelf {
         }
         verifyTarget()
         staged=inspect(tmp).stamp
-        if(digest(tmp)!==digest(item.path)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
+        if(digest(tmp,signal)!==digest(item.path,signal)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
         const {name,ext}=parse(item.path)
         for(let i=1;i<=10000;i++){
           signal?.throwIfAborted()
@@ -154,6 +156,7 @@ export class Shelf {
           verifyTarget()
           if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
           if(inspect(tmp).stamp!==staged)throw Error('临时文件已变化，已停止投递')
+          if(signal?.aborted)signal.throwIfAborted()
           try {fs.linkSync(tmp,out);published=true;break}
           catch(e){
             if(e.code!=='EEXIST')throw e
@@ -161,7 +164,10 @@ export class Shelf {
           }
         }
         if(!published) throw Error('重名过多')
-      } catch(e){reason=errorText(e)}
+      } catch(e){
+        if(e===signal?.reason&&signal?.aborted)stopped=true
+        else reason=errorText(e)
+      }
       finally {
         if(owned) try {
           // A successful hard link changes ctime. Compare file identity after publication.
@@ -171,7 +177,7 @@ export class Shelf {
           fs.unlinkSync(tmp)
         } catch {reason+=' 临时文件未清理，请核对原目的地中的 '+parse(tmp).base}
       }
-      const state=published?'done':'failed'
+      const state=published?'done':stopped&&!reason?'ready':'failed'
       let outputStamp=null
       if(published)try{
         const stamp=inspect(out).stamp

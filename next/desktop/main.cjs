@@ -1174,11 +1174,11 @@ else{
          for(const id of ${JSON.stringify(batch.added)})selected.add(id)
          summary()
          api.copyProgress(p=>{
-           if(p.index===1&&$('send').textContent.includes('停止后续复制'))$('send').click()
+           if(p.index===1&&$('send').textContent.includes('停止复制'))$('send').click()
          })
          await $('send').onclick()
        })()`)
-       if(fs.readdirSync(out).join()!=='first.bin')throw Error('Stop after current copy')
+       if(fs.readdirSync(out).length)throw Error('Stop before publishing current copy')
        fs.renameSync(out,out+'-original')
        fs.mkdirSync(out)
        await win.webContents.executeJavaScript("$('reload').onclick()")

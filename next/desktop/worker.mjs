@@ -46,7 +46,12 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     }catch(e){shelf.db.exec('ROLLBACK');throw e}
     if(!flag)return shelf.send(dir,unique,undefined,skipExisting)
     let index=0,last=-Infinity
-    const result=shelf.send(dir,unique,undefined,skipExisting,()=>{
+    const signal={
+      reason:new Error('已停止'),
+      get aborted(){return Atomics.load(flag,0)!==0},
+      throwIfAborted(){if(this.aborted)throw this.reason}
+    }
+    const result=shelf.send(dir,unique,signal,skipExisting,()=>{
       if(Atomics.load(flag,0))return false
       const now=performance.now()
       index++
@@ -56,7 +61,8 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       }
       return true
     })
-    if(index<unique.length)notice='已停止，剩余 '+(unique.length-index)+' 项未开始'
+    const pendingCount=unique.length-result.filter(r=>r.state==='done').length
+    if(signal.aborted&&pendingCount)notice='已停止，剩余 '+pendingCount+' 项未完成'
     return result
   }
   function send(batch){
