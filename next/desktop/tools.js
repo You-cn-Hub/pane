@@ -15,8 +15,12 @@
    clearTimeout(timer)
    worker?.terminate()
    worker=approved=null
-   allow.checked=input.disabled=allow.disabled=false
+   allow.checked=input.disabled=false
+   // Keep one extra code unit in the field so native truncation cannot pass as 64 KiB.
+   const overflow=input.value.length>65536||new TextEncoder().encode(input.value).length>65536
+   allow.disabled=overflow||!input.value
    out.value=status.textContent=''
+   if(overflow)status.textContent='超过 64 KiB，输入可能已截断。请清空后分段输入。'
    out.hidden=true
    refresh()
  }
@@ -35,7 +39,7 @@
    refresh()
  }
  run.onclick=()=>{
-   if(run.disabled||worker)return
+   if(run.disabled||worker||allow.disabled||!allow.checked)return
    const job=approved
    reset()
    if(!job||job.id!==choice.value||job.text!==input.value||!catalog.has(job.id))return
