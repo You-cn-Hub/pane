@@ -112,7 +112,7 @@ const paneQuota=(()=>{
  }
  function ledger($){
    const key='usageLedger.v1',out=$('costStatus'),list=$('costList'),file=$('costFile')
-   let preview=null,seq=0
+   let preview=null,seq=0,baseline
    const field=id=>$(id).value.trim()
    function read(){
      const rows=JSON.parse(localStorage.getItem(key)||'[]')
@@ -147,7 +147,10 @@ const paneQuota=(()=>{
          remove.onclick=()=>{
            if(!confirm('仅移除 Pane 中这条本地记录？'))return
            try{
-             localStorage.setItem(key,JSON.stringify(read().filter(row=>row.id!==item.id)))
+             const records=read(),matches=records.filter(row=>row.id===item.id)
+             if(matches.length!==1||JSON.stringify(matches[0])!==JSON.stringify(item))throw Error()
+             localStorage.setItem(key,JSON.stringify(records.filter(row=>row.id!==item.id)))
+             clear()
              render()
            }catch{out.textContent='未能移除记录'}
          }
@@ -163,7 +166,8 @@ const paneQuota=(()=>{
    function review(item){
      const scope=field('costScope')||'范围未知'
      preview={...item,scope,id:crypto.randomUUID(),time:Date.now()}
-     const match=conflicts(preview,read())
+     baseline=read()
+     const match=conflicts(preview,baseline)
      if(match==='duplicate'){preview=null;out.textContent='同一范围已有相同记录';return}
      out.textContent=(match==='overlap'?'同一范围已有时间重叠的明细，可能重复。请核对范围和时间。\n':'')+'待保存 · '+describe(preview)
      $('costSave').hidden=false
@@ -197,6 +201,7 @@ const paneQuota=(()=>{
      try{
        if(preview.reset&&preview.reset<=Date.now())throw Error('已过重置时间，请重新记录')
        const records=read()
+       if(JSON.stringify(records)!==JSON.stringify(baseline))throw Error('账目已变更，请重新预览')
        if(records.length>=30)throw Error('已达 30 项，请先移除旧记录')
        const match=conflicts(preview,records)
        if(match==='duplicate')throw Error('同一范围已有相同记录')
@@ -206,6 +211,12 @@ const paneQuota=(()=>{
        clear();render();out.textContent='已保存在本机'
      }catch(e){out.textContent=e.message}
    }
+   window.addEventListener('storage',e=>{
+     if(!$('quotaBox').open||e.storageArea!==localStorage||(e.key!==key&&e.key!==null))return
+     clear()
+     render()
+     out.textContent='其他窗口已更新账目，请重新预览后再保存'
+   })
    return {open:render,tick,close(){counters.clear();clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
  }
  function attach($,api){
