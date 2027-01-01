@@ -170,12 +170,12 @@ export class Shelf {
     check()
     return {source,copy,bytes:row.bytes,hash,batch:row.batch,src,dst}
   }
-  send(dir,ids,signal,skipExisting=false,begin){
+  send(dir,ids,signal,skipExisting=false,begin,preparation){
     const pin=this.db.prepare('SELECT * FROM pins WHERE path=?').get(dir)
     if(!pin) throw Error('请先固定目的地')
     if(!this.db.prepare('PRAGMA table_info(items)').all().some(c=>c.name==='outputStamp'))
       this.db.exec('ALTER TABLE items ADD COLUMN outputStamp TEXT')
-    const batch=randomUUID(), results=[]
+    const batch=preparation?.batch??randomUUID(), results=[]
     const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='',outputStamp=NULL WHERE id=? AND state IN ('ready','failed') RETURNING *")
     const selected=new Set(ids),reserved=new Set()
     const filenameKey=name=>process.platform==='win32'?name.toLowerCase():name
@@ -194,6 +194,7 @@ export class Shelf {
       if(!item) continue
       let out='',reason='',stopped=false,tmp,owned=false,published=false,staged
       try {
+        preparation?.validate(item)
         if(!this.availablePin(pin)) throw Error('目的地已变化，请重新固定')
         if(inspect(item.path).stamp!==item.stamp) throw Error('源文件已变化，请核对并更新引用')
         if(identity(dirname(item.path))===pin.token) throw Error('源文件已在目标目录')
@@ -218,6 +219,7 @@ export class Shelf {
           this.db.prepare('UPDATE items SET output=?,outputStamp=? WHERE id=?').run(out,staged,id)
           verifyTarget()
           if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
+          preparation?.validate(item)
           if(inspect(tmp).stamp!==staged)throw Error('临时文件已变化，已停止投递')
           if(signal?.aborted)signal.throwIfAborted()
           try {fs.linkSync(tmp,out);published=true;break}
