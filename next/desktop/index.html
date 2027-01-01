@@ -104,14 +104,14 @@
 <dialog id="noteBox" aria-labelledby="noteTitle">
 <h2 id="noteTitle">追加到 Obsidian</h2>
 <p>粘贴或输入文字。选定已有 Markdown 笔记后，确认才写入。不会监听剪贴板。</p>
-<button id="vaultPick">选库检索…</button>
+<div class="line"><button id="vaultPick">选库检索…</button><button id="clearIndex" title="无需重新选库，确认后清除本配置的索引与正文缓存">清除索引…</button></div>
 <span id="vaultStatus" role="status">本次运行有效，默认只查名称和路径</span>
 <div id="vaultSearch" hidden>
 <button id="refreshVault" title="保留草稿和搜索词，重新核对写入目标">刷新目录</button>
 <input type="search" id="vaultQuery" placeholder="筛选笔记名或目录" aria-label="搜索库内笔记">
 <button id="bodySearch" title="只在所选目录本地读取 UTF-8 Markdown，单篇 1 MiB，按需 32 MiB，启用索引后合计最多 256 MiB，关闭清除正文缓存">搜索正文</button>
 <button id="openNote" disabled>用 Obsidian 打开</button>
-<div class="line"><button id="buildIndex">更新或复用索引…</button><button id="pauseIndex" hidden>暂停</button><button id="clearIndex">清除索引…</button></div>
+<div class="line"><button id="buildIndex">更新或复用索引…</button><button id="pauseIndex" hidden>暂停</button></div>
 <div class="line" id="notePages" hidden>
 <button id="notesPrev" aria-label="上一页笔记">上一页</button>
 <select id="notesPage" aria-label="跳转笔记结果页"></select>

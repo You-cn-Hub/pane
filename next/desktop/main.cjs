@@ -291,13 +291,14 @@ async function handle(event,msg,notify=()=>{},child){
    if(token===scanId&&scanOwner===event.senderFrame)pendingScan=null
    return null
  }else if(op==='buildIndex'||op==='clearIndex'){
+   if(op==='clearIndex'&&child&&!child.vault)child.vault=require('./vault.cjs')()
    const vault=child?child.vault:mainVault
    if(!vault||indexing)throw Error('请先选库或等待其他索引操作完成')
    const store=require('./note-index.cjs').store(app.getPath('userData'),require('electron').safeStorage)
    indexing=true
    const sender=event.sender
    let invalid=false
-   const stop=()=>{invalid=true;vault.cancel(true)}
+   const stop=()=>{invalid=true;if(op==='buildIndex')vault.cancel(true)}
    const events=['destroyed','render-process-gone','did-start-navigation']
    for(const name of events)sender.once(name,stop)
    try{

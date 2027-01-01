@@ -29,9 +29,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
        return {response:approve?1:0}
      }}
    })
+   let picks=0
+   const previous=require('./desktop/vault.cjs')()
+   await previous.scan(root)
+   await previous.build(disk,()=>true)
+   fs.renameSync(root,root+'-unavailable')
    await page.exposeFunction('invoke',async(op,value,noteId)=>{
      if(op==='captureNote')return capture({text:value,noteId})
-     if(op==='pickVault')return vault.scan(root)
+     if(op==='pickVault'){picks++;return vault.scan(root)}
      if(op==='refreshVault')return vault.refresh()
      if(op==='buildIndex')return vault.build({...disk,load(){vault.pause(true);return disk.load()}},()=>true)
      if(op==='pauseIndex')return vault.pause(value)
@@ -51,6 +56,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.goto('https://pane.invalid/')
    await page.click('#quickNote')
    await page.fill('#noteDraft','保留草稿')
+   assert.equal(disk.load().size,2)
+   assert(await page.isHidden('#vaultSearch'))
+   await page.click('#clearIndex')
+   await page.waitForFunction(()=>document.querySelector('#noteStatus').textContent.includes('已清除'))
+   assert.equal(disk.load().size,0)
+   assert.equal(picks,0)
+   assert.equal(await page.inputValue('#noteDraft'),'保留草稿')
+   fs.renameSync(root+'-unavailable',root)
+   console.log('PASS Chromium clear without selecting a vault after the original folder moved')
    await page.click('#vaultPick')
    await page.waitForSelector('#buildIndex:enabled')
    assert.equal(disk.load().size,0)
