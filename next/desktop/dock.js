@@ -73,14 +73,44 @@
      localStorage.setItem('dockAnchors',JSON.stringify(anchors))
    }
  }
+ let spring
+ function stopSpring(){
+   spring?.cancel()
+   spring=null
+ }
+ function stretch(before){
+   if(!before||reduced.matches||bar.hidden||!deck.animate)return
+   const width=deck.offsetWidth
+   if(!width)return
+   // Animate the glass only. The centered rail and the native hit region stay at final size.
+   const delta=Math.min(22,width*.04,Math.max(8,Math.abs(before-width)/2))
+   const press=1-2*delta/width
+   const shrink=before>=width
+   const frames=[
+     {transform:'scaleX('+(shrink?1:press)+')'},
+     {transform:'scaleX('+(shrink?press:1)+')',offset:.32},
+     {transform:'scaleX('+(shrink?1:1-(1-press)*.26)+')',offset:.61},
+     {transform:'scaleX('+(shrink?1-(1-press)*.14:1)+')',offset:.81},
+     {transform:'scaleX(1)'}
+   ]
+   try{
+     const current=deck.animate(frames.map(frame=>({...frame,easing:'ease-in-out'})),
+       {pseudoElement:'::after',duration:320})
+     spring=current
+     current.onfinish=()=>{if(spring===current)spring=null}
+   }catch{/* Older renderers keep the final static glass. */}
+ }
  function choose(id){
    if(busy||drag)return
    if(activeId===id){if(popup())showGroups(false);return}
+   const before=deck.offsetWidth
+   stopSpring()
    remember()
    activeId=id
    localStorage.setItem('dockGroup',String(id))
    if(popup())showGroups(false)
    window.drawDock()
+   stretch(before)
  }
  function manage(){
    if(busy)return
@@ -166,6 +196,7 @@
  window.refreshWebHits=()=>{if(!picker.hidden)lookup()}
  query.oninput=lookup
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ reduced.addEventListener?.('change',stopSpring)
  let tipTimer,hoverFrame=0,hoverButton=null,zoomed=new Set()
  let pitch=62,frame=0,offset=0,pointer=null
  const defaults={skin:'crystal',dark:'crystal',size:46,alpha:22,blur:52,auto:false,snap:true,speed:100,inertia:50}
@@ -260,6 +291,7 @@
  }
  api.dockReflow?.(()=>{pointer=null;reset();measure()})
  api.sleep(value=>{
+   stopSpring()
    bar.classList.toggle('asleep',value)
    if(!value)updateRegion()
 
@@ -635,6 +667,6 @@
    else measure(index+(prefs.snap?0:fraction))
    sortIndex=null
  }
- window.addEventListener('resize',()=>{pointer=null;reset();measure()})
+ window.addEventListener('resize',()=>{stopSpring();pointer=null;reset();measure()})
 
 })()

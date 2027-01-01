@@ -173,8 +173,19 @@ apply({snap:false})
 wheel(-1e5);wheel(95)
 const position=()=>Number(strip.style.transform.split('(')[1].split('px')[0])
 assert.equal(position(),-95)
+let springs=0,stopped=0
+$('deck').offsetWidth=560
+$('deck').animate=(frames,options)=>{
+ assert.equal(options.pseudoElement,'::after')
+ assert.equal(frames.at(-1).transform,'scaleX(1)')
+ springs++
+ return {cancel(){stopped++}}
+}
 select(1);assert.equal(zoomCount(),0)
 select(0);assert(Math.abs(position()+95)<.01)
+assert.equal(springs,2);assert.equal(stopped,1)
+delete $('deck').animate
+console.log('PASS centered glass animation interrupts without changing scroll')
 boot();assert(!ctx.window.dockPreferences().snap);assert(Math.abs(position()+95)<.01)
 down(100);move(89);now+=90;release()
 assert(Math.abs(position()+106)<.01)
