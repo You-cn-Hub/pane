@@ -21,8 +21,11 @@ function relay(options={}){
      const job=active
      if(!job||job.stopped)return {status:'未在运行'}
      job.stopped=true
-     if(job.between)return {status:'已停止，未发送下一条'}
-     return agents[job.target]('stop')
+     const stopped=job.between?{status:'已停止，未发送下一条'}:await agents[job.target]('stop')
+     if(!job.report)return stopped
+     const {route,results}=job.report
+     const pending=job.between?[]:[{to:job.target,task:job.remote,status:stopped.status}]
+     return {route,results:[...results,...pending],status:'已停止后续派单 · '+(results.length+pending.length<2?'第二项未发送':'保留已完成结果')}
    }
    if(active)return {status:'请等待当前操作完成'}
    if(!slot(input?.target))return {status:'请选择接收方'}
@@ -48,13 +51,16 @@ function relay(options={}){
           tasks.some(t=>typeof t!=='string'||!t.trim()||t.length>4000))return {status:'请核对两个端点和各自的任务'}
        const route=randomUUID()
        const results=[]
+       job.report={route,results}
        for(const [i,to] of order.entries()){
+         job.remote=undefined
          job.target=to
          job.between=false
          const round=i+1
          emit({route,round,from:'我',to,kind:'分工',value:tasks[i]})
          if(job.stopped)break
          const result=await agents[to]('dispatch',tasks[i],event=>{
+           if(event.kind==='远端任务')job.remote=event.value
            if(!job.stopped)emit({...event,route,round,from:to,to:'我'})
          })
          if(job.stopped)break

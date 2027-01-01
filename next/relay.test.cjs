@@ -35,7 +35,7 @@ async function mock(slot){
    const send=result=>res.write('data: '+JSON.stringify({jsonrpc,id,result})+'\n\n')
    if(mode==='error'||mode==='wait'||mode==='mixed'||slot==='A'){
      send({task:{id:taskId,contextId,status:{state:'TASK_STATE_WORKING',message:{role:'ROLE_AGENT',parts:[{text:'intermediate'}]}}}})
-     if(mode==='wait')return
+     if(mode==='wait'||mode==='waitA'&&slot==='A')return
      send({artifactUpdate:{taskId,contextId,artifact:{artifactId:'f',parts:[{url:'file:///private.txt'}]}}})
      if(mode==='mixed')message.parts.push({url:'https://example.invalid/no'})
      send({statusUpdate:{taskId,contextId,status:{state:mode==='error'?'TASK_STATE_FAILED':'TASK_STATE_COMPLETED',message}}})
@@ -129,6 +129,18 @@ async function run(){
    assert.equal(failed.results.length,1)
    assert.equal(messages.length,initial+4)
    console.log('PASS independent tasks, private contexts, route identity, reversed order, abort and failure boundary')
+   mode='waitA'
+   let stopping
+   const partial=await use('divide',pair,e=>{
+     if(e.round===2&&e.kind==='状态')stopping=use('stop')
+   })
+   const halted=await stopping
+   assert.equal(halted.route,partial.route)
+   assert.equal(halted.results[0].reply,partial.results[0].reply)
+   assert.equal(halted.results[1].task,'task-A')
+   assert.match(halted.results[1].status,/确认取消/)
+   assert.equal(messages.length,initial+6)
+   console.log('PASS stopping a second dispatch retains the first reply and remote cancellation evidence')
    assert.deepEqual(errors,[])
    console.log('PASS error and mixed-content stop, cancel during SSE, concurrency guard, clear stale replies and context')
  }finally{
