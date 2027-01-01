@@ -3,9 +3,10 @@ if(require.main===module&&require('./desktop/temp.cjs').supervise(__filename))re
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 const {execFileSync}=require('node:child_process'),{create,eligible}=require('./desktop/history.cjs')
 const base=os.tmpdir()
+let blocked
 let clock=Date.now(),send,ready,copy,stop=0
 const options={base,profile:'test',storage:{isEncryptionAvailable:()=>true,encryptString:x=>Buffer.from(x).reverse(),decryptString:x=>x.reverse().toString()},
- listen:(receive,ok)=>{send=receive;ready=ok;return ()=>stop++},now:()=>clock,copy:s=>copy=s,notify(){}}
+ listen:(receive,ok,fail,names)=>{blocked=names;send=receive;ready=ok;return ()=>stop++},now:()=>clock,copy:s=>copy=s,notify(){}}
 let h=create(options)
 const run=(op='list',id)=>h.run(op,id)
 assert.equal(run().status,'off')
@@ -54,6 +55,25 @@ assert.equal(run().rows[0].text,'iVBORw0KGgo0')
 assert.equal(run('clear').rows.length,1)
 run('erase');run('off');h.close()
 console.log('PASS path-only references, image retention cap and favorite protection')
+h=create(options)
+assert.equal(run('exclude','Chrome.EXE;chrome,msedge.exe\n测试程序.exe').status,'off')
+assert.deepEqual(run().excluded,['chrome','msedge','测试程序'])
+assert.throws(()=>run('exclude','C:/x.exe'))
+assert.throws(()=>run('exclude','*.exe'))
+assert.throws(()=>run('exclude',Array.from({length:33},(_,i)=>'app'+i).join(';')))
+h.close();h=create(options)
+run('on');ready()
+assert.deepEqual(blocked,['chrome','msedge','测试程序'])
+const prior=send
+run('exclude','another.exe');ready()
+prior('stale data')
+assert.equal(run().rows.length,0)
+assert.deepEqual(blocked,['another'])
+run('paused');run('exclude','')
+assert.equal(run().status,'paused')
+assert.deepEqual(run().excluded,[])
+run('off');h.close()
+console.log('PASS encrypted exclusion preferences, reload, reject paths, restart monitor and ignore old events')
 if(process.platform==='win32'){
  const source=path.join(base,'Station.cs'),exe=path.join(base,'Station.exe')
  fs.writeFileSync(source,`using System;
@@ -93,7 +113,7 @@ class Station{
  [DllImport("user32",SetLastError=true)] static extern bool SetThreadDesktop(IntPtr h);
  [STAThread] static int Main(){
    int result=Formats();if(result!=0)return result;
-   if(!ClipWatch.Blocked("KeePassXC")||!ClipWatch.Blocked("1Password")||ClipWatch.Blocked("notepad"))return 6;
+   if(!ClipWatch.Blocked("ChRoMe")||ClipWatch.Blocked("chromedriver")||!ClipWatch.Blocked("KeePassXC")||!ClipWatch.Blocked("1Password")||ClipWatch.Blocked("notepad"))return 6;
    foreach(string name in new[]{"ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard"})
      if(!ClipWatch.ProtectedFormat(s=>s==name))return 7;
    if(Environment.GetEnvironmentVariable("PANE_PRIVATE_STATION_TEST")!="1")return 0;
@@ -119,7 +139,7 @@ class Station{
 }`)
  const csc=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
  execFileSync(csc,['/nologo','/main:Station','/out:'+exe,source,path.resolve('desktop/ClipWatch.cs')],{windowsHide:true})
- execFileSync(exe,[],{windowsHide:true,timeout:10000})
+ execFileSync(exe,[],{windowsHide:true,timeout:10000,env:{...process.env,PANE_CLIP_EXCLUDED:'chrome;msedge'}})
  console.log('PASS Windows DROPFILES, RGB, truncated DIB, source and exclusion policy')
  if(process.env.PANE_PRIVATE_STATION_TEST==='1')console.log('PASS private window station')
 }

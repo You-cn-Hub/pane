@@ -2,8 +2,20 @@
 const path=require('node:path'),fs=require('node:fs'),{DatabaseSync}=require('node:sqlite')
 const {spawn}=require('node:child_process'),{createInterface}=require('node:readline')
 const {createHash}=require('node:crypto')
-function watch(receive,ready,fail){
- const child=spawn(path.join(__dirname,'ClipWatch.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+function parseNames(value){
+ if(typeof value!=='string'||value.length>2048)throw Error('names')
+ const names=new Set()
+ for(const entry of value.split(/[;\r\n,，；]/)){
+   const name=entry.trim().replace(/\.exe$/i,'').toLowerCase()
+   if(!entry.trim())continue
+   if(/\.exe$/i.test(name)||!/^[\p{L}\p{N}_. ()+-]{1,80}$/u.test(name)||/^[ .]|[ .]$/.test(name))throw Error('name')
+   names.add(name)
+ }
+ if(names.size>32)throw Error('limit')
+ return [...names]
+}
+function watch(receive,ready,fail,excluded){
+ const child=spawn(path.join(__dirname,'ClipWatch.exe'),[],{windowsHide:true,env:{...process.env,PANE_CLIP_EXCLUDED:excluded.join(';')},stdio:['pipe','pipe','ignore']})
  child.stdin.on('error',()=>{})
  const timer=setTimeout(()=>{child.kill();fail()},8000)
  child.once('error',stop)
@@ -35,7 +47,7 @@ function decode(raw){
 function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
  const dir=path.join(base,'Pane','History')
  const file=path.join(dir,createHash('sha256').update(profile.toLowerCase()).digest('hex')+'.db')
- let db,stop,generation=0,status='off',timer
+ let excluded=[],db,stop,generation=0,status='off',timer
  function init(){
    if(db)return
    if(!storage.isEncryptionAvailable())throw Error('encryption unavailable')
@@ -49,6 +61,9 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    try{
      handle.exec("PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER,star INTEGER DEFAULT 0,data BLOB); CREATE TABLE IF NOT EXISTS prefs(id INTEGER PRIMARY KEY,mode TEXT)")
      if(!handle.prepare("PRAGMA table_info(clips)").all().some(c=>c.name==='kind'))handle.exec("ALTER TABLE clips ADD COLUMN kind TEXT DEFAULT 'text'")
+     handle.exec('CREATE TABLE IF NOT EXISTS exclusions(id INTEGER PRIMARY KEY,data BLOB)')
+     const saved=handle.prepare('SELECT data FROM exclusions WHERE id=1').get()
+     if(saved)excluded=parseNames(reveal(saved))
      db=handle
    }catch(e){handle.close();throw e}
    prune()
@@ -85,7 +100,7 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    halt()
    const key=generation
    status='starting'
-   stop=listen(s=>{if(key===generation)capture(s)},()=>{if(key===generation){status='on';notify()}},()=>{if(key===generation)fault()})
+   stop=listen(s=>{if(key===generation)capture(s)},()=>{if(key===generation){status='on';notify()}},()=>{if(key===generation)fault()},excluded)
  }
  try{
    if(fs.existsSync(file)){
@@ -96,6 +111,14 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    }
  }catch{fault()}
  function run(op,id){
+   if(op==='exclude'){
+     const next=parseNames(id)
+     init()
+     const encrypted=storage.encryptString(next.join(';')||';')
+     db.prepare('INSERT OR REPLACE INTO exclusions VALUES(1,?)').run(encrypted)
+     excluded=next
+     if(status==='on'||status==='starting')start()
+   }
    if(['on','paused','off'].includes(op)){
      halt()
      status='off'
@@ -122,7 +145,7 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
      }
    }
    const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>({id:r.id,kind:r.kind,star:!!r.star,t:r.t,text:reveal(r)})):[]
-   return {status,rows}
+   return {status,rows,excluded:excluded.slice()}
  }
  return {run,close(){halt();clearInterval(timer);db?.close();db=null}}
 }

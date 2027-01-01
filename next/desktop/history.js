@@ -3,7 +3,7 @@
  const el=id=>document.getElementById('clip'+id)
  if(location.hash){el('Open').hidden=true;return}
  const box=el('Box'),api=window.pane
- let rows=[],status='off',revision=0
+ let dirty=false,rows=[],status='off',revision=0
  const hint=msg=>{el('Hint').textContent=msg}
  function draw(){
    const query=el('Query').value.trim().toLowerCase()
@@ -47,6 +47,7 @@
    try{
      const data=await api.history(op,id)
      if(!box.open||revision!==key)return
+     if(!dirty)el('Exclude').value=data.excluded.map(n=>n+'.exe').join('\n')
      rows=data.rows;status=data.status
      el('Status').textContent={on:'记录中',starting:'正在启动',off:'已关闭',paused:'已暂停',error:'记录失败'}[status]
      el('Toggle').textContent={on:'暂停',starting:'暂停',off:'开启',paused:'继续',error:'重试'}[status]
@@ -60,13 +61,26 @@
    box.showModal()
    run()
  }
+ el('Exclude').oninput=()=>{dirty=true;el('Saved').textContent='尚未保存'}
+ el('Save').onclick=async()=>{
+   const value=el('Exclude').value
+   el('Save').disabled=true
+   try{
+     await api.history('exclude',value)
+     if(!box.open||value!==el('Exclude').value)return
+     dirty=false
+     el('Saved').textContent='已保存'
+     await run()
+   }catch{el('Saved').textContent='保存失败，请检查名称和数量'}
+   finally{el('Save').disabled=false}
+ }
  el('Query').oninput=draw
  el('Close').onclick=()=>box.close()
  el('Toggle').onclick=()=>run(['on','starting'].includes(status)?'paused':'on')
  el('Off').onclick=()=>run('off')
  el('Clear').onclick=()=>{if(confirm('清空所有未收藏记录？'))run('clear')}
  el('Erase').onclick=()=>{if(confirm('清空包括收藏在内的所有历史？无法撤销。'))run('erase')}
- box.onclose=()=>{revision++;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
+ box.onclose=()=>{revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
  api.historyChanged(()=>{if(box.open)run()})
  setInterval(()=>{if(box.open)run()},60000)
 })()

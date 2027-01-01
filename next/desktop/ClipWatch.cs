@@ -21,10 +21,13 @@ class ClipWatch : NativeWindow {
  [DllImport("kernel32")] static extern bool GlobalUnlock(IntPtr h);
  static readonly string[] sensitive={"keepass","bitwarden","1password","dashlane","lastpass","roboform","enpass","protonpass","nordpass","keeper","password","authenticator","passbolt","strongbox","pane-next","credentialui","windows.security","lockapp","logonui","mstsc","rdpclip"};
  static readonly string[] flags={"ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Clipboard Viewer Ignore","Clipboard History Ignore","KeePass2020","ClipboardIgnore","Password Manager"};
+ static readonly string[] excluded=(Environment.GetEnvironmentVariable("PANE_CLIP_EXCLUDED")??"").Split(';');
  uint last;
  internal static bool Blocked(string name){
+   if(String.IsNullOrWhiteSpace(name))return true;
+   foreach(string item in excluded)if(String.Equals(name,item,StringComparison.OrdinalIgnoreCase))return true;
    foreach(string item in sensitive)if(name.ToLowerInvariant().Contains(item))return true;
-   return String.IsNullOrWhiteSpace(name);
+   return false;
  }
  internal static bool ProtectedFormat(Func<string,bool> present){
    foreach(string flag in flags)if(present(flag))return true;
