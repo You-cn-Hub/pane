@@ -105,7 +105,7 @@ const paneQuota=(()=>{
    const d=new Date(now)
    const days=(due-Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()))/86400000
    const status=days<0?'日期已过，扣款未知':days===0?'今天续费':days===1?'明天续费':days+' 天后续费'
-   return {text:price+' · 手填 '+date+'（'+status+'）',soon:days>=0&&days<=7}
+   return {text:price+' · 手填 '+date+'（'+status+'）',soon:days>=0&&days<=7,days}
  }
  function reschedule(records,item,date,now=Date.now()){
    const matches=records.filter(r=>r.id===item.id)
@@ -118,6 +118,13 @@ const paneQuota=(()=>{
    const next={...item,time:now,rows:[{...row,period:updated.rows[0].period}]}
    if(conflicts(next,records)==='duplicate')throw Error('同一范围已有相同记录')
    return records.map(r=>r.id===item.id?next:r)
+ }
+ function category(item,now=Date.now()){
+   if(item.reset)return 'windows'
+   const due=renewal(item,now)
+   if(!due)return 'api'
+   if(due.soon)return 'soon'
+   return due.days===undefined?'unknown':due.days<0?'past':'later'
  }
  function windowLabel(item,now=Date.now()){
    return item.reset?(now>=item.reset?' · 已过重置时间，当前未知':' · 手填剩余 '+item.remaining+'%'):''
@@ -135,9 +142,22 @@ const paneQuota=(()=>{
      return [item.title+' · '+item.scope,item.source,'记录于 '+new Date(item.time).toLocaleString(),
        ...item.rows.map((r,i)=>(i+1)+'. '+r.value+'\n'+r.period)].join('\n')
    }
-   const counters=new Map()
+   const counters=new Map(),filter=$('costFilter')
+   function filterList(){
+     let visible=0
+     const now=Date.now()
+     for(const [label,item] of counters){
+       const hide=filter.value!=='all'&&category(item,now)!==filter.value
+       label.parentElement.hidden=hide
+       if(!hide)visible++
+     }
+     const line='显示 '+visible+' / '+counters.size+' 条'
+     if($('costCount').textContent!==line)$('costCount').textContent=line
+   }
+   filter.onchange=filterList
    function tick(){
-     for(const [node,item] of counters)updateLabel(node,item)
+     for(const [node,item] of counters)if(item.reset||item.source==='手动记录')updateLabel(node,item)
+     filterList()
    }
    function updateLabel(node,item){
      const due=renewal(item)
@@ -152,7 +172,7 @@ const paneQuota=(()=>{
        for(const item of read()){
          const block=document.createElement('details'),label=document.createElement('summary')
          updateLabel(label,item)
-         if(item.reset||item.title.startsWith('订阅 · '))counters.set(label,item)
+         counters.set(label,item)
          const detail=document.createElement('pre'),remove=document.createElement('button')
          detail.textContent=describe(item)
          remove.textContent='移除此记录'
@@ -186,6 +206,7 @@ const paneQuota=(()=>{
          }
          block.append(remove);list.append(block)
        }
+       filterList()
        if(!list.children.length)list.textContent='暂无本地记录'
      }catch{out.textContent='无法读取本地记录'}
    }
@@ -247,7 +268,7 @@ const paneQuota=(()=>{
      render()
      out.textContent='其他窗口已更新账目，请重新预览后再保存'
    })
-   return {open:render,tick,close(){counters.clear();clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
+   return {open:render,tick,close(){filter.value='all';$('costCount').textContent='';counters.clear();clear();$('costForm').reset();$('costForm').parentElement.open=false;list.replaceChildren()}}
  }
  function attach($,api){
    const costs=$('costForm')?.reset?ledger($):null
@@ -319,7 +340,7 @@ const paneQuota=(()=>{
    $('quotaClose').onclick=()=>box.close()
    box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {reschedule,view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
+ return {category,reschedule,view,attach,importPage,conflicts,renewal,manual,allowance,windowLabel}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)

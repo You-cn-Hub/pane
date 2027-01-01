@@ -226,6 +226,11 @@
 <p class="line"><button class="solid" id="quotaStart">连接 Codex CLI</button><button id="quotaStop" hidden>断开</button></p>
 <div>剩余 ≤ 10%（5 小时）或 ≤ 25%（每周）分别提示。与 API 费用和 token 统计分开。</div>
 <h3>订阅与 API 记录</h3>
+<label>账目筛选 <select id="costFilter">
+<option value="all">全部记录</option><option value="soon">今天至七天内续费</option>
+<option value="past">续费日已过，扣款未知</option><option value="unknown">续费日未知</option>
+<option value="windows">手填额度</option><option value="api">API 明细</option>
+</select></label><p id="costCount" role="status"></p>
 <div id="costList"></div>
 <details><summary>添加订阅或导入 API 明细</summary>
 <form id="costForm" autocomplete="off">

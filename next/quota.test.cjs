@@ -231,3 +231,13 @@ run().catch(e=>{console.error(e);process.exitCode=1})
  assert.throws(()=>reschedule([old,{...next,id:'two'}],old,'2032-02-29'))
  console.log('PASS subscription renewal edit, invalid dates, stale original and duplicates')
 }
+{
+ const {category}=require('./desktop/quota.js')
+ assert.equal(category(due,new Date(2028,1,23)),'soon')
+ assert.equal(category(due,new Date(2028,1,22)),'later')
+ assert.equal(category(due,new Date(2028,2,2)),'past')
+ assert.equal(category(plan('')),'unknown')
+ assert.equal(category(imported),'api')
+ assert.equal(category({reset:123}),'windows')
+ console.log('PASS ledger filters distinguish seven-day boundary, elapsed, unknown, usage and API')
+}
