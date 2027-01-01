@@ -1,16 +1,20 @@
-const {randomUUID}=require('node:crypto')
+const {randomUUID,createHash}=require('node:crypto')
 const {session}=require('./a2a.cjs')
 const slot=s=>s==='A'||s==='B'
 const other=s=>s==='A'?'B':'A'
 function relay(options={}){
  const agents={A:session({...options,remember:true}),B:session({...options,remember:true})}
  const cards={},replies=new Map()
+ const recent=new Set()
+ let repeat=null
  let active=null
  return async function dispatch(action,input,emit=()=>{}){
    if(action==='disconnect'){
      if(active)active.stopped=true
      active=null
      replies.clear()
+     recent.clear()
+     repeat=null
      for(const key of ['A','B']){
        delete cards[key]
        agents[key]('disconnect')
@@ -49,6 +53,17 @@ function relay(options={}){
        const tasks=order.map(k=>input.tasks?.[k])
        if(input.confirmed!==true||order.some(k=>!cards[k]||cards[k].endpoint!==input.endpoints?.[k])||
           tasks.some(t=>typeof t!=='string'||!t.trim()||t.length>4000))return {status:'请核对两个端点和各自的任务'}
+       const fingerprint=createHash('sha256').update(JSON.stringify(['A','B'].map(k=>[cards[k].endpoint,input.tasks[k]]))).digest('hex')
+       const previous=repeat
+       repeat=null
+       if(recent.has(fingerprint)&&(!previous||previous.key!==fingerprint||previous.target!==input.target||
+          input.repeat!==previous.id||performance.now()>previous.until)){
+         repeat={key:fingerprint,target:input.target,id:randomUUID(),until:performance.now()+60000}
+         return {repeat:repeat.id,status:'本次连接已尝试派发这两项。未重复发送，请先核对两端状态。'}
+       }
+       recent.delete(fingerprint)
+       recent.add(fingerprint)
+       if(recent.size>30)recent.delete(recent.values().next().value)
        const route=randomUUID()
        const results=[]
        job.report={route,results}

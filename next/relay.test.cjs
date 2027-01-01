@@ -121,14 +121,24 @@ async function run(){
    assert(!JSON.stringify(report).match(/context-|SECRET/))
    console.log('PASS dispatch distinguishes local route, direct replies and remote task identity')
    assert(report.route&&log.every(e=>e.route===report.route))
-   const interrupted=await use('divide',pair,e=>{if(e.kind==='分工结果')use('stop')})
+   const challenge=await use('divide',{...pair,target:'A'})
+   assert(challenge.repeat)
+   const retry=await use('divide',{...pair,repeat:challenge.repeat})
+   assert(retry.repeat)
+   assert.equal(messages.length,initial+2)
+   const interrupted=await use('divide',{...pair,repeat:retry.repeat},e=>{if(e.kind==='分工结果')use('stop')})
    assert.equal(interrupted.results.length,1)
    assert.equal(messages.length,initial+3)
+   assert((await use('divide',{...pair,repeat:retry.repeat})).repeat)
+   assert.equal(messages.length,initial+3)
+   console.log('PASS duplicate dispatch guard binds order, consumes confirmation and refuses replay')
    mode='error'
+   pair.tasks.A='different task'
    const failed=await use('divide',pair)
    assert.equal(failed.results.length,1)
    assert.equal(messages.length,initial+4)
    console.log('PASS independent tasks, private contexts, route identity, reversed order, abort and failure boundary')
+   pair.tasks.B='different retry'
    mode='waitA'
    let stopping
    const partial=await use('divide',pair,e=>{

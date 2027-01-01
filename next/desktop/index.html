@@ -204,6 +204,7 @@
 <label id="toA">A</label><textarea id="taskA" aria-labelledby="toA" maxlength="4000" placeholder="只发给 A 的任务"></textarea>
 <label id="toB">B</label><textarea id="taskB" aria-labelledby="toB" maxlength="4000" placeholder="只发给 B 的任务"></textarea>
 <label><input id="logDispatch" type="checkbox">仅记录本次派单编号、开始时间、顺序和状态到本机，最多 30 条。不存正文、地址或远端编号。</label>
+<label id="repeatLine" hidden><input id="repeatTasks" type="checkbox">已核对两端状态，仍重发两项，可能重复执行或收费（60 秒内有效）</label>
 <label><input id="approveTasks" type="checkbox">核对两份正文和地址，同意各发一次</label>
 <button class="solid" id="divideSend" disabled>按顺序派单</button><button id="divideStop" hidden>停止派单</button>
 <pre id="divisionReport" role="status"></pre></details>

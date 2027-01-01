@@ -8,7 +8,7 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
- let book=[],record=null
+ let book=[],record=null,repeat=null
  function history(){
    const out=$('dispatchRows')
    try{
@@ -77,7 +77,9 @@
    $('eraseDispatch').disabled=$('logDispatch').disabled=busy
    $('leader').disabled=$('approveTasks').disabled=busy
    $('divideStop').hidden=!busy||actionInFlight!=='divide'
-   $('divideSend').disabled=busy||!pair||!$('approveTasks').checked||!$('taskA').value.trim()||!$('taskB').value.trim()
+   $('repeatLine').hidden=!repeat
+   $('repeatTasks').disabled=busy
+   $('divideSend').disabled=busy||(!!repeat&&!$('repeatTasks').checked)||!pair||!$('approveTasks').checked||!$('taskA').value.trim()||!$('taskB').value.trim()
    source.disabled=busy||!pair
    target.disabled=busy||!!selected
    rounds.disabled=busy||!pair
@@ -103,11 +105,12 @@
  $('cardJson').oninput=$('cardSlot').onchange=checkCard
  function changed(){
    checkCard()
-   $('approveTasks').checked=trust.checked=share.checked=false
+   $('repeatTasks').checked=$('approveTasks').checked=trust.checked=share.checked=false
    controls()
  }
  function reset(){
    $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
+   repeat=null
    record=null
    $('dispatchHistory').open=$('logDispatch').checked=false
    $('dispatchHint').textContent=$('dispatchRows').textContent=''
@@ -175,6 +178,11 @@
    try{
      const result=await api.agent(action,value,id)
      if(!box.open||id!==token)return
+     if(action==='divide'&&result.repeat){
+       repeat=result.repeat
+       status.textContent=$('dispatchHint').textContent=result.status
+       return
+     }
      if(action==='stop'&&actionInFlight==='divide'&&!result.route)$('divisionReport').textContent+='\n停止后续派单 · '+result.status
      if(action==='divide'||(action==='stop'&&result.route))$('divisionReport').textContent=[
        result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+(r.task?'远端任务 '+r.task:'未返回任务编号')+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
@@ -245,7 +253,8 @@
    status.textContent=actionInFlight==='discover'?'正在停止发现…':'正在停止后续发送，尚未确认远端取消…'
    run('stop',null).finally(()=>{stop.disabled=false})
  }
- $('taskA').oninput=$('taskB').oninput=$('leader').onchange=changed
+ $('taskA').oninput=$('taskB').oninput=$('leader').onchange=()=>{repeat=null;changed()}
+ $('repeatTasks').onchange=controls
  $('approveTasks').onchange=controls
  $('divideStop').onclick=()=>stop.click()
  $('divideSend').onclick=()=>{
@@ -253,8 +262,9 @@
    record=$('logDispatch').checked?{first:$('leader').value,time:Date.now(),pending:slots.map(to=>({to}))}:null
    $('logDispatch').checked=false
    $('dispatchHint').textContent=''
-   $('divisionReport').textContent='正在派单…'
-   run('divide',{target:$('leader').value,confirmed:$('approveTasks').checked,
+   const approvedRepeat=repeat
+   repeat=null
+   run('divide',{repeat:approvedRepeat,target:$('leader').value,confirmed:$('approveTasks').checked,
      endpoints:{A:cards.A.endpoint,B:cards.B.endpoint},tasks:{A:$('taskA').value,B:$('taskB').value}})
  }
  $('agentReset').onclick=reset
