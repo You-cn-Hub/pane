@@ -162,10 +162,13 @@ module.exports=function vault(){
    contents.clear()
    return {indexed:next.size,reused,skipped,listing:listing.commit()}
  }
- function clear(store,expected){
+ function discard(){
    cancel(true)
    filters.clear()
+ }
+ function clear(store,expected){
    store.clear(expected)
+   discard()
  }
  // Parallelize only metadata. Body reads and budget accounting stay in directory order.
  async function* candidates(token){
@@ -220,5 +223,5 @@ module.exports=function vault(){
    contents=next
    return {matches,skipped,reused,excluded,indexed:filters.size}
  }
- return {pause,progress,build,clear,scan,resolve,refresh,search,cancel,checked}
+ return {pause,progress,build,clear,discard,scan,resolve,refresh,search,cancel,checked}
 }

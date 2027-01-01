@@ -296,15 +296,19 @@ async function handle(event,msg,notify=()=>{},child){
    const store=require('./note-index.cjs').store(app.getPath('userData'),require('electron').safeStorage)
    indexing=true
    const sender=event.sender
-   const stop=()=>vault.cancel(true)
+   let invalid=false
+   const stop=()=>{invalid=true;vault.cancel(true)}
    const events=['destroyed','render-process-gone','did-start-navigation']
    for(const name of events)sender.once(name,stop)
    try{
      if(op==='clearIndex'){
        const expected=store.snapshot()
-       const answer=await dialog.showMessageBox(parent,{type:'question',message:'删除此配置的本地笔记索引？',detail:'仅删除磁盘摘要并清空本窗口缓存。不改动笔记。',buttons:['取消','清除索引'],defaultId:0,cancelId:0})
-       if(answer.response!==1)return {canceled:true}
+       const answer=await dialog.showMessageBox(parent,{type:'question',message:'删除此配置的本地笔记索引？',detail:'删除本地磁盘摘要，停止此配置各窗口正在进行的正文搜索并清空正文缓存。保留笔记、文件名列表和草稿。',buttons:['取消','清除索引'],defaultId:0,cancelId:0})
+       if(answer.response!==1||invalid||parent.isDestroyed()||!event.senderFrame||event.senderFrame.detached)return {canceled:true}
        vault.clear(store,expected)
+       for(const peer of [mainVault,...floats.entries().map(entry=>entry.vault)]){
+         if(peer&&peer!==vault)peer.discard()
+       }
        return {cleared:true}
      }
      return await vault.build(store,async root=>{

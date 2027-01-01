@@ -395,7 +395,7 @@ $('clearIndex').onclick=async()=>{
  setNoteBusy(true)
  try{
    const result=await api.clearIndex()
-   $('noteStatus').textContent=result.cleared?'已清除本地索引，仍可按需搜索':'未清除'
+   $('noteStatus').textContent=result.cleared?'已清除本地索引和各窗口正文缓存，仍可按需搜索':'未清除'
  }catch(e){$('noteStatus').textContent=e.message}
  finally{setNoteBusy(false)}
 }
