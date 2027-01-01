@@ -11,7 +11,7 @@
  --inset:inset 0 .06rem .14rem var(--j-line),0 .06rem var(--j-rim);
  --symbol:"Segoe Fluent Icons","Segoe MDL2 Assets";
  --pad:calc(var(--j-step) * .5);
- color:var(--j-ink);color-scheme:light;overflow:hidden
+ color:var(--j-ink);color-scheme:inherit;overflow:hidden
 }
 #inbox[open],#inboxFeed{display:flex;flex-direction:column;gap:var(--j-step)}
 #inbox.fromDock{

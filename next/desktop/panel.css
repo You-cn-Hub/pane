@@ -20,15 +20,15 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;color:var(--j-ink);font:var(--p-font)/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:hidden}
-body,main{color-scheme:light}
+body,main{color-scheme:inherit}
 main,#workspace{display:flex;flex-direction:column;gap:var(--p-gap);min-height:0}
 main{
  height:100vh;position:relative;isolation:isolate;
  padding:var(--p-pad);overflow:clip;border-radius:var(--p-radius);
  background:var(--j-sheen),
-   linear-gradient(color-mix(in srgb,var(--j-snow) var(--pane-frost,14%),transparent) 0 100%),
-   color-mix(in srgb,var(--j-snow) var(--pane-fill,24%),transparent);
- backdrop-filter:blur(var(--pane-softness,0px));
+   linear-gradient(color-mix(in srgb,var(--j-snow) var(--separate-frost,var(--pane-frost,14%)),transparent) 0 100%),
+   color-mix(in srgb,var(--j-snow) var(--separate-fill,var(--pane-fill,24%)),transparent);
+ backdrop-filter:blur(var(--separate-softness,var(--pane-softness,0px)));
  border:thin solid var(--j-rim);box-shadow:var(--j-edge),inset 0 0 0 .26rem var(--j-glint);
 }
 main::before{
@@ -126,7 +126,7 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
  @keyframes settle{from{scale:.92}}
 }
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){
- main{background:Canvas;color:CanvasText;box-shadow:none}
+ main{background:Canvas;color:CanvasText;box-shadow:none;backdrop-filter:none}
 }
 
 .application:before{display:none}

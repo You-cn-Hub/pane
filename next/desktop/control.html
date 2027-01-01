@@ -11,6 +11,13 @@
 <main>
 <header><div><h1 id="heading">外观</h1><p id="subtitle"></p></div><button id="reload">重新载入</button></header>
 <article id="look">
+<div class="group">
+<label>配色（立即生效）<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label>Pane 与 Dock 共用玻璃设置<input id="linked" type="checkbox" checked></label>
+<label hidden id="paneAlphaLine">Pane 透明度<input type="range" min="0" max="100" id="paneAlpha"><output></output></label>
+<label hidden id="paneBlurLine">Pane 磨砂强度<input type="range" min="0" max="100" id="paneBlur"><output></output></label>
+</div>
+<p>配色和 Pane 独立参数即时保存在本机，不包含在配置 JSON 中。</p>
 <div id="scene" role="img" aria-label="果冻玻璃预览">
 <svg viewBox="0 0 700 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
 <linearGradient id="sky" x2=".9" y2="1"><stop class="skyTop"/><stop offset=".72" class="skyMid"/><stop offset="1" class="skyBase"/></linearGradient>
@@ -29,7 +36,7 @@
 <label>透明度<input type="range" id="alpha" min="0" max="100"><output for="alpha"></output></label>
 <label>磨砂强度<input type="range" id="blur" min="0" max="100"><output for="blur"></output></label>
 </div>
-<p>保存后，Pane 和 Dock 会同步更新。</p>
+<p>保存后更新 Dock。开启共用时 Pane 同步更新。</p>
 </article>
 <article id="dock" hidden>
 <h2>尺寸与位置</h2><div class="group">

@@ -99,6 +99,16 @@ function library(home,shell){
  }
  const find=db.prepare('SELECT * FROM apps WHERE source=?')
  return {
+ appearance(value){
+   db.exec('CREATE TABLE IF NOT EXISTS pane_appearance(id INTEGER PRIMARY KEY CHECK(id=1),theme TEXT,alpha INTEGER,blur INTEGER)')
+   if(value!==undefined){
+     const percent=n=>Number.isInteger(n)&&n>=0&&n<=100
+     if(!['system','light','dark'].includes(value?.theme)||
+       !(value.alpha===null&&value.blur===null||percent(value.alpha)&&percent(value.blur)))throw Error('外观参数无效')
+     db.prepare('INSERT OR REPLACE INTO pane_appearance VALUES(1,?,?,?)').run(value.theme,value.alpha,value.blur)
+   }
+   return db.prepare('SELECT theme,alpha,blur FROM pane_appearance WHERE id=1').get()||{theme:'light',alpha:null,blur:null}
+ },
  list,move,groups,saveGroup,web:require('./bookmarks.cjs').library(db),guide:guide.create(db,isNew),sidebar:require('./sidebar.cjs').storage(db),hotkey:require('./hotkey.cjs').storage(db),
  approveLaunch(row){
    const update=db.prepare('UPDATE apps SET review=0 WHERE id=? AND review=1 AND source=? AND exe=? AND args=? AND cwd IS ?')

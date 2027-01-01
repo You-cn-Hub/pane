@@ -106,6 +106,11 @@ async function run(){
    console.log('PASS IPC launch, mixed drop, overlap, dedup, changed arguments, deleted group and direct EXE')
  }
  let db=library(root,shell)
+ assert.equal(db.appearance().theme,'light')
+ assert.throws(()=>db.appearance({theme:'dark',alpha:120,blur:5}))
+ assert.throws(()=>db.appearance({theme:'invalid',alpha:null,blur:null}))
+ db.appearance({theme:'dark',alpha:0,blur:100})
+ assert.equal(db.appearance().alpha,0)
  {
    const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'Pane Repair '))
    let args='v1',target=exe
@@ -231,6 +236,10 @@ async function run(){
  assert.throws(()=>db.saveGroup(0,'设计',[]))
  assert.throws(()=>db.saveGroup(g,'错误',[999999]))
  db.close();db=library(root,shell)
+ assert.equal(db.appearance().theme,'dark')
+ assert.equal(db.appearance().blur,100)
+ db.appearance({theme:'system',alpha:null,blur:null})
+ console.log('PASS independent Pane glass, theme validation and restart')
  assert.equal(db.groups()[0].name,'设计')
  assert.equal(db.groups()[0].ids.length,2)
  db.saveGroup(g,'绘图',[last.id])

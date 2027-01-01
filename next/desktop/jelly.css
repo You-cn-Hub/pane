@@ -45,6 +45,19 @@
    @keyframes picker-in{from{opacity:.56;transform:scale(.96,.88)}}
  }
 }
+:root{color-scheme:light}
+@media(prefers-color-scheme:dark){
+ :root{
+   color-scheme:dark;
+   --p-warn:#ff9aa0;--j-ink:#f2f5fa;--j-muted:#c3cfdb;--j-action:#c2deff;--j-snow:#121a24;
+   --j-rim:rgb(92 113 136 / .65);--j-wash:rgb(31 44 60 / .72);
+   --j-line:rgb(181 203 224 / .24);--j-glint:rgb(126 159 200 / .14);
+   --j-ghost:rgb(220 236 255 / .12);--j-float:rgb(24 34 47 / .97);
+   --j-text-halo:0 1px 2px #08111b,0 0 .42em #08111b;
+   --j-shadow:0 .48rem 1.3rem rgb(0 0 0 / .3)
+ }
+}
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){
  :root{--j-menu:Canvas;--j-float:Canvas}
+ body.open,#dock #deck:after,#dock #dockGroups{backdrop-filter:none;background:Canvas;box-shadow:none}
 }

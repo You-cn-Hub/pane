@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const pages=[
- ['look','外观','果冻玻璃 · 调整 Pane 和 Dock 的通透程度。','M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 3v18 M15 7v10 M18 10v4','果冻玻璃 透明 模糊 磨砂 主题'],
+ ['look','外观','果冻玻璃 · 调整 Pane 和 Dock 的通透程度。','M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 3v18 M15 7v10 M18 10v4','果冻玻璃 透明 模糊 磨砂 主题 深色 浅色 跟随系统 配色'],
  ['dock','Dock','调整程序坞的图标、滚动和自动隐藏。','M3 6h18v12H3z M7 10v4 M12 10v4 M17 10v4','程序坞 图标 大小 惯性 滚动 自动隐藏'],
  ['pane','Pane','调整侧栏收起后的线段与唤起方式。','M3 4h18v16H3z M14 4v16 M17 9v6','侧栏 线段 悬浮 吸附 快捷键 收起 延迟'],
  ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI Codex'],
@@ -121,6 +121,23 @@ $('setHotkey').onclick=async()=>{
  }
  showBinding(state.binding)
 }
+function opticsUI(prefs){
+ const linked=prefs?.alpha==null
+ $('theme').value=prefs?.theme||'light'
+ $('linked').checked=linked
+ $('paneAlphaLine').hidden=$('paneBlurLine').hidden=linked
+ $('paneAlpha').value=linked?$('alpha').value:100-prefs.alpha
+ $('paneBlur').value=linked?$('blur').value:prefs.blur
+ for(const id of ['paneAlpha','paneBlur'])$(id).oninput()
+}
+for(const id of ['paneAlpha','paneBlur'])$(id).oninput=()=>{$(id).nextElementSibling.textContent=$(id).value+'%'}
+for(const id of ['theme','linked','paneAlpha','paneBlur'])$(id).onchange=async()=>{
+ if(!state)return
+ const linked=$('linked').checked
+ const result=await send('optics',{theme:$('theme').value,alpha:linked?null:100-Number($('paneAlpha').value),blur:linked?null:Number($('paneBlur').value)})
+ if(result){state.optics=result;status(dirty?'配色已保存，其他更改尚未保存':'外观已保存')}
+ opticsUI(state.optics)
+}
 function populate(s,msg){
  resetReview();$('undoTune').hidden=true
  state=s;dirty=false;window.control.editing(false)
@@ -129,6 +146,7 @@ function populate(s,msg){
    if(numeric.includes(k))$(k).value=v
    if(toggles.includes(k))$(k).checked=v
  }
+ opticsUI(s.optics)
  showBinding(s.binding,s.shortcut)
  $('release').textContent='Pane Next · '+s.release
  $('preview').hidden=true;raw=''
@@ -467,7 +485,7 @@ function tunePrompt(){
    '结合我的偏好询问是否常用全屏、是否误触、深浅背景和文字清晰度、图标与滚动手感、侧栏收起和唤起。回答已经明确的就跳过。未涉及的设置保留原值。若我说直接生成，就结束提问。',
    '问答结束后说明取舍，只给一个可复制的 JSON 代码块。沿用下面的全部字段及层级，不加说明字段、命令、目录、授权或注释。检查每个值满足规则。提醒我复制代码块内容，回到设置终端 → AI 辅助配置 → 粘贴 → 预览差异 → 应用配置。',
    'mode 固定为 glass。delay 为拖入文件展开延迟 160、320 或 500 毫秒。edge.size 为 32 短、40 标准、48 长。edge.auto 为侧栏自动收起，edge.snap 为贴边吸附，均为布尔值。',
-   'Pane 与 Dock 使用果冻玻璃，dock.skin 和 dock.dark 均固定为 crystal。size 为 32 到 60 的偶数。alpha 为不透明度 0 到 100，数值越大越实。blur 为磨砂强度 0 到 100。两项同时作用于 Pane 和 Dock。',
+   'Pane 与 Dock 使用果冻玻璃，dock.skin 和 dock.dark 均固定为 crystal。size 为 32 到 60 的偶数。alpha 为不透明度 0 到 100，数值越大越实。blur 为磨砂强度 0 到 100。两项作用于 Dock，共用时同步到 Pane。',
    'dock.speed 为 50 到 200，步长 10。inertia 为 0 到 100，步长 5。auto 为 Dock 自动隐藏，snap 为滚动后图标对齐，均为布尔值。所有数值为整数。',
    '当前配置',JSON.stringify({mode,delay,edge,dock})
  ].join('\n')

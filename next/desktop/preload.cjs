@@ -1,4 +1,10 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
+ipcRenderer.on('pane-optics',(_,prefs)=>{
+ const style=document.documentElement.style
+ style.setProperty('--separate-fill',prefs.alpha===null?'':prefs.alpha+'%')
+ style.setProperty('--separate-frost',prefs.blur===null?'':prefs.blur*.3+'%')
+ style.setProperty('--separate-softness',prefs.blur===null?'':prefs.blur*.32+'px')
+})
 // Keep clipboard access in the isolated preload. No renderer-callable read method.
 window.addEventListener('DOMContentLoaded',()=>{
  const dialog=document.getElementById('noteBox')

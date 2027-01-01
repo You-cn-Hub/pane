@@ -6,6 +6,15 @@ const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
 let services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+let optics
+function appearance(value){
+ if(value!==undefined||!optics){
+   optics=apps.appearance(value)
+   require('electron').nativeTheme.themeSource=optics.theme
+   if(win)both('pane-optics',optics)
+ }
+ return optics
+}
 let noticeUntil=0
 let barWin,barReady,barShape,transparent=false,studio=false,watch=null,asleep=false
 const sidebar=require('./sidebar.cjs')
@@ -145,7 +154,7 @@ function both(channel,data,except){
  send(barWin)
  for(const e of floats.entries()){
    if(channel==='inbox-changed'&&e.key!=='inbox')continue
-   if(e.key==='inbox'&&channel!=='inbox-changed'&&channel!=='floats-changed')continue
+   if(e.key==='inbox'&&channel!=='inbox-changed'&&channel!=='floats-changed'&&channel!=='pane-optics')continue
    send(e.window)
  }
 }
@@ -153,6 +162,7 @@ function createSurface(img,bounds,alwaysOnTop=true){
  const surface=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,
    hasShadow:false,resizable:false,alwaysOnTop,skipTaskbar:true,icon:img,
    webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ surface.webContents.on('dom-ready',()=>surface.webContents.send('pane-optics',optics))
  surface.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  surface.webContents.on('will-navigate',e=>e.preventDefault())
  return surface
@@ -490,6 +500,7 @@ else{
  app.on('second-instance',()=>{if(win)reveal()})
  app.whenReady().then(async()=>{
    apps=launcher.library(app.getPath("userData"),shell)
+   appearance()
    let welcome=apps.guide.welcome&&!process.argv.includes('--pane-self-test')
    placement=apps.sidebar.load()
    dockDisplay=apps.sidebar.loadDock()
@@ -607,7 +618,7 @@ else{
      shortcut=result.active
      win.webContents.send('layout',folded,shortcut,false,placement)
      return result
-   })
+   },appearance)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    const messaging=require('./inbox.cjs')
    inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{
