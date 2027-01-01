@@ -542,7 +542,8 @@ async function handle(event,msg,notify=()=>{},child){
        type:'question',title:'核对中断的投递',
        message:done?'已核对副本身份和内容，可确认完成':ready?'没有发现已交付的副本，可恢复待投递':'无法确认原件、目的地或副本，请手动核对',
        detail:'原件　'+expected.path+'\n目标　'+(expected.output||expected.dir||'未记录')+
-         '\n只更新暂存记录，不自动复制或删除文件。目的地可能留有中断时的 .part 文件。',
+         (expected.part?'\n待核对的临时路径　'+expected.part+'\n未确认归属，请勿直接删除。':'\n目的地可能留有中断时的 .part 文件。')+
+         '\n只更新暂存记录，不自动复制或删除文件。',
        buttons,defaultId:0,cancelId:0})
      if(parent.isDestroyed()||event.senderFrame?.detached||![1,2].includes(result.response))return null
      request=result.response===2?{op:'recover',expected}:{op:'review',ids,expected}

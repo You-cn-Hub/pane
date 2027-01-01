@@ -101,6 +101,13 @@ export class Shelf {
     const hold={...info,action:'hold'}
     if(!pin||intent.stamp!==item.stamp||!this.availablePin(pin)||!item.batch)return hold
     try{
+      if(item.partName){
+        if(!/^[.]pane-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.]part$/.test(item.partName))return hold
+        const part=join(pin.path,item.partName)
+        // A name records intent, never ownership. Do not follow or remove a leftover.
+        try{fs.lstatSync(part);return {...hold,part}}
+        catch(e){if(e.code!=='ENOENT')return {...hold,part}}
+      }
       const valid=()=>fs.realpathSync.native(item.path)===item.path&&inspect(item.path).stamp===item.stamp
       if(!valid())return hold
       if(item.output){
@@ -175,8 +182,10 @@ export class Shelf {
     if(!pin) throw Error('请先固定目的地')
     if(!this.db.prepare('PRAGMA table_info(items)').all().some(c=>c.name==='outputStamp'))
       this.db.exec('ALTER TABLE items ADD COLUMN outputStamp TEXT')
+    if(!this.db.prepare('PRAGMA table_info(items)').all().some(c=>c.name==='partName'))
+      this.db.exec('ALTER TABLE items ADD COLUMN partName TEXT')
     const batch=preparation?.batch??randomUUID(), results=[]
-    const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='',outputStamp=NULL WHERE id=? AND state IN ('ready','failed') RETURNING *")
+    const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='',outputStamp=NULL,partName=NULL WHERE id=? AND state IN ('ready','failed') RETURNING *")
     const selected=new Set(ids),reserved=new Set()
     const filenameKey=name=>process.platform==='win32'?name.toLowerCase():name
     if(selected.size>1&&!skipExisting){
@@ -200,7 +209,10 @@ export class Shelf {
         if(identity(dirname(item.path))===pin.token) throw Error('源文件已在目标目录')
         const space=fs.statfsSync(dir)
         if(space.bavail*space.bsize<item.bytes) throw Error('空间不足')
-        tmp=join(dir,'.pane-'+randomUUID()+'.part')
+        const partName='.pane-'+randomUUID()+'.part'
+        tmp=join(dir,partName)
+        const logged=this.db.prepare("UPDATE items SET partName=? WHERE id=? AND state='sending' AND batch=?").run(partName,id,batch)
+        if(logged.changes!==1)throw Error('投递记录已变化')
         if(signal?.aborted)signal.throwIfAborted()
         fs.copyFileSync(item.path,tmp,fs.constants.COPYFILE_EXCL)
         owned=true
@@ -240,6 +252,7 @@ export class Shelf {
           const now=inspect(tmp).stamp
           if(published?now.split('/').slice(0,2).join('/')!==staged.split('/').slice(0,2).join('/'):now!==staged)throw Error()
           fs.unlinkSync(tmp)
+          owned=false
         } catch {reason+=' 临时文件未清理，请核对原目的地中的 '+parse(tmp).base}
       }
       let outputStamp=null
@@ -249,9 +262,17 @@ export class Shelf {
            fs.realpathSync.native(item.path)===item.path&&inspect(item.path).stamp===item.stamp&&stamp.split('/').slice(0,4).join('/')===staged.split('/').slice(0,4).join('/'))outputStamp=stamp
       }catch{}
       // Once linked, retrying can duplicate a delivered file. Retain publication evidence for review.
-      const state=published?(outputStamp?'done':'sending'):stopped&&!reason?'ready':'failed'
-      if(state==='sending')reason='无法核实发布后的文件，请核对原件和副本。'+reason
-      this.db.prepare('UPDATE items SET state=?,reason=?,output=?,outputStamp=? WHERE id=?').run(state,reason,published?out:'',published?outputStamp||staged:null,id)
+      let unresolved=owned
+      if(tmp&&!published&&!owned&&this.availablePin(pin)){
+        try{unresolved=!!fs.lstatSync(tmp,{throwIfNoEntry:false})}catch{unresolved=true}
+      }
+      // Standalone callers without a recovery intent cannot review an unpublished item.
+      const reviewable=unresolved&&this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_intent'").get()&&
+        this.db.prepare('SELECT 1 FROM delivery_intent WHERE item=? AND stamp=? AND destination=? AND token=?').get(id,item.stamp,dir,pin.token)
+      const state=reviewable?'sending':published?(outputStamp&&!unresolved?'done':'sending'):stopped&&!reason&&!unresolved?'ready':'failed'
+      if(unresolved&&!owned)reason+=' 临时路径待核对'
+      if(state==='sending'&&!unresolved)reason='无法核实发布后的文件，请核对原件和副本。'+reason
+      this.db.prepare('UPDATE items SET state=?,reason=?,output=?,outputStamp=?,partName=? WHERE id=?').run(state,reason,published?out:'',published?outputStamp||staged:null,unresolved?parse(tmp).base:null,id)
       results.push({id,state,output:published?out:'',reason})
     }
     return results
