@@ -104,4 +104,20 @@ const sync=require('node:module').syncBuiltinESMExports
    assert.throws(()=>run(request.expected))
    console.log('PASS main and worker preparation branches with simulated drive selection, cancel and stale frame')
  }finally{shelf.close()}
+ const core=require('./desktop/bridge.cjs')(home)
+ try{
+   const list=async()=> (await core.request({op:'list'})).rows
+   const active=(await list()).find(r=>r.keepBoth&&r.path.endsWith('changed.txt'))
+   const proof={op:'verifyPair',ids:[active.id],token:active.batch}
+   await assert.rejects(core.request({...proof,token:'another batch'}),/批次/)
+   assert((await list()).find(r=>r.id===active.id).keepBoth)
+   assert((await core.request(proof)).reviewed)
+   assert(!(await core.request(proof)).reviewed)
+   const rest=await list()
+   assert(!rest.find(r=>r.id===active.id).keepBoth)
+   const stale=rest.find(r=>r.keepBoth)
+   await assert.rejects(core.request({op:'verifyPair',ids:[stale.id],token:stale.batch}))
+   assert((await list()).find(r=>r.id===stale.id).keepBoth)
+   console.log('PASS worker restarts with pending pair, rejects stale batch, clears one verified reminder only')
+ }finally{await core.close()}
 })()

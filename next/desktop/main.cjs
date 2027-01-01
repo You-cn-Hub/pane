@@ -502,8 +502,9 @@ async function handle(event,msg,notify=()=>{},child){
    if(!frame||frame.detached)throw Error('窗口已关闭')
    frame.send('copy-progress',{id,proof:true})
    try{
-     const {hash,bytes,source,copy}=await core.request({op,ids},{id,frame})
-     return {hash,bytes,source,copy}
+     const {hash,bytes,source,copy,reviewed}=await core.request({op,ids,token},{id,frame})
+     if(reviewed)notify('peer-state',{verifiedPair:{id:ids[0],batch:token}})
+     return {hash,bytes,source,copy,reviewed}
    }finally{if(!frame.detached)frame.send('copy-progress',{id,proof:true,finished:true})}
  }else if(op==='locateCopy'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个已完成项')
@@ -731,6 +732,10 @@ else{
      let result
      try{result=await handle(e,msg,both,child)}
      finally{if(msg.op==='resolve')promptOwner=null}
+     if(msg.op==='verifyPair'&&result?.reviewed&&lastState){
+       const item=lastState.rows.find(r=>r.id===msg.ids[0]&&r.batch===msg.token)
+       if(item)delete item.keepBoth
+     }
      if(result?.prompt)promptOwner={sender:e.sender,frame:e.senderFrame,token:result.prompt.token}
      // Only application state carries groups. Vault results also use rows but belong to one frame.
      if(Array.isArray(result?.groups)){

@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('pane',{
  restore:currentDock=>call('restore',{currentDock}),export:raw=>call('export',{raw}),
  resolve:(token,choice)=>call('resolve',{token,choice}),pin:()=>call('pin'),pick:(groupId=0,appDrop=false,appsOnly=false)=>call('pick',{groupId,appDrop,appsOnly}),
  unpin:target=>call('unpin',{target}),
+ verifyPair:(id,token)=>call('verifyPair',{ids:[id],token}),
  access:(id,op)=>call(op,{ids:[id]}),
  open:target=>call('open',{target}),
  renew:id=>call('renew',{ids:[id]}),remove:ids=>call('remove',{ids}),review:ids=>call('review',{ids}),

@@ -561,9 +561,9 @@ function fileLocations(row){
    for(const key of ['locateOriginal','locateCopy','closeLocations'])$(key).disabled=true
    status.textContent='正在本机读取并核对两份文件…'
    try{
-     const result=await api.access(row.id,'verifyPair')
+     const result=await api.verifyPair(row.id,row.batch)
      if(result.source!==row.path||result.copy!==row.output)throw Error('记录已变化，请刷新')
-     status.textContent='本次核对一致 · '+result.bytes+' 字节 · SHA-256 '+result.hash
+     status.textContent=(result.reviewed?'已解除本批提醒，保留双份。':'')+'本次核对一致 · '+result.bytes+' 字节 · SHA-256 '+result.hash
    }catch(e){status.textContent='未确认一致，请保留双份。'+e.message.split('Error: ').pop()}
    finally{
      busy=false
@@ -1029,6 +1029,12 @@ function revealShelfHit(){
  note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path)+(file?' · Esc 清空筛选':''))
 }
 api.peerState?.(update=>{
+ if(update.verifiedPair){
+   const {id,batch}=update.verifiedPair
+   const row=state.rows.find(item=>item.id===id&&item.batch===batch)
+   if(row?.keepBoth){delete row.keepBoth;paint()}
+   return
+ }
  if(update.invalidateIcons)iconCache.clear()
  for(const key of ['rows','pins','disabled','apps','groups','hasBackup'])if(update[key]!==undefined)state[key]=update[key]
  if(update.cfg)delay=update.cfg.delay

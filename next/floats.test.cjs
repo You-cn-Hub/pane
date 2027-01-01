@@ -153,14 +153,19 @@ run().catch(err=>{console.error(err);process.exitCode=1})
    both:(name,data)=>published.push([name,data])}
  require('node:vm').runInNewContext(script,context)
  return (async()=>{
-   const shelf=[{path:'reference',id:1}]
+   const shelf=[{path:'reference',id:1,batch:'selected',keepBoth:true}]
    result={rows:shelf,pins:[],disabled:[],groups:[],apps:[]}
    await invoke({},{op:'list'})
    for(const op of ['pickVault','refreshVault']){
      result={rows:[{name:'private.md',id:'secret'}],label:'private'}
      assert.equal((await invoke({},{op})).rows[0].name,'private.md')
    }
+   result={reviewed:true}
+   await invoke({},{op:'verifyPair',ids:[1],token:'old'})
+   assert(shelf[0].keepBoth)
+   await invoke({},{op:'verifyPair',ids:[1],token:'selected'})
    child.loading=true
+   assert.equal((await invoke({},{op:'list'})).rows[0].keepBoth,undefined)
    assert.equal((await invoke({},{op:'list'})).rows,shelf)
    assert.equal(published.length,1)
    assert.equal(published[0][1].rows,shelf)

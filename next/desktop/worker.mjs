@@ -25,6 +25,7 @@ function rows(){
   for(const row of items)if(row.availability==='可用'&&targets.has(row.id))row.resumeTo=targets.get(row.id)
   return items
 }
+pendingPairs(shelf)
 let pending
 function cancellation(flag){
   if(!flag)return
@@ -47,7 +48,15 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
   if(op==='previewMove')return moves.preview(shelf,ids[0],target,undo===true,true)
   if(op==='verifyPair'){
     if(ids.length!==1)throw Error('请单选一个已完成项')
-    return shelf.verifyPair(ids[0],cancellation(flag))
+    const signal=cancellation(flag)
+    const id=ids[0]
+    if(typeof token!=='string'||!token||shelf.db.prepare("SELECT batch FROM items WHERE id=? AND state='done'").get(id)?.batch!==token)
+      throw Error('复制批次已变化，请刷新')
+    const proof=shelf.verifyPair(id,signal)
+    if(proof.batch!==token)throw Error('复制批次已变化，请刷新')
+    signal?.throwIfAborted()
+    const reviewed=shelf.db.prepare("DELETE FROM pending_pairs WHERE item=? AND batch=? AND EXISTS (SELECT 1 FROM items WHERE id=? AND batch=? AND state='done')").run(id,token,id,token).changes===1
+    return {...proof,reviewed}
   }
   if(op==='locateCopy')return shelf.locateCopy(ids[0])
   if(op==='interrupted')return shelf.interrupted(ids[0])
