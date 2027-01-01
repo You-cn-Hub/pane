@@ -308,12 +308,13 @@ async function handle(event,msg,notify=()=>{},child){
    picking=true
    try{
      const vault=child?(child.vault??=require('./vault.cjs')()):mainVault
-     const picker=msg.noteId!==undefined?{filePaths:[vault.resolve(msg.noteId)]}:await dialog.showOpenDialog(parent,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
+     const picker=msg.noteId!==undefined?{filePaths:[(await vault.checked(msg.noteId)).file]}:await dialog.showOpenDialog(parent,{title:'选择要追加的 Obsidian 笔记',properties:['openFile','dontAddToRecent'],filters:[{name:'Markdown',extensions:['md']}]})
      if(picker.canceled||!picker.filePaths.length)return {canceled:true}
      return await require('./capture.cjs')(picker.filePaths[0],msg.text,async(file,text,backup)=>{
        const answer=await dialog.showMessageBox(parent,{type:'question',message:'追加到这篇笔记末尾？',
          detail:[file,'将在同一目录保留原文备份 '+backup,'','追加内容',text].join('\n'),
          buttons:['取消','备份并追加'],defaultId:0,cancelId:0})
+       if(answer.response===1&&msg.noteId!==undefined)await vault.checked(msg.noteId)
        return answer.response===1
      })
    }finally{picking=false}

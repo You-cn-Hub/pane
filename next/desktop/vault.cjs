@@ -4,20 +4,28 @@ const {randomUUID}=require('node:crypto')
 const {allowed}=require('./capture.cjs')
 const safeDir=dir=>allowed(path.join(dir,'note.md'))&&!dir.split(/[\\/]/).some(p=>/^node_modules$/i.test(p))
 module.exports=function vault(){
- let index=new Map(),current,cache=new Map()
+ let index=new Map(),current,identity,cache=new Map()
+ async function verify(root,expected){
+   const st=await fs.lstat(root,{bigint:true})
+   const key=[st.dev,st.ino,st.birthtimeNs].join('/')
+   if(!st.isDirectory()||!st.ino||await fs.realpath(root)!==root||(expected&&key!==expected))throw Error('目录身份已变化，请重新选库')
+   return key
+ }
  async function refresh(){
    if(!current)throw Error('请先选择笔记目录')
    return scan(current,true)
  }
  async function scan(root,incremental=false){
    if(!path.isAbsolute(root)||!safeDir(root)||root===path.parse(root).root)throw Error('请选择本机可编辑的笔记目录')
+   const selected=await verify(root,incremental?identity:undefined)
    const queue=[root],next=new Map(),rows=[]
    const directories=new Map()
    let partial=false,seen=0,reused=0
    search:for(const dir of queue){
      try{
+       await verify(root,selected)
        const st=await fs.lstat(dir,{bigint:true})
-       if(!st.isDirectory()||st.isSymbolicLink()||(await fs.realpath(dir)).toLowerCase()!==dir.toLowerCase())throw Error()
+       if(!st.isDirectory()||st.isSymbolicLink()||await fs.realpath(dir)!==dir)throw Error()
        const stamp=[st.dev,st.ino,st.mtimeNs,st.ctimeNs].join('/')
        const prior=incremental&&cache.get(dir)
        // Windows can assign the same timestamp to two consecutive directory changes.
@@ -47,6 +55,8 @@ module.exports=function vault(){
    }
    const order=new Intl.Collator('zh-CN',{numeric:true})
    rows.sort((a,b)=>order.compare(a.name,b.name))
+   await verify(root,selected)
+   identity=selected
    cancel(!incremental)
    index=next;current=root;cache=directories
    return {label:path.basename(root),rows,partial,reused}
@@ -64,6 +74,8 @@ module.exports=function vault(){
  async function checked(id){
    const file=resolve(id),s=await fs.lstat(file,{bigint:true})
    if(!allowed(file)||!s.isFile()||s.nlink!==1n||s.isSymbolicLink()||await fs.realpath(file)!==file)throw Error('笔记路径已变化，请刷新')
+   await verify(current,identity)
+   if(resolve(id)!==file)throw Error('请重新选库')
    return {file,s}
  }
  async function search(raw){
