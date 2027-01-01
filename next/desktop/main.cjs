@@ -310,6 +310,7 @@ async function handle(event,msg,notify=()=>{},child){
        for(const peer of [mainVault,...floats.entries().map(entry=>entry.vault)]){
          if(peer&&peer!==vault)peer.discard()
        }
+       notify('peer-state',{indexCleared:true},sender)
        return {cleared:true}
      }
      return await vault.build(store,async root=>{

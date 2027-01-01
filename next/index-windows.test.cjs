@@ -18,19 +18,23 @@ const mock={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decry
  }
  const main=fs.readFileSync('desktop/main.cjs','utf8')
  const sender=new EventEmitter(),frame={detached:false}
+ const events=[]
  const handler=require('node:vm').runInNewContext("async (child,dialog)=>{let indexing=false,op='clearIndex';if(false){"+
    main.slice(main.indexOf(" }else if(op==='buildIndex'"),main.indexOf(" }else if(op==='searchNotes'"))+"}}",{
      require:n=>n==='electron'?{safeStorage:mock}:require('./desktop/'+n),
      mainVault,parent:{isDestroyed:()=>false},event:{sender,senderFrame:frame},app:{getPath:()=>home},
+     notify:(name,data,except)=>events.push([name,Object.keys(data),data.indexCleared,except===sender]),
      floats:{entries:()=>[child,{key:'apps'}]}
    })
  const cancel={showMessageBox:()=>({response:0})}
  const yes={showMessageBox:()=>({response:1})}
  assert((await handler(child,cancel)).canceled)
  assert.equal((await mainVault.search('命中')).reused,1)
+ assert.equal(events.length,0)
  const inFlight=mainVault.search('命中')
  assert((await handler(child,yes)).cleared)
  assert((await inFlight).canceled)
+ assert.deepEqual(events,[['peer-state',['indexCleared'],true,true]])
  for(const v of [mainVault,child.vault]){
    const result=await v.search('命中')
    assert.equal(result.indexed,0)
@@ -41,6 +45,7 @@ const mock={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decry
  await mainVault.build(disk,()=>true)
  const stale=await handler(null,{showMessageBox(){sender.emit('did-start-navigation');return {response:1}}})
  assert(stale.canceled)
+ assert.equal(events.length,1)
  assert.equal(disk.load().size,2)
  assert.equal(sender.eventNames().length,0)
  fs.renameSync(root,root+'-retired')

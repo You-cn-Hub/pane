@@ -338,10 +338,19 @@ function showNotesPage(page){
 $('notesPrev').onclick=()=>{if(!busy)showNotesPage(notePage-1)}
 $('notesNext').onclick=()=>{if(!busy)showNotesPage(notePage+1)}
 $('notesPage').onchange=()=>{if(!busy)showNotesPage(Number($('notesPage').value))}
+let showingBodies=false,bodyEpoch=0
+function resetBodyMatches(){
+ bodyEpoch++
+ if(showingBodies||searching){
+   filterNotes()
+   $('noteStatus').textContent='索引已清除，已返回名称筛选'
+ }
+}
 function filterNotes(result){
  if(!vaultData)return
  const query=vaultQuery.value.trim().toLowerCase().replaceAll('/','\\')
  const ids=result?.matches?new Set(result.matches):null
+ showingBodies=!!ids
  const found=vaultData.rows.filter(r=>ids?ids.has(r.id):r.name.toLowerCase().includes(query))
  noteRows=found
  const pages=Math.ceil(found.length/pageSize)
@@ -395,6 +404,7 @@ $('clearIndex').onclick=async()=>{
  setNoteBusy(true)
  try{
    const result=await api.clearIndex()
+   if(result.cleared)resetBodyMatches()
    $('noteStatus').textContent=result.cleared?'已清除本地索引和各窗口正文缓存，仍可按需搜索':'未清除'
  }catch(e){$('noteStatus').textContent=e.message}
  finally{setNoteBusy(false)}
@@ -403,11 +413,13 @@ $('bodySearch').onclick=async()=>{
  if(searching){await api.cancelNotes();return}
  if(busy)return
  searching=true
+ const epoch=bodyEpoch
  setNoteBusy(true)
  $('bodySearch').textContent='取消搜索'
  $('vaultStatus').textContent='正在本地查找正文…'
  try{
    const data=await api.searchNotes(vaultQuery.value)
+   if(epoch!==bodyEpoch)return
    if(data.canceled){filterNotes();$('noteStatus').textContent='搜索已取消'}
    else{filterNotes(data);$('noteStatus').textContent=(data.excluded?'索引排除 '+data.excluded+' 篇。':'')+(data.indexed?'候选最多 256 MiB，未索引部分最多 32 MiB。':'按需搜索最多 32 MiB。')+'正文缓存关闭清除，磁盘索引单独清除。'}
  }catch(e){filterNotes();$('noteStatus').textContent=e.message}
@@ -1029,6 +1041,7 @@ function revealShelfHit(){
  note((file?'暂存文件':'固定目录')+' · '+(hit.status||'仅查看')+' · '+name(hit.path)+(file?' · Esc 清空筛选':''))
 }
 api.peerState?.(update=>{
+ if(update.indexCleared){resetBodyMatches();return}
  if(update.verifiedPair){
    const {id,batch}=update.verifiedPair
    const row=state.rows.find(item=>item.id===id&&item.batch===batch)
