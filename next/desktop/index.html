@@ -46,6 +46,7 @@
 <button id="showDock">Dock</button>
 <button id="reload" title="重新检查引用">刷新列表</button>
 <button id="auditApps">检查失效应用</button>
+<button id="replayGuide">帮助中心</button>
 <button id="settings" title="设置终端 · Ctrl + K">设置<span>Ctrl K</span></button>
 </div>
 <div id="imports" class="flyout" popover>
@@ -139,6 +140,17 @@
 <dialog id="conflict"><h2>发现同名文件</h2><p id="destination"></p><div id="pairs"></div>
 <p>同时保留会为重名副本加编号。跳过时其余文件照常复制，不覆盖原件。</p>
 <button class="solid" id="keep">同时保留</button> <button id="skip">跳过重名</button> <button id="cancel">取消</button></dialog>
+<dialog id="helpHub" aria-labelledby="helpTitle">
+<div class="line"><h2 id="helpTitle">帮助中心</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
+<p><button id="quickGuide" class="solid">快速指南</button> <button id="helpPrevious">从旧版继续</button></p>
+<details><summary>应用、分组和星标</summary><p>在软件页拖入可信的 EXE 或快捷方式。先切到具体分组再拖入可自动归组。点 ☆ 加星，点 ★ 取消。单击图标启动、唤回或最小化，右键「结束」会直接终止进程，可能丢失未保存内容。</p></details>
+<details><summary>Pane、Dock 和独立窗口</summary><p>拖动标题或收起的线段移动 Pane。把软件、文件或消息页签拖出可独立显示，从「···」全部收回。Dock 用滚轮滑动，按住 Shift 滚动切组。前台全屏时用已注册的唤起快捷键打开 Pane。</p></details>
+<details><summary>暂存文件与直接投递</summary><p>文件页拖入暂存架仅记录原路径。点「选择目录」固定目的地，选中文件再复制，或直接拖到目录。重名时可同时保留、跳过或取消。原件移走后需重新添加。</p></details>
+<details><summary>通知和邮箱</summary><p>消息 → 来源中开启 Windows 通知或绑定邮箱。Gmail 可用 imap.gmail.com 和应用专用密码，不要把密码发给 AI。打开通知后只更新 Pane 的已读标记。减少横幅时请在 Windows 中保留通知中心。</p></details>
+<details><summary>快捷键</summary><p>Ctrl + K 打开设置终端，Ctrl + F 搜索当前列表。到「Pane」查看实际可用的全局唤起组合键，若被占用可换一个。</p></details>
+<details><summary>AI 辅助配置与额度隐私</summary><p>在设置终端复制配置问卷，交给自己选择的 AI。粘贴 JSON，预览差异再应用。AI 接口权限另行管理。搜索「额度」查看 Codex 查询结果和更新时间。不要分享授权码、密钥或 PaneData。</p></details>
+<details><summary>外观、备份和更新</summary><p>外观里选择浅色、深色或跟随系统。关闭共用后可单独设置 Pane 玻璃。配置与备份可导出界面设置，完整迁移请先退出并备份 PaneData。在设置里搜索「更新」检查 GitHub 发布版本。</p></details>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <div class="line"><span id="guideCount"></span><button id="guideClose" aria-label="关闭导览">×</button></div>
 <section aria-live="polite"><h2 id="guideTitle"></h2><p id="guideBody"></p>
@@ -216,4 +228,4 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button><button id="replayGuide"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>

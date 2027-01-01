@@ -181,6 +181,10 @@ dialog hr,.flyout hr{border:0;border-top:thin solid var(--j-line);margin:var(--j
 #scanRows label>div{min-width:0;white-space:normal;overflow-wrap:anywhere}
 #scanRows label small{white-space:normal;overflow:visible;line-height:1.4}
 
+#helpHub summary{cursor:pointer;padding:.85em .25em;font-weight:600}
+#helpHub details{border-top:thin solid var(--j-line)}
+#helpHub details p{margin:0 .25em 1em;color:var(--j-muted);line-height:1.75}
+#helpHub .line{justify-content:space-between}
 #guideCount,#guideTip{color:inherit;opacity:.85}
 #guideClose,#guideBack{margin-left:auto}
 #guidePrevious{width:100%;min-height:var(--p-hit);border-radius:var(--j-curve);background:var(--p-seat);box-shadow:var(--p-lens);font-weight:600}

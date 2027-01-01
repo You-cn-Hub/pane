@@ -921,8 +921,9 @@ function openGuide(first=false){
    ['添加系统和商店应用','在「软件」页点「＋」再选「添加系统入口」，勾选此电脑或回收站。点「商店应用」可搜索开始菜单里已安装的打包应用，例如 ChatGPT。','选择目标组后点「添加所选」。点 × 仅移除 Pane 入口，不卸载应用，也不会清空回收站。'],
    ['拆出独立小窗','软件、文件和消息可在同一窗切换。把页签拖到窗外，即可独立显示。点右上角的更多按钮，可把所有小窗收回。','拖动标题或收起后的线段可移动位置。悬停或单击线段展开。点 Dock 四格展开 Pane，Ctrl + K 打开设置。'],
    ['暂存文件，保留原件','把文件拖到「文件」页先保存引用。固定目的地后选中文件发送，或拖到目录直接复制。移动原文件会使引用失效。','应用列表和导览选择保存在本机。导出设置默认不含固定目录，勾选后会包含本机路径。请勿公开 PaneData。'],
-   ['选择初始分组','按需勾选，也可以留空。已存在的同名分组会保留。以后可在「编辑」中改名或解散分组。','可随时从「···」里的设置重新查看导览或添加模板。']
+   ['选择初始分组','按需勾选，也可以留空。已存在的同名分组会保留。以后可在「编辑」中改名或解散分组。','从「···」打开帮助中心，可按模块查看用法或重看快速指南。']
  ]
+ if(first)steps.unshift(['以前用过 Pane 吗？','用过可以从旧版继续，先查看可继承的内容，再决定是否导入。','第一次用可以开始快速指南，也可以跳过。以后从「···」打开帮助中心。'])
  let index=0,saving=false
  const existing=new Set((state.groups||[]).map(g=>g.name))
  choices.replaceChildren()
@@ -934,13 +935,14 @@ function openGuide(first=false){
  }
  function draw(){
    const [title,body,tip]=steps[index]
-   $('guideCount').textContent='新手导览 · '+(index+1)+' / '+steps.length
+   const welcome=first&&index===0
+   $('guideCount').textContent=welcome?'欢迎使用 Pane':'快速指南 · '+(index+1-Number(first))+' / '+(steps.length-Number(first))
    $('guideTitle').textContent=title
    $('guideBody').textContent=body
    $('guideTip').textContent=tip
    $('guidePrevious').hidden=index!==0
    choices.hidden=index!==steps.length-1
-   next.textContent=choices.hidden?'下一步':'完成'
+   next.textContent=welcome?'开始快速指南':choices.hidden?'下一步':'完成'
    back.disabled=index===0
    $('guideError').textContent=''
    dialog.scrollTop=0
@@ -978,6 +980,13 @@ function openGuide(first=false){
  dialog.showModal()
  next.focus()
 }
-$('replayGuide').onclick=()=>{openGuide()}
+$('replayGuide').onclick=()=>{
+ const menu=$('moreActions')
+ if(menu.matches?.(':popover-open'))menu.hidePopover()
+ $('helpHub').showModal()
+}
+$('closeHelp').onclick=()=>$('helpHub').close()
+$('quickGuide').onclick=()=>{$('helpHub').close();openGuide()}
+$('helpPrevious').onclick=()=>{$('helpHub').close();api.openControl('previous')}
 const firstLoad=run(api.list)
 api.welcome(()=>firstLoad.then(()=>openGuide(true)))
