@@ -333,10 +333,25 @@ function filterNotes(result){
 vaultResults.onchange=()=>{$('openNote').disabled=!vaultResults.value;saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
 vaultQuery.oninput=()=>filterNotes()
 let searching=false,indexingNotes=false
+let indexRun=0
+function displayIndex(run,status){
+ if(!indexingNotes||run!==indexRun||!status?.active)return
+ $('pauseIndex').hidden=false
+ $('pauseIndex').textContent=status.paused?'继续':'暂停'
+ $('noteStatus').textContent=(status.paused?'已请求暂停，当前文件处理完后停下':'正在更新索引')+' · '+status.done+' / '+status.total
+}
+$('pauseIndex').onclick=async()=>{
+ const run=indexRun
+ try{displayIndex(run,await api.pauseIndex($('pauseIndex').textContent==='暂停'))}
+ catch(e){if(indexingNotes)$('noteStatus').textContent=e.message}
+}
 $('buildIndex').onclick=async()=>{
  if(indexingNotes){await api.cancelNotes();return}
  if(busy)return
  indexingNotes=true
+ const run=++indexRun
+ const timer=setInterval(()=>api.indexProgress().then(status=>displayIndex(run,status)).catch(()=>{}),250)
+ $('clearIndex').hidden=true
  setNoteBusy(true)
  $('buildIndex').textContent='取消索引'
  $('noteStatus').textContent='等待确认或正在更新本机索引…'
@@ -344,7 +359,11 @@ $('buildIndex').onclick=async()=>{
    const result=await api.buildIndex()
    $('noteStatus').textContent=result.canceled?'已取消，原索引未改动':'已索引 '+result.indexed+' 篇，复用 '+result.reused+'，跳过 '+result.skipped+'。新增或删除笔记后请先刷新目录，再更新索引。'
  }catch(e){$('noteStatus').textContent=e.message}
- finally{indexingNotes=false;setNoteBusy(false);$('buildIndex').textContent='更新或复用索引…'}
+ finally{
+   clearInterval(timer)
+   $('clearIndex').hidden=false
+   $('pauseIndex').hidden=true
+   indexingNotes=false;setNoteBusy(false);$('buildIndex').textContent='更新或复用索引…'}
 }
 $('clearIndex').onclick=async()=>{
  if(busy)return

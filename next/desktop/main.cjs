@@ -235,7 +235,9 @@ let indexing=false
 let pendingScan,scanId=0,scanOwner
 async function handle(event,msg,notify=()=>{},child){
  if(event.senderFrame!==win.webContents.mainFrame&&!fromBar(event)&&!child)throw Error('无效窗口')
- if(msg.op==='cancelNotes'){
+ if(['indexProgress','pauseIndex','cancelNotes'].includes(msg.op)){
+   if(msg.op==='indexProgress')return (child?child.vault:mainVault)?.progress()
+   if(msg.op==='pauseIndex')return (child?child.vault:mainVault)?.pause(msg.paused)
    const vault=child?child.vault:mainVault
    vault?.cancel(true)
    return null
@@ -293,6 +295,10 @@ async function handle(event,msg,notify=()=>{},child){
    if(!vault||indexing)throw Error('请先选库或等待其他索引操作完成')
    const store=require('./note-index.cjs').store(app.getPath('userData'),require('electron').safeStorage)
    indexing=true
+   const sender=event.sender
+   const stop=()=>vault.cancel(true)
+   const events=['destroyed','render-process-gone','did-start-navigation']
+   for(const name of events)sender.once(name,stop)
    try{
      if(op==='clearIndex'){
        const answer=await dialog.showMessageBox(parent,{type:'question',message:'删除此配置的本地笔记索引？',detail:'仅删除磁盘摘要并清空本窗口缓存。不改动笔记。',buttons:['取消','清除索引'],defaultId:0,cancelId:0})
@@ -306,7 +312,10 @@ async function handle(event,msg,notify=()=>{},child){
          buttons:['取消','建立或复用索引'],defaultId:0,cancelId:0})
        return answer.response===1
      })
-   }finally{indexing=false}
+   }finally{
+     indexing=false
+     for(const name of events)sender.removeListener(name,stop)
+   }
  }else if(op==='searchNotes'||op==='openNote'){
    const vault=child?child.vault:mainVault
    if(!vault)throw Error('请先选库')
@@ -702,7 +711,7 @@ else{
        if(child?.key==='inbox')return {...empty,cfg:lastState.cfg}
        return {...empty,...lastState,apps:apps.list(),groups:apps.groups(),templates:apps.guide.templates}
      }
-     if(promptOwner&&(msg.op!=='resolve'||e.senderFrame!==promptOwner.frame||msg.token!==promptOwner.token))
+     if(promptOwner&&!['indexProgress','pauseIndex','cancelNotes'].includes(msg.op)&&(msg.op!=='resolve'||e.senderFrame!==promptOwner.frame||msg.token!==promptOwner.token))
        throw Error('请先处理另一窗口中的文件重名提示')
      if(msg.op==='dropGroup')await floats.checkGroup(msg.groupId)
      let result

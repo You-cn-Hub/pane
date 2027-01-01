@@ -31,6 +31,37 @@ const yes=()=>true
  assert(!original.includes('唯一关键字'))
  const second=vault()
  await second.scan(root)
+ const held={...disk,load(){second.pause(true);return disk.load()}}
+ for(const cancel of [true,false]){
+   const task=second.build(held,yes)
+   for(let i=0;i<100&&!second.progress().active;i++)await new Promise(resolve=>setTimeout(resolve,5))
+   assert.deepEqual(second.progress(),{active:true,paused:true,done:0,total:count})
+   await assert.rejects(second.build(disk,yes))
+   await assert.rejects(second.search('关键字'))
+   if(cancel){
+     second.cancel()
+     assert((await task).canceled)
+     assert.deepEqual(fs.readFileSync(file),original)
+   }else{
+     second.pause(false)
+     assert.equal((await task).reused,count-2)
+   }
+   assert.deepEqual(second.progress(),{active:false})
+ }
+ const stat=fs.promises.lstat
+ let late=false
+ try{
+   fs.promises.lstat=async(...args)=>{
+     if(args[0]===root&&second.progress().done===count&&!late){late=true;second.pause(true)}
+     return stat(...args)
+   }
+   const task=second.build(disk,yes)
+   for(let i=0;i<1000&&!late;i++)await new Promise(resolve=>setTimeout(resolve,10))
+   assert.equal(second.progress().paused,true)
+   second.cancel()
+   assert((await task).canceled)
+ }finally{fs.promises.lstat=stat}
+ console.log('PASS bounded progress, concurrent job guard, cancel while paused and resume')
  const now=Date.now()
  assert.equal((await second.build(disk,yes)).reused,count-2)
  console.log('PASS opt-in encrypted-store interface, bounds, restart reuse',count,elapsed,Date.now()-now,original.length)

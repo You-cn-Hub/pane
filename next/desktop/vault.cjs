@@ -68,9 +68,11 @@ module.exports=function vault(){
    if(!index.has(id))throw Error('笔记选择已失效，请重新选库')
    return index.get(id)
  }
+ let job
  let generation=0,contents=new Map()
  function cancel(clear=false){
    generation++
+   job?.wake?.()
    if(clear)contents.clear()
  }
  const stamp=s=>[s.dev,s.ino,s.size,s.ctimeNs,s.mtimeNs].join('/')
@@ -96,14 +98,32 @@ module.exports=function vault(){
      return {version,text:new TextDecoder('utf-8',{fatal:true}).decode(buf).toLowerCase()}
    }finally{await handle.close()}
  }
+ function progress(){
+   if(!job)return {active:false}
+   return {active:true,done:job.done,total:job.total,paused:job.paused}
+ }
+ function pause(value){
+   if(!job||typeof value!=='boolean')return progress()
+   job.paused=value
+   if(!value)job.wake?.()
+   return progress()
+ }
  async function build(store,confirm){
    if(!current)throw Error('请先选库')
+   if(job)throw Error('已有索引任务')
    const token=++generation
    if(!await confirm(current)||generation!==token)return {canceled:true}
    await verify(current,identity)
+   if(generation!==token)return {canceled:true}
+   job={done:0,total:index.size,paused:false}
+   try{return await populate(store,token)}
+   finally{job=undefined}
+ }
+ async function populate(store,token){
    const prior=store.load(),next=new Map()
    let bytes=0,reused=0,skipped=0
    for(const id of index.keys()){
+     while(job.paused&&generation===token)await new Promise(resolve=>{job.wake=resolve})
      if(generation!==token)return {canceled:true}
      try{
        const {file,s}=await checked(id)
@@ -112,10 +132,14 @@ module.exports=function vault(){
        bytes+=Number(s.size)
        if(prior.has(key)){next.set(key,prior.get(key));reused++}
        else next.set(key,hints.summarize((await read(file,s,version)).text))
-     }catch{skipped++}
+     }catch{skipped++}finally{job.done++}
    }
-   await verify(current,identity)
-   if(generation!==token)return {canceled:true}
+   do{
+     while(job.paused&&generation===token)await new Promise(resolve=>{job.wake=resolve})
+     if(generation!==token)return {canceled:true}
+     await verify(current,identity)
+     if(generation!==token)return {canceled:true}
+   }while(job.paused)
    store.save(next)
    filters=next
    return {indexed:next.size,reused,skipped}
@@ -127,6 +151,7 @@ module.exports=function vault(){
  }
  async function search(raw){
    if(!current||typeof raw!=='string'||!raw.trim()||raw.length>120)throw Error('请选库并输入 1–120 字的关键词')
+   if(job)throw Error('请先完成索引任务')
    const token=++generation,query=raw.trim().toLowerCase()
    const matches=[],next=new Map()
    let skipped=0,bytes=0,reused=0,excluded=0
@@ -152,5 +177,5 @@ module.exports=function vault(){
    contents=next
    return {matches,skipped,reused,excluded}
  }
- return {build,clear,scan,resolve,refresh,search,cancel,checked}
+ return {pause,progress,build,clear,scan,resolve,refresh,search,cancel,checked}
 }

@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('pane',{
  commitScan:(token,ids,groupId)=>call('commitScan',{token,ids,groupId}),
  cancelScan:token=>call('cancelScan',{token}),
  recent:fn=>ipcRenderer.on('recent-use',(_,entry)=>fn(entry)),
+ pauseIndex:paused=>call('pauseIndex',{paused}),indexProgress:()=>call('indexProgress'),
  buildIndex:()=>call('buildIndex'),clearIndex:()=>call('clearIndex'),
  searchNotes:text=>call('searchNotes',{text}),cancelNotes:()=>call('cancelNotes'),openNote:noteId=>call('openNote',{noteId}),
  pickVault:()=>call('pickVault'),refreshVault:()=>call('refreshVault'),
