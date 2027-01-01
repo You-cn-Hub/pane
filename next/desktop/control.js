@@ -87,6 +87,7 @@ $('query').oninput=()=>{
  for(const [label,key,action,keywords=''] of shortcuts){
    if((label+' /'+key+' '+keywords).toLowerCase().includes(text))root.append(entry(label,'/'+key,()=>go(action)))
  }
+ if('api 成本试算 api成本试算 token 单价'.includes(text))root.append(entry('API 成本试算','内置工具',()=>navigate('service')))
  if(!root.children.length)root.textContent='没有匹配的项目'
  show('results')
 }

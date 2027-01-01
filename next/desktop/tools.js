@@ -3,6 +3,7 @@
  const el=id=>document.getElementById('tool'+id)
  const choice=el('Choice'),input=el('Text'),allow=el('Allow'),run=el('Run'),out=el('Result'),status=el('Status')
  const catalog=new Map([
+   ['cost','API 成本试算 · 首行填币种和调用次数。下方每行填类别、每次 token 数、每百万 token 单价，用空格分隔。输入不含缓存，缓存行可省略。示例为假设值，不含税费与其他费用。'],
    ['json','JSON 校验与排版 · 只调整字符串外空白，保留重复键和长整数。最多 64 层，不要粘贴密钥。'],
    ['unique','逐行去重 · 保留首次出现顺序，区分大小写和空格，保留末尾换行。']
  ])
@@ -22,6 +23,7 @@
  choice.onchange=()=>{
    input.value=''
    reset()
+   input.placeholder=choice.value==='cost'?'USD 10\n输入 1000 2\n缓存 500 0.5\n输出 200 5':''
    el('Body').hidden=!catalog.has(choice.value)
    el('About').textContent=catalog.get(choice.value)||''
  }
