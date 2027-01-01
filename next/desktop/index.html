@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Pane Next</title><link rel="stylesheet" href="jelly.css"><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="dock.css"><link rel="stylesheet" href="inbox.css"></head>
+<title>Pane Next</title><link rel="stylesheet" href="jelly.css"><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="dock.css"><link rel="stylesheet" href="inbox.css"><link rel="stylesheet" href="history.css"></head>
 <body><button id="edge" hidden aria-label="展开 Pane" title="悬停或单击展开 · 拖动线段移动"></button>
 <nav hidden id="dock" aria-label="桌面程序坞">
 <div id="deck">
@@ -46,6 +46,7 @@
 <button id="showDock">Dock</button>
 <button id="reload" title="重新检查引用">刷新列表</button>
 <button id="auditApps">检查失效应用</button>
+<button id="clipOpen">剪贴板历史</button>
 <button id="replayGuide">帮助中心</button>
 <button id="settings" title="设置终端 · Ctrl + K">设置<span>Ctrl K</span></button>
 </div>
@@ -275,4 +276,13 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script></body></html>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script>
+<dialog id="clipBox" aria-labelledby="clipTitle">
+<div class="line"><strong id="clipTitle">剪贴板历史</strong><button id="clipClose">完成</button></div>
+<p>仅记录开启后新复制的文字和网址。本机加密保存 7 天，最近 200 条，收藏长期保留。关闭后可手动清空。</p>
+<p>跳过已识别的密码管理器及禁止记录的内容。浏览器内的密码可能无法识别，复制敏感信息前请暂停。</p>
+<div class="line"><span id="clipStatus"></span><button id="clipToggle">开启</button><button id="clipOff">关闭记录</button></div>
+<input id="clipQuery" type="search" placeholder="搜索文字或网址" aria-label="搜索剪贴板历史" maxlength="128">
+<div class="line"><button id="clipClear">清空未收藏</button><button id="clipErase">全部清空</button></div>
+<small id="clipHint" role="status"></small><div id="clipRows"></div>
+</dialog><script src="history.js"></script></body></html>

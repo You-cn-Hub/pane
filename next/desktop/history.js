@@ -1,0 +1,65 @@
+'use strict'
+;(()=>{
+ const el=id=>document.getElementById('clip'+id)
+ if(location.hash){el('Open').hidden=true;return}
+ const box=el('Box'),api=window.pane
+ let rows=[],status='off',revision=0
+ const hint=msg=>{el('Hint').textContent=msg}
+ function draw(){
+   const query=el('Query').value.trim().toLowerCase()
+   const area=el('Rows')
+   area.replaceChildren()
+   for(const r of rows){
+     if(!r.text.toLowerCase().includes(query))continue
+     const card=document.createElement('article')
+     const line=document.createElement('div')
+     line.className='line'
+     const label=document.createElement('small')
+     label.textContent=(/^https?:\/\//i.test(r.text)?'网址 · ':'')+new Date(r.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+     line.append(label)
+     function action(title,op){
+       const button=document.createElement('button')
+       button.textContent=title
+       button.onclick=()=>run(op,r.id)
+       line.append(button)
+     }
+     action(r.star?'取消收藏':'收藏','star')
+     action('复制','copy')
+     action('删除','delete')
+     const text=document.createElement('div')
+     text.textContent=r.text
+     card.append(text,line)
+     area.append(card)
+   }
+   if(!area.childElementCount)area.textContent=query?'没有匹配项':'暂无历史'
+   el('Clear').disabled=!rows.some(r=>!r.star)
+   el('Erase').disabled=!rows.length
+ }
+ async function run(op='list',id){
+   const key=++revision
+   try{
+     const data=await api.history(op,id)
+     if(!box.open||revision!==key)return
+     rows=data.rows;status=data.status
+     el('Status').textContent={on:'记录中',starting:'正在启动',off:'已关闭',paused:'已暂停',error:'记录失败'}[status]
+     el('Toggle').textContent={on:'暂停',starting:'暂停',off:'开启',paused:'继续',error:'重试'}[status]
+     el('Off').hidden=status==='off'
+     hint(op==='copy'?'已复制':status==='error'?'请检查本地存储或监听程序':'')
+     draw()
+   }catch{if(key===revision)hint('操作失败，请检查本机加密存储或收藏上限（100 条）')}
+ }
+ el('Open').onclick=()=>{
+   document.getElementById('moreActions').hidePopover()
+   box.showModal()
+   run()
+ }
+ el('Query').oninput=draw
+ el('Close').onclick=()=>box.close()
+ el('Toggle').onclick=()=>run(['on','starting'].includes(status)?'paused':'on')
+ el('Off').onclick=()=>run('off')
+ el('Clear').onclick=()=>{if(confirm('清空所有未收藏记录？'))run('clear')}
+ el('Erase').onclick=()=>{if(confirm('清空包括收藏在内的所有历史？无法撤销。'))run('erase')}
+ box.onclose=()=>{revision++;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
+ api.historyChanged(()=>{if(box.open)run()})
+ setInterval(()=>{if(box.open)run()},60000)
+})()

@@ -15,7 +15,7 @@ const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
 const agentSession=require('./relay.cjs').relay()
-let services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
+let clipHistory,services,controls,inbox,inboxTimer,quota,apps,win,tray,core,folded=false,shortcut=false,quitting=false,picking=false,pins=[]
 let optics
 function appearance(value){
  if(value!==undefined||!optics){
@@ -648,6 +648,15 @@ else{
      return result
    },appearance,fileKey)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
+   if(!selfTest)clipHistory=require('./history.cjs').create({
+     base:process.env.LOCALAPPDATA||app.getPath('userData'),profile:app.getPath('userData'),
+     storage:require('electron').safeStorage,copy:text=>require('electron').clipboard.writeText(text),
+     notify:()=>{if(!quitting&&!win.isDestroyed())win.webContents.send('history-changed')}
+   })
+   ipcMain.handle('clip-history',(event,op,id)=>{
+     if(!clipHistory||quitting||event.senderFrame!==win.webContents.mainFrame)throw Error('仅主窗可用')
+     try{return clipHistory.run(op,id)}catch{throw Error('无法操作本地记录')}
+   })
    const messaging=require('./inbox.cjs')
    inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{
      if(!win.isDestroyed()&&!quitting)both('inbox-changed',s)
@@ -1186,6 +1195,7 @@ else{
    if(core?.busy()||picking){e.preventDefault();dialog.showErrorBox('Pane','当前操作结束后再退出');return}
    quitting=true
    floats?.stop()
+   clipHistory?.close()
    services?.close()
    clearInterval(inboxTimer);inbox?.close()
    quota?.('disconnect')

@@ -36,6 +36,8 @@ window.addEventListener('DOMContentLoaded',()=>{
 })
 const call=(op,data={})=>ipcRenderer.invoke('pane',{op,...data})
 contextBridge.exposeInMainWorld('pane',{
+ history:(op,id)=>ipcRenderer.invoke('clip-history',op,id),
+ historyChanged:fn=>ipcRenderer.on('history-changed',()=>fn()),
  copyProgress:fn=>ipcRenderer.on('copy-progress',(_,v)=>fn(v)),
  stopCopy:id=>ipcRenderer.send('stop-copy',id),
  web:(op,value)=>ipcRenderer.invoke('web-bookmarks',op,value),

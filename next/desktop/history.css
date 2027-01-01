@@ -1,0 +1,9 @@
+#clipBox{max-height:88vh;overflow:auto}
+#clipBox .line{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#clipBox p,#clipHint{font-size:12px;line-height:1.55;opacity:.8}
+#clipQuery{width:100%;margin:8px 0}
+#clipRows{padding:8px 0;font-size:13px}
+#clipRows article{padding:10px 0;border-top:1px solid var(--j-line)}
+#clipRows article>div:first-child{white-space:pre-wrap;overflow:auto;max-height:7rem;user-select:text;overflow-wrap:anywhere}
+#clipRows button{padding:5px;font-size:12px}
+#clipRows small{opacity:.8;margin-right:auto}

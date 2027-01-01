@@ -1,0 +1,103 @@
+'use strict'
+const path=require('node:path'),fs=require('node:fs'),{DatabaseSync}=require('node:sqlite')
+const {spawn}=require('node:child_process'),{createInterface}=require('node:readline')
+const {createHash}=require('node:crypto')
+function watch(receive,ready,fail){
+ const child=spawn(path.join(__dirname,'ClipWatch.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+ child.stdin.on('error',()=>{})
+ const timer=setTimeout(()=>{child.kill();fail()},8000)
+ child.once('error',stop)
+ child.once('exit',stop)
+ function stop(){clearTimeout(timer);fail()}
+ createInterface({input:child.stdout}).on('line',line=>{
+   if(line==='READY'){clearTimeout(timer);ready()}
+   else if(line.length<=45000&&/^[A-Za-z0-9+/]+=*$/.test(line))receive(Buffer.from(line,'base64').toString())
+ })
+ return ()=>{clearTimeout(timer);child.stdin.end();child.kill()}
+}
+function eligible(text){
+ return typeof text==='string'&&text.length<=8192&&!!text.trim()&&!/[\0]|^\s*\d{4,8}\s*$|-----BEGIN .*PRIVATE KEY|(?:password|passwd|密码|验证码|口令|access_token|api[_-]?key|bearer)\s*[:=： ]|(?:sk-|ghp_|github_pat_)[\w-]{12,}/i.test(text)
+}
+function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
+ const dir=path.join(base,'Pane','History')
+ const file=path.join(dir,createHash('sha256').update(profile.toLowerCase()).digest('hex')+'.db')
+ let db,stop,generation=0,status='off',timer
+ function init(){
+   if(db)return
+   if(!storage.isEncryptionAvailable())throw Error('encryption unavailable')
+   fs.mkdirSync(dir,{recursive:true})
+   if(fs.realpathSync.native(dir).toLowerCase()!==dir.toLowerCase())throw Error('directory')
+   if(fs.existsSync(file)){
+     const stat=fs.lstatSync(file)
+     if(!stat.isFile()||stat.nlink!==1)throw Error('file')
+   }
+   const handle=new DatabaseSync(file)
+   try{
+     handle.exec("PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER,star INTEGER DEFAULT 0,data BLOB); CREATE TABLE IF NOT EXISTS prefs(id INTEGER PRIMARY KEY,mode TEXT)")
+     db=handle
+   }catch(e){handle.close();throw e}
+   prune()
+   timer=setInterval(()=>{try{prune()}catch{fault()}},60000)
+   timer.unref()
+ }
+ function prune(){db?.prepare('DELETE FROM clips WHERE star=0 AND t<=?').run(now()-7*86400000)}
+ function halt(){generation++;stop?.();stop=null}
+ function fault(){halt();status='error';notify()}
+ function reveal(row){return storage.decryptString(Buffer.from(row.data))}
+ function capture(text){
+   if(status!=='on'||!eligible(text))return
+   try{
+     prune()
+     const row=db.prepare('SELECT data FROM clips ORDER BY id DESC LIMIT 1').get()
+     if(row&&reveal(row)===text)return
+     db.prepare('INSERT INTO clips(t,data) VALUES(?,?)').run(now(),storage.encryptString(text))
+     db.exec('DELETE FROM clips WHERE star=0 AND id NOT IN (SELECT id FROM clips WHERE star=0 ORDER BY id DESC LIMIT 200)')
+     notify()
+   }catch{fault()}
+ }
+ function start(){
+   halt()
+   const key=generation
+   status='starting'
+   stop=listen(s=>{if(key===generation)capture(s)},()=>{if(key===generation){status='on';notify()}},()=>{if(key===generation)fault()})
+ }
+ try{
+   if(fs.existsSync(file)){
+     init()
+     const mode=db.prepare('SELECT mode FROM prefs WHERE id=1').get()?.mode
+     if(mode==='on')start()
+     if(mode==='paused')status='paused'
+   }
+ }catch{fault()}
+ function run(op,id){
+   if(['on','paused','off'].includes(op)){
+     halt()
+     status='off'
+     if(db||op!=='off'){
+       init()
+       db.prepare('INSERT OR REPLACE INTO prefs VALUES(1,?)').run(op)
+       if(op==='on')start()
+       else status=op
+     }
+   }
+   prune()
+   if(op==='clear')db?.exec('DELETE FROM clips WHERE star=0')
+   else if(op==='erase')db?.exec('DELETE FROM clips')
+   else if(['star','delete','copy'].includes(op)){
+     if(!Number.isSafeInteger(id))throw Error('invalid id')
+     const row=db.prepare('SELECT * FROM clips WHERE id=?').get(id)
+     if(!row)throw Error('expired')
+     if(op==='copy')copy(reveal(row))
+     if(op==='delete')db.prepare('DELETE FROM clips WHERE id=?').run(id)
+     if(op==='star'){
+       if(!row.star&&db.prepare('SELECT count(*) AS n FROM clips WHERE star=1').get().n>=100)throw Error('full')
+       db.prepare('UPDATE clips SET star=1-star WHERE id=?').run(id)
+       prune()
+     }
+   }
+   const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>({id:r.id,star:!!r.star,t:r.t,text:reveal(r)})):[]
+   return {status,rows}
+ }
+ return {run,close(){halt();clearInterval(timer);db?.close();db=null}}
+}
+module.exports={create,eligible}
