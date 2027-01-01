@@ -307,8 +307,8 @@ async function handle(event,msg,notify=()=>{},child){
        return {cleared:true}
      }
      return await vault.build(store,async root=>{
-       const answer=await dialog.showMessageBox(parent,{type:'question',message:'读取当前目录列表中的 Markdown 正文并更新索引？',
-         detail:[root,'仅本机，最多 5000 篇、单篇 1 MiB、合计 256 MiB。字符摘要可能透露词语，使用系统加密保存在 PaneData（最多 24 MiB）。','仅保留一份，复用未变摘要，替换上次索引。重启后需重选目录并再次确认。新增或删除文件请先刷新目录。'].join('\n'),
+       const answer=await dialog.showMessageBox(parent,{type:'question',message:'刷新所选目录并读取 Markdown 正文更新索引？',
+         detail:[root,'仅本机，最多 5000 篇、单篇 1 MiB、合计 256 MiB。字符摘要可能透露词语，使用系统加密保存在 PaneData（最多 24 MiB）。','仅保留一份，复用未变摘要，替换上次索引。重启后需重选目录并再次确认。包含新发现的笔记，完成后请重新选择追加目标。'].join('\n'),
          buttons:['取消','建立或复用索引'],defaultId:0,cancelId:0})
        return answer.response===1
      })

@@ -19,12 +19,19 @@ module.exports=function vault(){
    return scan(current,true)
  }
  async function scan(root,incremental=false){
+   const listing=await enumerate(root,incremental)
+   cancel(!incremental)
+   if(!incremental)filters.clear()
+   return listing.commit()
+ }
+ async function enumerate(root,incremental,token){
    if(!path.isAbsolute(root)||!safeDir(root)||root===path.parse(root).root)throw Error('请选择本机可编辑的笔记目录')
    const selected=await verify(root,incremental?identity:undefined)
    const queue=[root],next=new Map(),rows=[]
    const directories=new Map()
    let partial=false,seen=0,reused=0
    search:for(const dir of queue){
+     if(token!==undefined&&generation!==token)return
      try{
        await verify(root,selected)
        const st=await fs.lstat(dir,{bigint:true})
@@ -37,6 +44,7 @@ module.exports=function vault(){
        const entries=cached?prior.entries:[]
        if(cached)reused++
        for await(const entry of cached?entries:await fs.opendir(dir)){
+         if(token!==undefined&&generation!==token)return
          if(!cached)entries.push(entry)
          if(++seen>30000){partial=true;break search}
          const file=path.join(dir,entry.name)
@@ -59,11 +67,11 @@ module.exports=function vault(){
    const order=new Intl.Collator('zh-CN',{numeric:true})
    rows.sort((a,b)=>order.compare(a.name,b.name))
    await verify(root,selected)
-   if(!incremental)filters.clear()
-   identity=selected
-   cancel(!incremental)
-   index=next;current=root;cache=directories
-   return {label:path.basename(root),rows,partial,reused}
+   return {files:next,commit(){
+     identity=selected
+     index=next;current=root;cache=directories
+     return {label:path.basename(root),rows,partial,reused}
+   }}
  }
  function resolve(id){
    if(!index.has(id))throw Error('笔记选择已失效，请重新选库')
@@ -78,10 +86,15 @@ module.exports=function vault(){
  }
  const stamp=s=>[s.dev,s.ino,s.size,s.ctimeNs,s.mtimeNs].join('/')
  async function checked(id){
-   const file=resolve(id),s=await fs.lstat(file,{bigint:true})
+   const file=resolve(id)
+   const info=await inspectFile(file)
+   if(resolve(id)!==file)throw Error('请重新选库')
+   return info
+ }
+ async function inspectFile(file){
+   const s=await fs.lstat(file,{bigint:true})
    if(!allowed(file)||!s.isFile()||s.nlink!==1n||s.isSymbolicLink()||await fs.realpath(file)!==file)throw Error('笔记路径已变化，请刷新')
    await verify(current,identity)
-   if(resolve(id)!==file)throw Error('请重新选库')
    return {file,s}
  }
  async function read(file,s,version){
@@ -116,18 +129,20 @@ module.exports=function vault(){
    if(!await confirm(current)||generation!==token)return {canceled:true}
    await verify(current,identity)
    if(generation!==token)return {canceled:true}
-   job={done:0,total:index.size,paused:false}
-   try{return await populate(store,token)}
+   const listing=await enumerate(current,true,token)
+   if(!listing||generation!==token)return {canceled:true}
+   job={done:0,total:listing.files.size,paused:false}
+   try{return await populate(store,token,listing)}
    finally{job=undefined}
  }
- async function populate(store,token){
+ async function populate(store,token,listing){
    const prior=store.load(),next=new Map()
    let bytes=0,reused=0,skipped=0
-   for(const id of index.keys()){
+   for(const target of listing.files.values()){
      while(job.paused&&generation===token)await new Promise(resolve=>{job.wake=resolve})
      if(generation!==token)return {canceled:true}
      try{
-       const {file,s}=await checked(id)
+       const {file,s}=await inspectFile(target)
        const version=stamp(s),key=hints.key(identity,file,version)
        if(s.size>fileLimit||bytes+Number(s.size)>indexLimit){skipped++;continue}
        bytes+=Number(s.size)
@@ -143,7 +158,8 @@ module.exports=function vault(){
    }while(job.paused)
    store.save(next)
    filters=next
-   return {indexed:next.size,reused,skipped}
+   contents.clear()
+   return {indexed:next.size,reused,skipped,listing:listing.commit()}
  }
  function clear(store){
    cancel(true)

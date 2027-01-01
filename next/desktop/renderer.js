@@ -357,7 +357,11 @@ $('buildIndex').onclick=async()=>{
  $('noteStatus').textContent='等待确认或正在更新本机索引…'
  try{
    const result=await api.buildIndex()
-   $('noteStatus').textContent=result.canceled?'已取消，原索引未改动':'已索引 '+result.indexed+' 篇，复用 '+result.reused+'，跳过 '+result.skipped+'。新增或删除笔记后请先刷新目录，再更新索引。'
+   if(result.listing){
+     vaultData=result.listing
+     filterNotes()
+   }
+   $('noteStatus').textContent=result.canceled?'已取消，原索引未改动':'已索引 '+result.indexed+' 篇，复用 '+result.reused+'，跳过 '+result.skipped+'。目录已刷新，请重新选择追加目标。'
  }catch(e){$('noteStatus').textContent=e.message}
  finally{
    clearInterval(timer)
