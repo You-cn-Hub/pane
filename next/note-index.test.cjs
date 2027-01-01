@@ -65,7 +65,25 @@ const yes=()=>true
  const now=Date.now()
  assert.equal((await second.build(disk,yes)).reused,count-2)
  console.log('PASS opt-in encrypted-store interface, bounds, restart reuse',count,elapsed,Date.now()-now,original.length)
- const result=await second.search('关键字')
+ let outstanding=0,peak=0,opened=0
+ const open=fs.promises.open
+ fs.promises.open=async(...args)=>{opened++;return open(...args)}
+ fs.promises.lstat=async(...args)=>{
+   outstanding++
+   peak=Math.max(peak,outstanding)
+   try{return await stat(...args)}finally{outstanding--}
+ }
+ let result
+ try{
+   const interrupted=second.search('关键字')
+   second.cancel(true)
+   assert((await interrupted).canceled)
+   assert.equal(opened,0)
+   result=await second.search('关键字')
+   assert(peak>1&&peak<=8)
+   assert.equal(opened,2) // one hit plus the invalid UTF-8 fallback, never the oversized file
+ }finally{fs.promises.lstat=stat;fs.promises.open=open}
+ console.log('PASS bounded parallel metadata, canceled batch and candidate-only body reads')
  assert.equal(result.matches.length,1)
  assert.equal(result.excluded,count-3)
  assert.equal((await second.search('😀')).matches.length,1)

@@ -150,18 +150,37 @@ module.exports=function vault(){
    filters.clear()
    store.clear()
  }
+ // Parallelize only metadata. Body reads and budget accounting stay in directory order.
+ async function* candidates(token){
+   const ids=Array.from(index.keys())
+   const batch=filters.size?8:1
+   for(let i=0;i<ids.length&&token===generation;i+=batch){
+     const group=ids.slice(i,i+batch)
+     const results=await Promise.allSettled(group.map(checked))
+     for(const [offset,result] of results.entries()){
+       if(token!==generation)return
+       yield {id:group[offset],info:result.value}
+     }
+   }
+ }
  async function search(raw){
    if(!current||typeof raw!=='string'||!raw.trim()||raw.length>120)throw Error('请选库并输入 1–120 字的关键词')
    if(job)throw Error('请先完成索引任务')
    const token=++generation,query=raw.trim().toLowerCase()
    const matches=[],next=new Map()
    let skipped=0,bytes=0,ordinary=0,retained=0,reused=0,excluded=0
-   for(const id of index.keys()){
+   for await(const {id,info} of candidates(token)){
      if(token!==generation)return {canceled:true}
+     if(!info){skipped++;continue}
      try{
-       const {file,s}=await checked(id)
+       const {file,s}=info
        const bits=filters.size&&filters.get(hints.key(identity,file,stamp(s)))
        if(bits&&!hints.possible(bits,query)){excluded++;continue}
+       if(filters.size){
+         // An earlier candidate in this batch may have taken time to read.
+         await verify(current,identity)
+         if(token!==generation)return {canceled:true}
+       }
        const size=Number(s.size)
        // Extra read budget applies only to the exact file versions authorized at build.
        if(s.size>fileLimit||bytes+size>indexLimit||(!bits&&ordinary+size>cacheLimit)){skipped++;continue}
