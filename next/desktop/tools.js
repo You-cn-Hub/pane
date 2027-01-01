@@ -3,6 +3,7 @@
  const el=id=>document.getElementById('tool'+id)
  const choice=el('Choice'),input=el('Text'),allow=el('Allow'),run=el('Run'),out=el('Result'),status=el('Status')
  const catalog=new Map([
+   ['json','JSON 校验与排版 · 只调整字符串外空白，保留重复键和长整数。最多 64 层，不要粘贴密钥。'],
    ['unique','逐行去重 · 保留首次出现顺序，区分大小写和空格，保留末尾换行。']
  ])
  let worker=null,timer,approved=null
