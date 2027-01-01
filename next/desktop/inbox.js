@@ -54,7 +54,7 @@
    const feeds=[...(data.local?[data.windows]:[]),...data.accounts]
    const errors=feeds.filter(f=>f.error).length
    const warning=data.locked?'无法读取通知设置，原文件已保留。请检查旧版配置或 Windows 账户。':errors?errors+' 个来源同步异常，请查看来源':''
-   const hint=pending==='bind'?'正在验证邮箱…':pending==='local'?'正在更新通知来源…':
+   const hint=pending==='open'?'正在打开来源…':pending==='bind'?'正在验证邮箱…':pending==='local'?'正在更新通知来源…':
      feeds.some(f=>f.loading)?'正在同步…':sources?'消息内容仅在本次运行中保留':feeds.length?'已读标记仅在 Pane 生效':''
    label($('inboxHealth'),notice||warning||hint)
    $('inboxHealth').classList.toggle('warn',!!(notice?notice!=='绑定成功':warning))
@@ -136,9 +136,9 @@
      label(title,r.title)
      label(body,r.detail||'');body.hidden=!r.detail
      label(address,accounts.get(r.origin)||'');address.hidden=!address.textContent
-     card.title=r.read?'已读':'点击标为已读'
-     card.setAttribute('aria-disabled',String(r.read||!!data.locked))
-     card.onclick=r.read||data.locked?null:()=>call('read',[r.id])
+     card.title=(r.kind==='mail'?'打开邮箱网页':'打开来源应用')+(r.read?' · 已读':' · 成功后仅在 Pane 标为已读')
+     card.setAttribute('aria-disabled',String(!!data.locked))
+     card.onclick=data.locked?null:()=>call('open',r.id)
    },query)
    const connected=!!(data.local||data.accounts.length)
    empty.hidden=!ready||!!rows.length

@@ -49,7 +49,28 @@ function windowsStorage(){
  }
  return {encryptString:text=>run('save',Buffer.from(text)),decryptString:bytes=>run('load',bytes).toString('utf8'),isEncryptionAvailable:()=>true}
 }
-function create({dir,safeStorage,legacy,onChange=()=>{},local=windows,fetchMail=mail,now=Date.now}){
+const webmail=new Map([
+ ['imap.gmail.com','https://mail.google.com/mail/'],
+ ['imap.qq.com','https://mail.qq.com/'],['imap.163.com','https://mail.163.com/'],
+ ['imap.126.com','https://mail.126.com/'],['outlook.office365.com','https://outlook.office.com/mail/'],
+ ['imap.mail.yahoo.com','https://mail.yahoo.com/'],['imap.mail.me.com','https://www.icloud.com/mail/']
+])
+async function openSource({appId,host}){
+ if(host){
+   const url=webmail.get(host)
+   if(!url)throw Error('暂不支持此邮箱的网页入口，请手动打开邮箱')
+   try{await require('electron').shell.openExternal(url);return}
+   catch{throw Error('无法打开邮箱网页，请检查默认浏览器')}
+ }
+ const windows=require('./windows.cjs')
+ const source='shell:AppsFolder\\'+appId
+ if(!windows.valid('store',source))throw Error('无法核对应用入口，请手动打开来源')
+ const match=(await windows.catalog('store')).find(r=>r.source===source)
+ if(!match)throw Error('开始菜单中没有匹配的应用，请手动打开来源')
+ await windows.open(match)
+}
+function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=windows,fetchMail=mail,now=Date.now}){
+ const opening=new Set(),targets=new WeakMap()
  const file=path.join(dir,legacy?'sources.user.bin':'sources.bin')
  const source=legacy&&!fs.existsSync(file)?path.join(dir,'sources.bin'):file
  let prefs={local:false,accounts:[],read:[]},locked=false,closed=false,editing=false
@@ -87,6 +108,7 @@ function create({dir,safeStorage,legacy,onChange=()=>{},local=windows,fetchMail=
      id:hash(JSON.stringify([id,r.key,r.time,r.title])),origin:id,kind:id==='windows'?'local':'mail',
      time:Number.isFinite(r.time)?r.time:now(),source:clean(r.source,90)||'Windows',title:clean(r.title),detail:clean(r.detail,280)
    }))
+   if(id==='windows')items.forEach((item,i)=>targets.set(item,typeof rows[i].appId==='string'?rows[i].appId:''))
    feeds.set(id,{items,updated:now(),checked:now()})
  }
  function sync(a,enable=false){
@@ -115,6 +137,24 @@ function create({dir,safeStorage,legacy,onChange=()=>{},local=windows,fetchMail=
    if(op==='list')return snapshot()
    if(op==='refresh'){await refresh(true);return snapshot()}
    if(locked)throw Error('本机无法解密已有绑定，未覆盖原文件')
+   if(op==='open'){
+     if(closed||typeof value!=='string'||opening.has(value))throw Error('消息不可用或正在打开')
+     const find=()=>[...feeds.values()].flatMap(f=>f.items).find(r=>r.id===value)
+     const item=find()
+     if(!item)throw Error('消息已失效，请刷新')
+     const host=prefs.accounts.find(a=>a.id===item.origin)?.host
+     const appId=targets.get(item)
+     if(item.kind==='mail'?!host:!appId)throw Error('无法核对来源，请手动打开')
+     opening.add(value)
+     try{
+       await launch(host?{host}:{appId})
+       const current=find()
+       if(closed||!current||targets.get(current)!==appId||prefs.accounts.find(a=>a.id===item.origin)?.host!==host)
+         throw Error('来源已变化，未更新已读状态')
+       if(!prefs.read.includes(value))return await action('read',[value])
+       return snapshot()
+     }finally{opening.delete(value)}
+   }
    if(op==='read'){
      if(!Array.isArray(value)||value.length>400)throw Error('无效选择')
      const ids=new Set(snapshot().items.map(i=>i.id))
@@ -143,4 +183,4 @@ function create({dir,safeStorage,legacy,onChange=()=>{},local=windows,fetchMail=
  }
  return {action,refresh,close(){closed=true;feeds.clear();jobs.clear()}}
 }
-module.exports={create,account,mail,windowsStorage}
+module.exports={create,account,mail,windowsStorage,openSource}

@@ -604,7 +604,7 @@ else{
        if(op==='list')return {items:[],accounts:[],windows:{}}
        throw Error('请在消息窗中操作')
      }
-     if(child&&!['list','read','refresh'].includes(op))return {failure:'请在 Pane 主窗中管理消息来源'}
+     if(child&&!['list','read','refresh','open'].includes(op))return {failure:'请在 Pane 主窗中管理消息来源'}
      try{return await inbox.action(op,value)}
      catch(err){return {failure:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机存储权限'}}
    })

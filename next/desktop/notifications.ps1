@@ -26,7 +26,7 @@ $rows=@(foreach($n in ($notifications | Sort-Object CreationTime -Descending | S
    $texts=@($binding.GetTextElements() | ForEach-Object {$_.Text} | Where-Object {$_})
    if(!$texts.Count){continue}
    $extra=($texts | Select-Object -Skip 1) -join ' '
-   [pscustomobject]@{key=[string]$n.Id;time=$n.CreationTime.ToUnixTimeMilliseconds();source=$appName;title=$texts[0];detail=$extra.Substring(0,[math]::Min(280,$extra.Length))}
+   [pscustomobject]@{key=[string]$n.Id;time=$n.CreationTime.ToUnixTimeMilliseconds();source=$appName;appId=[string]$n.AppInfo.AppUserModelId;title=$texts[0];detail=$extra.Substring(0,[math]::Min(280,$extra.Length))}
  }catch{continue}
 })
 [pscustomobject]@{items=$rows}|ConvertTo-Json -Depth 4 -Compress

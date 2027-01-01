@@ -30,6 +30,30 @@ async function test(){
    mailCalls++;if(fail||v.pass!=='local-test-only')throw Error(v.pass)
    return [{time:200,key:2,title:'项目邮件',source:'样例'}]
  }}
+ {
+   const opened=[]
+   let failOpen=true
+   const testInbox=create({...opts,dir:fs.mkdtempSync(path.join(dir,'launch-')),
+     local:async()=>[{key:1,time:1,title:'https://example.test/not-a-route',appId:'Example.Test_abcdefghijklm!App'}],
+     fetchMail:async()=>[{key:2,time:2,title:'demo'}],
+     launch:async route=>{opened.push(route);if(failOpen)throw Error('blocked')}})
+   const local=(await testInbox.action('local',true)).items[0]
+   assert(!local.appId)
+   await assert.rejects(testInbox.action('open',local.id),/blocked/)
+   assert(!(await testInbox.action('list')).items[0].read)
+   failOpen=false
+   const first=testInbox.action('open',local.id)
+   await assert.rejects(testInbox.action('open',local.id))
+   assert((await first).items[0].read)
+   await testInbox.action('open',local.id)
+   assert.deepEqual(opened[0],{appId:'Example.Test_abcdefghijklm!App'})
+   const item=(await testInbox.action('bind',{...a,host:'imap.gmail.com'})).items[0]
+   assert((await testInbox.action('open',item.id)).items[0].read)
+   assert.deepEqual(opened.at(-1),{host:'imap.gmail.com'})
+   await assert.rejects(require('./desktop/inbox.cjs').openSource({host:'imap.gmail.com.invalid'}))
+   await assert.rejects(require('./desktop/inbox.cjs').openSource({appId:'file:///bad'}))
+   console.log('PASS notification routing by trusted metadata, failure unread, reopen and concurrent guard')
+ }
  let service=create(opts)
  await service.refresh()
  assert.equal(localCalls+mailCalls,0)
