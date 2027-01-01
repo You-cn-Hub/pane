@@ -98,6 +98,20 @@ assert.deepEqual(side.storage(db).load(),legacy)
  const fail=bind(registry,{load:()=>'off',save(){throw Error()}},()=>{})
  assert.throws(()=>fail.apply('letter'),/未保存/)
  assert.equal(assigned.size,1)
+ const bindPicker=require('./desktop/hotkey.cjs').bindPicker
+ let picks=0
+ const picker=bindPicker(registry,store,()=>picks++)
+ assert(!picker().enabled)
+ assert(picker(true).active)
+ assigned.get('Control+Alt+Shift+F')()
+ assert.equal(picks,1)
+ const second=bindPicker(registry,store,()=>{})
+ assert(second().enabled&&!second().active)
+ assert.throws(()=>second(true),/占用/)
+ picker(false)
+ assert.equal(assigned.size,1)
+ assert(!store.picker())
+ console.log('PASS file picker opt-in, trigger, occupied startup and unregister')
  console.log('PASS hotkey fallback, conflict, persisted tray-only and failed-save cleanup')
 }
 db.close()
@@ -158,7 +172,7 @@ console.log('PASS SQLite restart, preferred monitor and corrupt settings fallbac
  const src=fs.readFileSync('./desktop/renderer.js','utf8')
  const nodes={},$=id=>nodes[id]??={},sent=[]
  let callback
- const ctx={$,delay:160,busy:false,dragApp:null,applications:true,document:{querySelector(){},addEventListener(){}},window:{addEventListener(){}},
+ const ctx={$,localStorage:{getItem:()=>null},delay:160,busy:false,dragApp:null,applications:true,document:{querySelector(){},addEventListener(){}},window:{addEventListener(){}},
    paint(){},note(){},api:{dock:v=>sent.push(['dock',v]),fold:v=>sent.push(['edge',v])},
    setTimeout(fn){callback=fn;return 1},clearTimeout(){callback=null}}
  vm.runInNewContext('let timer;'+src.slice(src.indexOf('function clearHover()'),src.indexOf("$('edge').ondrop=")),ctx)
@@ -172,5 +186,7 @@ console.log('PASS SQLite restart, preferred monitor and corrupt settings fallbac
  $('edge').ondragover(event);callback()
  assert.deepEqual(sent,[['dock',false],['edge',false]])
  assert(!ctx.applications)
+ callback=null;ctx.localStorage.getItem=()=>'off'
+ $('edge').ondragover(event);assert(!callback)
  console.log('PASS drag dwell, immediate drop, text rejection and edge delivery')
 }

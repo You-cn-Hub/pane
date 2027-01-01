@@ -729,6 +729,13 @@ $('all').onclick=()=>{
 $('search').onfocus=()=>highlight(true)
 $('search').onblur=()=>highlight()
 $('search').oninput=()=>{cursor=0;paint();$('basket').scrollTop=0}
+api.fileShortcut(()=>{
+ if(busy||dragApp||floatKey||isDock||document.querySelector('dialog[open]'))return
+ section(false)
+ $('search').value=''
+ paint()
+ run(()=>api.pickReferences())
+})
 api.focusSearch(()=>{
  if(document.querySelector('dialog:modal'))return
  const field=$('inbox').open?$('inboxQuery'):$('search')
@@ -813,7 +820,7 @@ function hoverDelivery(e,fromDock){
  timer=setTimeout(()=>{
    timer=null
    if(busy||dragApp||document.querySelector('dialog:modal'))return
-   if(fromDock?$('dock').hidden:$('edge').hidden)return
+   if(fromDock?$('dock').hidden:($('edge').hidden||localStorage.getItem('fileEdge')==='off'))return
    applications=false
    $('search').value=''
    paint()
@@ -831,12 +838,12 @@ fileKey.ondrop=clearHover
 
 document.addEventListener('drop',clearHover,true)
 document.addEventListener('dragend',clearHover,true)
-$('edge').ondragover=e=>hoverDelivery(e,false)
+$('edge').ondragover=e=>{if(localStorage.getItem('fileEdge')!=='off')hoverDelivery(e,false)}
 $('edge').ondragleave=clearHover
 $('edge').ondrop=e=>{
  e.preventDefault()
  clearHover()
- if(busy)return
+ if(busy||localStorage.getItem('fileEdge')==='off')return
  const files=Array.from(e.dataTransfer.files)
  api.fold(false)
  if(files.length)run(()=>api.drop(files,null,importGroup(),applications))

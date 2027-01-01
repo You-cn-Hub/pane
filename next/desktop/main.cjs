@@ -458,7 +458,7 @@ async function handle(event,msg,notify=()=>{},child){
  }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
- if(request.op==='drop'&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){
+ if(request.op==='drop'&&!(op==='pick'&&msg.references===true)&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){
    const links=request.paths.filter(f=>typeof f==='string'&&(/\.lnk$/i.test(f)||(msg.appDrop===true&&/\.exe$/i.test(f)))&&path.isAbsolute(f))
    if(links.length){
      picking=true
@@ -605,6 +605,11 @@ else{
    })
    observeScreen()
    const keys=require('./hotkey.cjs').bind(globalShortcut,apps.hotkey,reveal,process.argv.includes('--pane-self-test'))
+   const fileKey=require('./hotkey.cjs').bindPicker(globalShortcut,apps.hotkey,()=>{
+     if(quitting||picking||core.busy()||!win||win.isDestroyed()||win.webContents.isLoading())return
+     reveal()
+     win.webContents.send('pick-references')
+   },process.argv.includes('--pane-self-test'))
    shortcut=keys.read().active
    controls=require('./controller.cjs')(win,img,reveal,()=>placement,options=>{
      const next=sidebar.configure(placement,options)
@@ -618,7 +623,7 @@ else{
      shortcut=result.active
      win.webContents.send('layout',folded,shortcut,false,placement)
      return result
-   },appearance)
+   },appearance,fileKey)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    const messaging=require('./inbox.cjs')
    inbox=messaging.create({dir:inboxHome,safeStorage:messaging.windowsStorage(),legacy:require('electron').safeStorage,onChange:s=>{

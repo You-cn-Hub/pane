@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('pane',{
  move:(id,target,after)=>call('moveApp',{ids:[id,target],after}),
  changeIcon:id=>ipcRenderer.invoke('changeIcon',id),
  icon:id=>ipcRenderer.invoke('appIcon',id),
+ fileShortcut:fn=>ipcRenderer.on('pick-references',()=>fn()),
+ pickReferences:()=>call('pick',{references:true}),
  focusSearch:fn=>ipcRenderer.on('focus-search',()=>fn()),
  catalog:kind=>call('catalog',{kind}),renameEntry:(id,title)=>call('renameEntry',{ids:[id],title}),
  auditApps:()=>call('auditApps'),desktop:(groupId=0)=>call('desktop',{groupId}),folder:(groupId=0)=>call('folder',{groupId}),quit:()=>call('quitPane'),

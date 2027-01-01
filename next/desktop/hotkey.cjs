@@ -6,6 +6,11 @@ const keys=[
 ]
 function storage(db){
  return {
+   picker(enabled){
+     db.exec('CREATE TABLE IF NOT EXISTS file_shortcut(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER)')
+     if(typeof enabled==='boolean')db.prepare('INSERT OR REPLACE INTO file_shortcut VALUES(1,?)').run(Number(enabled))
+     return db.prepare('SELECT enabled FROM file_shortcut WHERE id=1').get()?.enabled===1
+   },
    load(){
      if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='pane_hotkey'").get())return 'auto'
      return db.prepare('SELECT choice FROM pane_hotkey WHERE id=1').get()?.choice
@@ -45,4 +50,23 @@ function bind(registry,store,reveal,disabled=false){
  change(valid(initial)?initial:'auto',true)
  return {read,apply:id=>change(id)}
 }
-module.exports={storage,bind}
+function bindPicker(registry,store,pick,disabled=false){
+ const key='Control+Alt+Shift+F'
+ let enabled=store.picker(),active=false
+ const register=()=>{try{return !disabled&&registry.register(key,pick)}catch{return false}}
+ if(enabled)active=register()
+ return value=>{
+   if(value===undefined)return {enabled,active}
+   if(typeof value!=='boolean'||disabled)throw Error('快捷键不可用')
+   const added=value&&!active
+   if(added&&!register())throw Error('文件快捷键已占用或不可用，设置未更改')
+   try{store.picker(value)}catch{
+     if(added)registry.unregister(key)
+     throw Error('快捷键未保存，原设置保留')
+   }
+   if(active&&!value)registry.unregister(key)
+   enabled=active=value
+   return {enabled,active}
+ }
+}
+module.exports={storage,bind,bindPicker}

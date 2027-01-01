@@ -58,6 +58,10 @@
 </div>
 <div id="edgeHistory" hidden><button id="stagePreviousEdge">取回上次侧栏设置</button>
 <p>仅填入线段长度、吸附和自动收起。核对后保存，位置和显示器保持不变。</p></div>
+<h2>文件入口</h2><div class="group">
+<label>拖到收起的侧栏展开<input id="fileEdge" type="checkbox"></label>
+<label>Ctrl + Alt + Shift + F 选择文件<input id="fileKey" type="checkbox"></label></div>
+<p id="fileKeyHint">快捷键只将选中文件加入暂存架。手动拖入始终可用。</p>
 <h2>快捷键</h2><div class="group"><div>当前唤起方式 <kbd id="hotkey"></kbd></div>
 <div id="hotkeyRow" hidden><select id="hotkeyChoice" aria-label="唤起 Pane">
 <option value="auto">自动选择</option><option value="primary">Ctrl + Shift + 空格</option>
