@@ -211,6 +211,8 @@
 <pre id="divisionReport" role="status"></pre></details>
 <details id="dispatchHistory"><summary>本机派单记录</summary>
 <p>仅显示当时状态。“未确认”可能尚未发送或代理仍在运行，重发前请到代理端核对。重开不会查询代理或重发。断开不删除已保存记录。</p>
+<label><input id="reviewOnly" type="checkbox">只看待核对（未确认或等待输入）</label>
+<p id="reviewCount" role="status"></p>
 <pre id="dispatchRows"></pre><button id="eraseDispatch">删除本机派单记录…</button></details>
 <p id="dispatchHint" role="status"></p>
 <label>来源<select id="agentSource"><option value="">我输入的内容</option></select></label>

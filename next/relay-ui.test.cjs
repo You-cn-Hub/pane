@@ -160,9 +160,24 @@ async function test(){
    assert(!/task-A|127[.]|第一项|第二项|B-/.test(stored))
    await field('Reset').click()
    assert.equal(await panel.textContent('#divisionReport'),'')
+   const callsBeforeReview=calls.length
+   await panel.evaluate(row=>{
+     row.route='12345678-1234-4123-8123-123456789abc'
+     row.time=Date.now()-90000000
+     const key='paneDispatch.v1'
+     localStorage.setItem(key,JSON.stringify([row,...JSON.parse(localStorage.getItem(key))]))
+   },pending[0])
    await panel.click('#dispatchHistory summary')
    await panel.waitForFunction(()=>document.getElementById('dispatchRows').textContent.includes('确认取消'))
    assert.match(await panel.textContent('#dispatchRows'),/确认取消/)
+   const beforeReview=await history()
+   await panel.check('#reviewOnly')
+   assert.match(await panel.textContent('#reviewCount'),/共 2 条 · 待核对 1 条/)
+   assert.match(await panel.textContent('#dispatchRows'),/已满 24 小时/)
+   assert(!/确认取消/.test(await panel.textContent('#dispatchRows')))
+   assert.equal(await history(),beforeReview)
+   assert.equal(calls.length,callsBeforeReview)
+   console.log('PASS Chromium local-only review filters stale pending rows without IPC or writes')
    panel.once('dialog',d=>d.accept())
    await panel.click('#eraseDispatch')
    assert.equal(await history(),null)

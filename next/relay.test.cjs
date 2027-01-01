@@ -178,6 +178,13 @@ if(require.main===module){
  const db={getItem:()=>raw,setItem:(_,v)=>raw=v}
  log.save(db,{route,results:[{to:'A'},{to:'B',reply:true}]},'B',1)
  assert.equal(log.read(db)[0].A,'未确认')
+ const snapshot=log.read(db)[0]
+ assert.equal(log.review(snapshot,86400000),'待核对')
+ assert.match(log.review(snapshot,86400001),/24 小时/)
+ assert.match(log.review(snapshot,0),/时间异常/)
+ assert.equal(log.review({...snapshot,A:'等待输入'},2),'待核对')
+ assert.equal(log.review({...snapshot,A:'确认取消'},2),'')
+ console.log('PASS local review flags pending and stale snapshots without changing outcome')
  log.save(db,{route,results:[{to:'A',status:'任务失败'},{to:'B',reply:'private'}]},'B',1)
  assert.equal(log.read(db).length,1)
  assert.equal(log.read(db)[0].A,'失败')

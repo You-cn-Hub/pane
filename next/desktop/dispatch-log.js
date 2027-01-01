@@ -27,6 +27,11 @@ const dispatchLog=(()=>{
    const rows=read(storage).filter(r=>r.route!==item.route)
    storage.setItem(key,JSON.stringify([item,...rows].slice(0,30)))
  }
- return {key,read,save}
+ function review(row,now){
+   if(![row.A,row.B].some(v=>v==='未确认'||v==='等待输入'))return ''
+   if(row.time>now)return '待核对 · 本机时间异常'
+   return now-row.time>=86400000?'待核对 · 开始已满 24 小时':'待核对'
+ }
+ return {key,read,save,review}
 })()
 if(typeof module!=='undefined')module.exports=dispatchLog

@@ -14,15 +14,20 @@
  }
  let book=[],record=null,repeat=null
  function history(){
-   const out=$('dispatchRows')
+   const out=$('dispatchRows'),count=$('reviewCount')
+   count.textContent=''
    try{
      const rows=dispatchLog.read(localStorage)
-     out.textContent=rows.map(r=>new Date(r.time).toLocaleString()+' · '+r.first+' 先发 · '+r.route+'\nA '+r.A+' · B '+r.B).join('\n\n')||'暂无记录'
+     const now=Date.now(),only=$('reviewOnly').checked
+     const pending=rows.filter(r=>dispatchLog.review(r,now))
+     count.textContent='本机共 '+rows.length+' 条 · 待核对 '+pending.length+' 条'
+     out.textContent=(only?pending:rows).map(r=>(dispatchLog.review(r,now)||'已记录')+' · '+new Date(r.time).toLocaleString()+' · '+r.first+' 先发 · '+r.route+'\nA '+r.A+' · B '+r.B).join('\n\n')||(only?'暂无待核对记录':'暂无记录')
    }catch{out.textContent='历史不可读，未覆盖原数据'}
  }
+ $('reviewOnly').onchange=history
  $('dispatchHistory').ontoggle=()=>{if($('dispatchHistory').open)history()}
  $('eraseDispatch').onclick=()=>{
-   if(busy||!confirm('只删除本机派单记录？不会取消远端任务。'))return
+   if(busy||!confirm('删除本机全部派单记录（含筛选隐藏的记录）？不会取消远端任务。'))return
    try{localStorage.removeItem(dispatchLog.key);history();$('dispatchHint').textContent='已删除本机派单记录'}
    catch{$('dispatchHint').textContent='删除失败'}
  }
@@ -122,6 +127,8 @@
    $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
    repeat=null
    record=null
+   $('reviewOnly').checked=false
+   $('reviewCount').textContent=''
    $('dispatchHistory').open=$('logDispatch').checked=false
    $('dispatchHint').textContent=$('dispatchRows').textContent=''
    $('division').open=false
