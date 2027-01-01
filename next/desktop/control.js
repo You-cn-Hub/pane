@@ -382,7 +382,7 @@ async function findPrevious(fromGuide){
    const v=summaries.find(item=>item.name===name)
    const label=!v||v.unavailable?'无法统计':v.apps+v.groups+v.items+v.pins+(v.bookmarks||0)===0?(v.dock?'仅 Dock 设置':'空库'):
      v.apps+' 应用 · '+v.groups+' 组 · '+v.items+' 暂存 · '+v.pins+' 目录'+(v.bookmarks?' · '+v.bookmarks+' 网页':'')
-   return new Option(name+'  ·  '+label,name)
+   return new Option((name.startsWith('0.2.')?'安装版 ':'')+name+'  ·  '+label,name)
  }))
  if(recommended)list.value=recommended.name
  $('previousRow').hidden=!list.length

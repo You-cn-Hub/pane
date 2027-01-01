@@ -84,6 +84,21 @@ const assert=require('node:assert/strict'),previous=require('./desktop/previous.
  assert.match(nodes.previousList.items[0].label,/空库/)
  assert.match(nodes.previousList.items[1].label,/无法统计/)
  assert.match(nodes.previousList.items[2].label,/1 应用/)
+ const stage='Pane-P2.120-12345678-1234-4abc-a123-123456789abc'
+ const installed=['0.2.148-preview.10','0.2.148-preview.2','0.2.97-preview.11']
+ for(const name of [...installed,'0.2.149-preview.1','0.2.149-preview.2','0.2.150-preview.1','0.2.148-preview.3-copy',stage,'Pane-P2.149-untrusted']){
+   fs.mkdirSync(data(name),{recursive:true})
+   fs.copyFileSync(path.join(old,'applications.db'),path.join(data(name),'applications.db'))
+ }
+ assert.deepEqual((await previous(data('0.2.149-preview.1'))).map(x=>x.name),installed)
+ assert.deepEqual((await previous(data('0.2.149-preview.2'))).map(x=>x.name),['0.2.149-preview.1',...installed])
+ assert.equal((await previous(data('P2.149')))[0].name,stage)
+ assert.equal((await previous(data(stage)))[0].name,'P2.75')
+ assert.deepEqual(await previous(data('0.2.149-preview.1-source')),[])
+ const samples=await previous(data('0.2.149-preview.1'))
+ const summaries=await require('./desktop/upgrade.cjs').summaries(samples)
+ assert.equal(summaries[0].apps,2)
+ console.log('PASS installed profiles, numeric preview builds, staged portable names and channel separation')
  console.log('PASS prefer populated older version over newer empty and unsupported data')
  console.log('PASS previous portable versions sorted, empty/current/newer excluded')
 })()
