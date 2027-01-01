@@ -64,12 +64,12 @@ async function withPortable(source,test){
  return temp.using('normal',async work=>{
    const dir=path.join(work.dir,'portable')
    fs.cpSync(source,dir,{recursive:true,filter:file=>!fs.lstatSync(file).isSymbolicLink()&&path.basename(file).toLowerCase()!=='panedata'})
-   return test({dir,work,launch:fn=>launch(dir,work,fn)})
+   return test({dir,work,launch:(fn,refs=[])=>launch(dir,work,fn,refs)})
  })
 }
-async function launch(dir,work,fn){
+async function launch(dir,work,fn,refs){
  const {chromium}=require('playwright-core')
-   const child=cp.spawn(path.join(dir,'Pane-Next.exe'),['--remote-debugging-port=0'],{cwd:dir,windowsHide:true,
+   const child=cp.spawn(path.join(dir,'Pane-Next.exe'),['--remote-debugging-port=0',...(refs.length?['--pane-send-to','--',...refs]:[])],{cwd:dir,windowsHide:true,
      env:{...work.env,LOCALAPPDATA:work.dir,APPDATA:work.dir,PANE_TEST_LOCALAPPDATA:path.dirname(path.dirname(temp.root))},stdio:['ignore','ignore','pipe']})
    const closed=new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject)})
    const timeout=setTimeout(()=>child.kill(),45000)

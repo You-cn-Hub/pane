@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('pane',{
  move:(id,target,after)=>call('moveApp',{ids:[id,target],after}),
  changeIcon:id=>ipcRenderer.invoke('changeIcon',id),
  icon:id=>ipcRenderer.invoke('appIcon',id),
+ receiveReferences:()=>call('receiveReferences'),
+ incoming:fn=>ipcRenderer.on('receive-references',()=>fn()),
  fileShortcut:fn=>ipcRenderer.on('pick-references',()=>fn()),
  pickReferences:()=>call('pick',{references:true}),
  focusSearch:fn=>ipcRenderer.on('focus-search',()=>fn()),

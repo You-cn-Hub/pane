@@ -427,6 +427,11 @@ async function handle(event,msg,notify=()=>{},child){
      await fs.promises.writeFile(result.filePath,body,{flag:'wx',mode:0o600})
      return true
    }finally{picking=false}
+ }else if(op==='receiveReferences'){
+   if(child||!sendTo?.pending())return null
+   const files=sendTo.take()
+   if(!files.length)throw Error('未收到可暂存的本地文件')
+   request={op:'drop',paths:files}
  }else if(op==='pin'||op==='pick'){
    picking=true
    try{
@@ -494,7 +499,7 @@ async function handle(event,msg,notify=()=>{},child){
  }else if(['list','remove','send','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
- if(request.op==='drop'&&!(op==='pick'&&msg.references===true)&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){
+ if(request.op==='drop'&&op!=='receiveReferences'&&!(op==='pick'&&msg.references===true)&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){
    const links=request.paths.filter(f=>typeof f==='string'&&(/\.lnk$/i.test(f)||(msg.appDrop===true&&/\.exe$/i.test(f)))&&path.isAbsolute(f))
    if(links.length){
      picking=true
@@ -512,6 +517,7 @@ async function handle(event,msg,notify=()=>{},child){
    try{state=await core.request(request,{id,frame,progress})}
    finally{progress({finished:true})}
  }else state=await core.request(request)
+ if(op==='receiveReferences')state.notice='已接收 '+state.added.length+' 个文件引用，原件保留'
  state.apps=apps.list()
  state.groups=apps.groups()
  state.templates=apps.guide?.templates
@@ -531,13 +537,27 @@ if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'
    app.exit(1)
  }
 }
-if(!app.requestSingleInstanceLock())app.quit()
+const explorer=require('./sendto.cjs')
+const incoming=selfTest?[]:explorer.parse(process.argv)
+const sendFolder=path.join(process.env.APPDATA||app.getPath('appData'),'Microsoft','Windows','SendTo')
+const sendTo=process.platform==='win32'&&!selfTest&&app.isPackaged?explorer.integration(shell,process.execPath,sendFolder):null
+let incomingReady=false
+function deliverIncoming(){
+ if(!incomingReady||quitting||!sendTo?.pending()||win.isDestroyed())return
+ reveal()
+ win.webContents.send('receive-references')
+}
+if(!app.requestSingleInstanceLock({incoming}))app.quit()
 else{
  if(!selfTest){
    const housekeeping=temporary.maintenance()
    app.once('will-quit',()=>housekeeping.finish())
  }
- app.on('second-instance',()=>{if(win)reveal()})
+ sendTo?.enqueue(incoming)
+ app.on('second-instance',(_event,_argv,_cwd,data)=>{
+   if(sendTo?.enqueue(data?.incoming))deliverIncoming()
+   else if(win)reveal()
+ })
  app.whenReady().then(async()=>{
    apps=launcher.library(app.getPath("userData"),shell)
    appearance()
@@ -663,7 +683,7 @@ else{
      shortcut=result.active
      win.webContents.send('layout',folded,shortcut,false,placement)
      return result
-   },appearance,fileKey)
+   },appearance,fileKey,sendTo?.toggle)
    const inboxHome=process.argv.includes('--pane-self-test')?app.getPath('userData'):path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'PaneNext','Inbox')
    if(!selfTest)clipHistory=require('./history.cjs').create({
      base:process.env.LOCALAPPDATA||app.getPath('userData'),profile:app.getPath('userData'),
@@ -1209,6 +1229,8 @@ else{
    if(!welcome&&await win.webContents.executeJavaScript("localStorage.getItem('dock')!=='off'"))await showBar()
    if(!welcome)await floats.restore()
    watcher.start()
+   incomingReady=true
+   deliverIncoming()
    if(welcome){
      win.focus()
      win.webContents.send('welcome')

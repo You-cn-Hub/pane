@@ -753,6 +753,22 @@ $('all').onclick=()=>{
 $('search').onfocus=()=>highlight(true)
 $('search').onblur=()=>highlight()
 $('search').oninput=()=>{cursor=0;paint();$('basket').scrollTop=0}
+let pendingReferences=0,waitingReferences=false
+api.incoming?.(()=>{pendingReferences++;receivePending()})
+async function receivePending(){
+ if(isDock||floatKey||waitingReferences||!pendingReferences)return
+ waitingReferences=true
+ if(busy||dragApp||document.querySelector('dialog[open]')){
+   setTimeout(()=>{waitingReferences=false;receivePending()},400)
+   return
+ }
+ try{
+   pendingReferences--
+   section(false)
+   $('search').value=''
+   await run(api.receiveReferences)
+ }finally{waitingReferences=false;receivePending()}
+}
 api.fileShortcut(()=>{
  if(busy||dragApp||floatKey||isDock||document.querySelector('dialog[open]'))return
  section(false)
