@@ -78,7 +78,7 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
    try{
      const p=JSON.parse((source===file?safeStorage:legacy).decryptString(fs.readFileSync(source)))
      if(!Array.isArray(p.read)||!Array.isArray(p.accounts)||typeof p.local!=='boolean')throw Error()
-     prefs={local:p.local,accounts:p.accounts.map(account),read:p.read}
+     prefs={local:p.local,accounts:p.accounts.map(account),read:p.read,excluded:Array.isArray(p.excluded)?p.excluded.filter(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)):[]}
    }catch{locked=true}
  }
  function save(next){
@@ -98,9 +98,17 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
  function active(id){return id==='windows'?prefs.local:prefs.accounts.some(a=>a.id===id)}
  function snapshot(){
    const read=new Set(prefs.read)
-   const items=[...feeds.values()].flatMap(f=>f.items).sort((a,b)=>b.time-a.time).map(i=>({...i,read:read.has(i.id)}))
+   const excluded=new Set(prefs.excluded),sources=new Map()
+   const visible=item=>{
+     const appId=targets.get(item)
+     if(!appId)return true
+     const key=hash(appId),enabled=!excluded.has(key)
+     sources.set(key,{id:key,name:item.source,enabled})
+     return enabled
+   }
+   const items=[...feeds.values()].flatMap(f=>f.items).filter(visible).sort((a,b)=>b.time-a.time).map(i=>({...i,read:read.has(i.id)}))
    const status=id=>({updated:feeds.get(id)?.updated||0,error:feeds.get(id)?.error||'',loading:jobs.has(id)})
-   return {locked,local:prefs.local,windows:status('windows'),accounts:prefs.accounts.map(({id,email,host})=>({id,email,host,...status(id)})),items}
+   return {locked,local:prefs.local,sources:[...sources.values()],excluded:excluded.size,windows:status('windows'),accounts:prefs.accounts.map(({id,email,host})=>({id,email,host,...status(id)})),items}
  }
  function emit(){if(!closed)onChange(snapshot())}
  function set(id,rows){
@@ -137,6 +145,18 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
    if(op==='list')return snapshot()
    if(op==='refresh'){await refresh(true);return snapshot()}
    if(locked)throw Error('本机无法解密已有绑定，未覆盖原文件')
+   if(op==='source'){
+     if(!prefs.local||!snapshot().sources.some(s=>s.id===value?.id)||typeof value.enabled!=='boolean')throw Error('请刷新后重新选择应用')
+     const excluded=new Set(prefs.excluded)
+     if(value.enabled)excluded.delete(value.id)
+     else excluded.add(value.id)
+     save({...prefs,excluded:[...excluded]})
+     emit();return snapshot()
+   }
+   if(op==='resetSources'){
+     save({...prefs,excluded:[]})
+     emit();return snapshot()
+   }
    if(op==='open'){
      if(closed||typeof value!=='string'||opening.has(value))throw Error('消息不可用或正在打开')
      const find=()=>[...feeds.values()].flatMap(f=>f.items).find(r=>r.id===value)

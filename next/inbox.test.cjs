@@ -46,6 +46,15 @@ async function test(){
    await assert.rejects(testInbox.action('open',local.id))
    assert((await first).items[0].read)
    await testInbox.action('open',local.id)
+   const sources=(await testInbox.action('list')).sources
+   assert.equal(sources.length,1)
+   const id=sources[0].id
+   assert(!id.includes('Example'))
+   await assert.rejects(testInbox.action('source',{id:'fake',enabled:false}))
+   const muted=await testInbox.action('source',{id,enabled:false})
+   assert(!muted.items.length&&!muted.sources[0].enabled)
+   assert((await testInbox.action('resetSources')).items[0].read)
+   console.log('PASS reversible per-source filtering preserves local read state')
    assert.deepEqual(opened[0],{appId:'Example.Test_abcdefghijklm!App'})
    const item=(await testInbox.action('bind',{...a,host:'imap.gmail.com'})).items[0]
    assert((await testInbox.action('open',item.id)).items[0].read)

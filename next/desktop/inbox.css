@@ -143,6 +143,10 @@
 }
 #listenWindows:checked{background:var(--j-action)}
 #listenWindows:checked::before{margin-left:auto}
+#winRouting{margin-top:var(--j-step)}
+#winRouting summary{cursor:pointer}
+#winSources label{justify-content:space-between;padding-block:.4em}
+#winSources span{overflow-wrap:anywhere;min-width:0}
 .sourceGroup p{margin:var(--j-step) 0}
 .sourceGroup>p:last-child{margin-bottom:0}
 #boundAccounts .line{padding-block:var(--j-step);border-top:thin solid var(--j-line)}

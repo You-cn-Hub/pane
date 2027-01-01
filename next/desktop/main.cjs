@@ -605,6 +605,10 @@ else{
        throw Error('请在消息窗中操作')
      }
      if(child&&!['list','read','refresh','open'].includes(op))return {failure:'请在 Pane 主窗中管理消息来源'}
+     if(op==='notificationSettings'){
+       try{await shell.openExternal('ms-settings:notifications');return await inbox.action('list')}
+       catch{return {failure:'无法打开系统设置，请手动进入 Windows 设置 → 系统 → 通知'}}
+     }
      try{return await inbox.action(op,value)}
      catch(err){return {failure:/^[一-鿿]/.test(err.message)?err.message:'操作失败，请检查本机存储权限'}}
    })

@@ -196,6 +196,13 @@
 <label><input type="checkbox" id="listenWindows">读取 Windows 通知中心</label>
 <p>开启后通过 Windows PowerShell 每 30 秒读取系统通知中心最近 80 条，可能含验证码。关闭后清除本地列表。</p>
 <div id="winHealth"></div>
+<details id="winRouting"><summary>按应用管理重复提醒</summary>
+<p>勾选的来源会显示在 Pane。取消勾选仅隐藏 Pane 中的消息，Windows 提醒不变。列表只显示最近可识别的来源。</p>
+<div id="winSources"></div>
+<button id="resetSources" hidden>恢复全部来源</button>
+<p>想只在 Pane 里查看？先确认 Pane 已收到该应用的消息，再在系统设置中选中它，关闭「显示通知横幅」，保留「在通知中心显示通知」。重新开启横幅即可恢复。请保留安全和系统提醒。</p>
+<button id="notificationSettings">打开 Windows 通知设置</button>
+</details>
 <h3>邮箱通知</h3>
 <div id="boundAccounts"></div>
 <form id="bindMail" autocomplete="off">

@@ -94,7 +94,26 @@
      target.focus({preventScroll:true})
    }
  }
+ $('notificationSettings').onclick=()=>call('notificationSettings')
+ $('resetSources').onclick=()=>call('resetSources')
  function renderSources(){
+   const available=data.sources||[]
+   reconcile($('winSources'),available,source=>{
+     const row=element('label'),input=element('input')
+     input.type='checkbox'
+     input.onchange=async()=>{
+       if(pending||!await call('source',{id:source.id,enabled:input.checked}))renderSources()
+     }
+     row.append(element('span'),input)
+     return row
+   },(row,s)=>{
+     label(row.firstElementChild,s.name)
+     row.lastElementChild.checked=s.enabled
+     row.lastElementChild.disabled=!!data.locked||!!pending
+   },$('listenWindows'))
+   $('resetSources').hidden=!data.excluded
+   $('resetSources').disabled=!!data.locked
+   $('winSources').hidden=!data.local
    if(pending!=='local')$('listenWindows').checked=!!data.local
    label($('winHealth'),data.local?status(data.windows):'已关闭')
    reconcile($('boundAccounts'),data.accounts,a=>{
