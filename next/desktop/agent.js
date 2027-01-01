@@ -8,6 +8,10 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
+ let approval=null
+ function planKey(){
+   return JSON.stringify([$('leader').value,...slots.map(k=>[cards[k]?.endpoint,$('task'+k).value])])
+ }
  let book=[],record=null,repeat=null
  function history(){
    const out=$('dispatchRows')
@@ -74,6 +78,11 @@
      $('to'+k).textContent=[k,role?.label,role?.role,endpoint||'请先发现'].filter(Boolean).join(' · ')
      $('task'+k).disabled=busy
    }
+   const first=$('leader').value
+   const order=first==='A'?slots:['B','A']
+   $('dispatchPlan').textContent=order.map((k,i)=>
+     (i+1)+' · '+$('to'+k).textContent+' · 正文 '+new TextEncoder().encode($('task'+k).value).length+' 字节'
+   ).join('\n')+'\n最多派发 2 项 · UTF-8 字节数不代表用量。代理授权范围、剩余额度与费用未知。'
    $('eraseDispatch').disabled=$('logDispatch').disabled=busy
    $('leader').disabled=$('approveTasks').disabled=busy
    $('divideStop').hidden=!busy||actionInFlight!=='divide'
@@ -104,6 +113,7 @@
  }
  $('cardJson').oninput=$('cardSlot').onchange=checkCard
  function changed(){
+   approval=null
    checkCard()
    $('repeatTasks').checked=$('approveTasks').checked=trust.checked=share.checked=false
    controls()
@@ -255,10 +265,16 @@
  }
  $('taskA').oninput=$('taskB').oninput=$('leader').onchange=()=>{repeat=null;changed()}
  $('repeatTasks').onchange=controls
- $('approveTasks').onchange=controls
+ $('approveTasks').onchange=()=>{approval=$('approveTasks').checked?planKey():null;controls()}
  $('divideStop').onclick=()=>stop.click()
  $('divideSend').onclick=()=>{
    if($('divideSend').disabled)return
+   if(approval!==planKey()){
+     repeat=null
+     changed()
+     status.textContent='计划已变化，未发送。请重新核对两项任务。'
+     return
+   }
    record=$('logDispatch').checked?{first:$('leader').value,time:Date.now(),pending:slots.map(to=>({to}))}:null
    $('logDispatch').checked=false
    $('dispatchHint').textContent=''
