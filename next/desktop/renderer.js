@@ -1033,7 +1033,29 @@ function openGuide(first=false){
 $('replayGuide').onclick=()=>{
  const menu=$('moreActions')
  if(menu.matches?.(':popover-open'))menu.hidePopover()
+ $('helpQuery').value=''
+ $('helpQuery').oninput()
  $('helpHub').showModal()
+}
+$('helpQuery').oninput=()=>{
+ const query=$('helpQuery').value.trim().toLowerCase()
+ let count=0
+ for(const part of $('helpHub').querySelectorAll?.('details')||[]){
+   part.hidden=!!query&&!part.textContent.toLowerCase().includes(query)
+   if(!part.hidden)count++
+   part.open=!!query&&!part.hidden
+ }
+ $('helpEmpty').hidden=!!count||!query
+ $('helpHub').scrollTop=0
+}
+for(const [id,action] of Object.entries({helpFiles:'files',helpNote:'quickNote',helpUsage:'openQuota',
+ helpInbox:'sourceSettings',helpAgent:'openAgent',helpSettings:'settings'})){
+ $(id).onclick=()=>{
+   if(busy)return
+   $('helpHub').close()
+   if(action==='quickNote')$('files').click()
+   $(action).click()
+ }
 }
 $('closeHelp').onclick=()=>$('helpHub').close()
 $('quickGuide').onclick=()=>{$('helpHub').close();openGuide()}

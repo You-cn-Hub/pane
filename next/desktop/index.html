@@ -145,13 +145,18 @@
 <dialog id="helpHub" aria-labelledby="helpTitle">
 <div class="line"><h2 id="helpTitle">帮助中心</h2><button id="closeHelp" aria-label="关闭帮助">×</button></div>
 <p><button id="quickGuide" class="solid">快速指南</button> <button id="helpPrevious">从旧版继续</button></p>
+<input type="search" id="helpQuery" placeholder="查找功能或用法" aria-label="搜索帮助">
+<p id="helpEmpty" role="status" hidden>没有匹配的说明，试试「文件」「额度」或「快捷键」。</p>
 <details><summary>应用、分组和星标</summary><p>在软件页拖入可信的 EXE 或快捷方式。先切到具体分组再拖入可自动归组。点 ☆ 加星，点 ★ 取消。单击图标启动、唤回或最小化，右键「结束」会直接终止进程，可能丢失未保存内容。</p></details>
 <details><summary>Pane、Dock 和独立窗口</summary><p>拖动标题或收起的线段移动 Pane。把软件、文件或消息页签拖出可独立显示，从「···」全部收回。Dock 用滚轮滑动，按住 Shift 滚动切组。前台全屏时用已注册的唤起快捷键打开 Pane。</p></details>
-<details><summary>暂存文件与直接投递</summary><p>文件页拖入暂存架仅记录原路径。点「选择目录」固定目的地，选中文件再复制，或直接拖到目录。重名时可同时保留、跳过或取消。原件移走后需重新添加。</p></details>
-<details><summary>通知和邮箱</summary><p>消息 → 来源中开启 Windows 通知或绑定邮箱。Gmail 可用 imap.gmail.com 和应用专用密码，不要把密码发给 AI。打开通知后只更新 Pane 的已读标记。减少横幅时请在 Windows 中保留通知中心。</p></details>
+<details><summary>暂存文件与直接投递</summary><p>文件页拖入暂存架仅记录原路径。点「选择目录」固定目的地，选中文件再复制，或直接拖到目录。重名时可同时保留、跳过或取消。原件移走后需重新添加。停止后在原目的地用「选未完成」重新勾选。设置终端的 Pane 页可以启用文件选择快捷键。</p><button id="helpFiles">打开暂存架</button></details>
+<details><summary>通知和邮箱</summary><p>消息 → 来源中开启 Windows 通知或绑定邮箱。Gmail 可用 imap.gmail.com 和应用专用密码，不要把密码发给 AI。打开通知后只更新 Pane 的已读标记。减少横幅时请在 Windows 中保留通知中心。</p><button id="helpInbox">管理通知来源</button></details>
 <details><summary>快捷键</summary><p>Ctrl + K 打开设置终端，Ctrl + F 搜索当前列表。到「Pane」查看实际可用的全局唤起组合键，若被占用可换一个。</p></details>
-<details><summary>AI 辅助配置与额度隐私</summary><p>在设置终端复制配置问卷，交给自己选择的 AI。粘贴 JSON，预览差异再应用。AI 接口权限另行管理。搜索「额度」查看 Codex 查询结果和更新时间。不要分享授权码、密钥或 PaneData。</p></details>
-<details><summary>外观、备份和更新</summary><p>外观里选择浅色、深色或跟随系统。关闭共用后可单独设置 Pane 玻璃。配置与备份可导出界面设置，完整迁移请先退出并备份 PaneData。在设置里搜索「更新」检查 GitHub 发布版本。</p></details>
+<details><summary>AI 辅助配置与额度隐私</summary><p>在设置终端复制配置问卷，交给自己选择的 AI。粘贴 JSON，预览差异再应用。AI 接口权限另行管理。搜索「额度」查看 Codex 查询结果和更新时间。不要分享授权码、密钥或 PaneData。</p>
+<p>用量与费用里可记录订阅和手填额度窗口，导入单页 API 明细。AI 互联需要受信任的本机 A2A 端点。分工派单按顺序各发一次，双方不互传回复。</p>
+<button id="helpUsage">用量与费用</button><button id="helpAgent">AI 互联中心</button></details>
+<details><summary>Obsidian 笔记</summary><p>文件页点 ＋ → 记笔记。选库后默认筛选路径，需要时点击搜索正文。核对目标后可请求打开，追加前先预览。正文搜索可取消，关闭时清除缓存。</p><button id="helpNote">打开记笔记</button></details>
+<details><summary>外观、备份和更新</summary><p>外观里选择浅色、深色或跟随系统。关闭共用后可单独设置 Pane 玻璃。配置与备份可导出界面设置，完整迁移请先退出并备份 PaneData。在设置里搜索「更新」检查 GitHub 发布版本。</p><button id="helpSettings">打开设置终端</button></details>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <div class="line"><span id="guideCount"></span><button id="guideClose" aria-label="关闭导览">×</button></div>
