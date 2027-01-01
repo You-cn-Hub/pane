@@ -63,3 +63,34 @@ const capture=require('./desktop/capture.cjs')
  await assert.rejects(capture(note,' ',yes))
  console.log('PASS explicit note append, cancel, UTF-8, CRLF, backup, duplicate and changed file')
 })()
+;(async()=>{
+ const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'preview-')))
+ const note=path.join(home,'核对.md')
+ for(const old of ['','原文','保密\r\n','旧文\n']){
+   fs.writeFileSync(note,old)
+   const nl=old.includes('\r')?'\r\n':'\n'
+   const append=(old?old.endsWith('\n')?nl:nl+nl:'')+'追加'+nl+'第二行😀'+nl
+   const draft='追加\n第二行😀'
+   const verify=(file,text,backup,preview)=>{
+     assert.equal(file,note)
+     assert.equal(text,draft)
+     assert(preview.includes(backup)&&preview.includes('新增 '+Buffer.byteLength(append)+' 字节'))
+     assert(preview.endsWith('\n'+append))
+     assert(!preview.includes('保密'))
+     assert.equal(fs.readFileSync(file,'utf8'),old)
+     assert(!fs.existsSync(path.join(home,backup)))
+   }
+   assert((await capture(note,draft,(...args)=>{verify(...args);return 1})).canceled)
+   const result=await capture(note,draft,(...args)=>{verify(...args);return true})
+   assert.equal(fs.readFileSync(note,'utf8'),old+append)
+   assert.equal(fs.readFileSync(path.join(home,result.backup),'utf8'),old)
+ }
+ const expected=fs.lstatSync(note,{bigint:true})
+ fs.renameSync(note,note+'.old')
+ fs.writeFileSync(note,'replacement')
+ await assert.rejects(capture(note,'test',()=>assert.fail(),expected),/变动/)
+ await assert.rejects(capture(note,'\ud800',()=>assert.fail()),/不完整/)
+ fs.writeFileSync(note,Buffer.alloc(8*1024*1024,97))
+ await assert.rejects(capture(note,'test',()=>assert.fail()),/8 MiB/)
+ console.log('PASS exact append preview, explicit true, LF/CRLF, identity, size and malformed text')
+})()

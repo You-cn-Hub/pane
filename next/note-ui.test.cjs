@@ -18,7 +18,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const renderer=fs.readFileSync(cwd+'/desktop/renderer.js','utf8')
    const html=fs.readFileSync(cwd+'/desktop/index.html','utf8')
    const logic=renderer.slice(renderer.indexOf('const draftNote='),renderer.indexOf("$('scene').onclick"))
-   await page.exposeFunction('invoke',async(op,value)=>{
+   const main=fs.readFileSync(cwd+'/desktop/main.cjs','utf8')
+   const branch=main.slice(main.indexOf(" }else if(op==='captureNote'){"),main.indexOf(" }else if(op==='scene'){"))
+   let approve=false
+   const capture=require('node:vm').runInNewContext("async msg=>{let picking=false,op='captureNote';if(false){"+branch+"}}",{
+     child:null,mainVault:vault,require:name=>require('./desktop/'+name),parent:{isDestroyed:()=>false},
+     event:{senderFrame:{detached:false}},dialog:{showMessageBox:async(parent,options)=>{
+       assert.equal(options.defaultId,0)
+       assert(options.detail.includes('one.md')&&options.detail.endsWith('保留草稿\n'))
+       return {response:approve?1:0}
+     }}
+   })
+   await page.exposeFunction('invoke',async(op,value,noteId)=>{
+     if(op==='captureNote')return capture({text:value,noteId})
      if(op==='pickVault')return vault.scan(root)
      if(op==='buildIndex')return vault.build({...disk,load(){vault.pause(true);return disk.load()}},()=>true)
      if(op==='pauseIndex')return vault.pause(value)
@@ -31,7 +43,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.route('**/*',route=>{
      const name=new URL(route.request().url()).pathname.slice(1)
      if(!name)return route.fulfill({contentType:'text/html',body:html.slice(0,html.indexOf('<body>'))+'<body><button id="quickNote">记笔记</button>'+html.slice(html.indexOf('<dialog id="noteBox"'),html.indexOf('<dialog id="sceneBox"'))+'<script src="ui.js"></script></body></html>'})
-     if(name==='ui.js')return route.fulfill({contentType:'text/javascript',body:'let busy=false;const $=id=>document.getElementById(id),api=new Proxy({},{get:(_,op)=>value=>invoke(op,value)});'+logic})
+     if(name==='ui.js')return route.fulfill({contentType:'text/javascript',body:'let busy=false;const note=()=>{},$=id=>document.getElementById(id),api=new Proxy({},{get:(_,op)=>(...args)=>invoke(op,...args)});'+logic})
      if(/^[a-z]+[.]css$/.test(name))return route.fulfill({contentType:'text/css',body:fs.readFileSync(cwd+'/desktop/'+name,'utf8')})
      return route.abort()
    })
@@ -58,6 +70,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForFunction(()=>document.querySelector('#noteStatus').textContent.includes('已清除'))
    assert.equal(disk.load().size,0)
    assert.equal(await page.inputValue('#noteDraft'),'保留草稿')
+   await page.selectOption('#vaultResults',{index:1})
+   await page.click('#noteSave')
+   await page.waitForFunction(()=>document.querySelector('#noteStatus').textContent.includes('未写入'))
+   assert.equal(await page.inputValue('#noteDraft'),'保留草稿')
+   assert.equal(fs.readFileSync(path.join(root,'one.md'),'utf8'),'中文命中')
+   approve=true
+   await page.click('#noteSave')
+   await page.waitForSelector('#noteBox',{state:'hidden'})
+   assert.equal(fs.readFileSync(path.join(root,'one.md'),'utf8'),'中文命中\n\n保留草稿\n')
+   assert.equal(fs.readFileSync(path.join(root,'two.md'),'utf8'),'other')
+   console.log('PASS Chromium preview, cancel and approved append through capture handler')
    console.log('PASS Chromium note dialog, opt-in, body result, clear and draft')
  }finally{await browser.close()}
  }finally{process.chdir(cwd)}
