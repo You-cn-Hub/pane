@@ -24,6 +24,30 @@ const paneQuota=(()=>{
    })
  }
  // Retain only display fields. Never persist raw billing pages or account identifiers.
+ function conflicts(item,records){
+   const api=['OpenAI API 费用','OpenAI API 用量'].includes(item.title)
+   const same=records.filter(x=>x.title===item.title&&x.scope===item.scope)
+   const signature=x=>JSON.stringify(x.rows.map(r=>JSON.stringify([r.period,r.value])).sort())
+   const key=signature(item)
+   if(same.some(x=>signature(x)===key))return 'duplicate'
+   if(!api)return ''
+   // Existing ledger periods are fixed-width UTC strings with exclusive ends.
+   const ranges=x=>x.rows.map(r=>{
+     const m=/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) 至 (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC（不含结束）$/.exec(r.period)
+     if(!m||m[1]>=m[2])throw Error('无法核对本地明细时间，请检查原记录')
+     return [m[1],m[2]]
+   }).sort(([a],[b])=>a<b?-1:a>b?1:0)
+   const incoming=ranges(item)
+   for(const old of same){
+     const saved=ranges(old)
+     let i=0
+     for(const [start,end] of incoming){
+       while(i<saved.length&&saved[i][1]<=start)i++
+       if(i<saved.length&&saved[i][0]<end)return 'overlap'
+     }
+   }
+   return ''
+ }
  function importPage(page){
    if(page?.object!=='page'||typeof page.has_more!=='boolean'||!Array.isArray(page.data)||!page.data.length)throw Error('请选择 OpenAI Costs 或 Completions Usage 响应页')
    let kind,previous=0
@@ -118,7 +142,9 @@ const paneQuota=(()=>{
    function review(item){
      const scope=field('costScope')||'范围未知'
      preview={...item,scope,id:crypto.randomUUID(),time:Date.now()}
-     out.textContent='待保存 · '+describe(preview)
+     const match=conflicts(preview,read())
+     if(match==='duplicate'){preview=null;out.textContent='同一范围已有相同记录';return}
+     out.textContent=(match==='overlap'?'同一范围已有时间重叠的明细，可能重复。请核对范围和时间。\n':'')+'待保存 · '+describe(preview)
      $('costSave').hidden=false
    }
    $('windowReview').onclick=()=>{
@@ -151,7 +177,10 @@ const paneQuota=(()=>{
        if(preview.reset&&preview.reset<=Date.now())throw Error('已过重置时间，请重新记录')
        const records=read()
        if(records.length>=30)throw Error('已达 30 项，请先移除旧记录')
-       if(records.some(x=>x.title===preview.title&&x.scope===preview.scope&&JSON.stringify(x.rows)===JSON.stringify(preview.rows)))throw Error('同一范围已有相同记录')
+       const match=conflicts(preview,records)
+       if(match==='duplicate')throw Error('同一范围已有相同记录')
+       if(match==='overlap'&&!confirm('同一范围的明细时间重叠，可能重复。仍要分开保存这两份记录吗？'))return
+       if(JSON.stringify(read())!==JSON.stringify(records))throw Error('本地记录已变化，请重新核对')
        localStorage.setItem(key,JSON.stringify([preview,...records]))
        clear();render();out.textContent='已保存在本机'
      }catch(e){out.textContent=e.message}
@@ -228,7 +257,7 @@ const paneQuota=(()=>{
    $('quotaClose').onclick=()=>box.close()
    box.onclose=()=>{clearInterval(tick);disconnect();costs?.close()}
  }
- return {view,attach,importPage,manual,allowance,windowLabel}
+ return {view,attach,importPage,conflicts,manual,allowance,windowLabel}
 })()
 if(typeof module!=='undefined')module.exports=paneQuota
 else paneQuota.attach($,api)

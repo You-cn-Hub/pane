@@ -13,6 +13,17 @@ assert.equal(imported.rows[0].value,'USD 0.000012')
 assert.match(imported.source,/后页/)
 assert(!JSON.stringify(imported).includes('private'))
 assert.throws(()=>importPage({...page,data:[...page.data,...page.data]}))
+const {conflicts}=require('./desktop/quota.js')
+const period=(start,end,value)=>importPage({...page,data:[{...page.data[0],start_time:start,end_time:end,results:[{...fee,amount:{currency:'usd',value}}]}]})
+const split={...imported,rows:[...period(500,600,1).rows,...period(700,800,2).rows]}
+assert.equal(conflicts({...split,rows:[...split.rows].reverse()},[split]),'duplicate')
+assert.equal(conflicts(period(600,700,1),[split]),'')
+assert.equal(conflicts(period(599,700,1),[split]),'overlap')
+assert.equal(conflicts(period(600,701,1),[split]),'overlap')
+assert.equal(conflicts(period(400,900,1),[split]),'overlap')
+assert.equal(conflicts({...split,scope:'B'},[split]),'')
+assert.equal(conflicts({...split,title:'OpenAI API 用量'},[split]),'')
+console.log('PASS billing overlap, reordered duplicates, disjoint intervals, adjacent boundaries, scopes and usage separation')
 const usage={object:'organization.usage.completions.result',input_tokens:11,output_tokens:2,num_model_requests:1}
 page.data[0].results=[usage,fee]
 assert.throws(()=>importPage(page))
