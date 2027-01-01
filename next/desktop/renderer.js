@@ -8,7 +8,7 @@ const size=n=>{
  while(value>=1023.95&&unit<units.length-1){value/=1024;unit++}
  return Number(value.toFixed(1))+' '+units[unit]
 }
-const labels={done:'已复制',failed:'失败',sending:'中断待核对',ready:'待发送'}
+const labels={moved:'已移动',moving:'移动中断，请核对',returning:'撤销中断，请核对',done:'已复制',failed:'失败',sending:'中断待核对',ready:'待发送'}
 const floatKey=new URLSearchParams(location.hash.slice(1)).get('float')||''
 const floatGroup=Number(floatKey.split(':')[1])||0
 const isDock=location.hash==='#dock'
@@ -146,6 +146,10 @@ function summary(){
  $('send').textContent=busy?'正在处理…':!target?(state.pins?.length?'请重新选择目的地':'先固定目的地'):rows.length?'复制 '+rows.length+' 项到 '+name(target):'选择文件后复制'
  if(typeof transfer!=='undefined'&&transfer)paintTransfer()
  const {visible,hidden}=shelfSelection()
+ if($('moveFile')){
+   $('moveFile').hidden=busy||hidden>0||!target||rows.length!==1
+   $('moveFile').disabled=busy
+ }
  if(hidden)$('count').textContent+=' · 隐藏已选 '+hidden+' 项'
  $('all').disabled=!visible.length
  const clear=visible.length&&visible.every(r=>selected.has(r.id))
@@ -531,13 +535,16 @@ function paint(){
    const open=button(launch?'启动':'打开',r.path,()=>run(()=>api.access(r.id,'openItem')))
    open.disabled=r.availability!=='可用'
    const changed=r.availability==='已变化'&&['ready','failed'].includes(r.state)
-   const action=changed?button('更新','核对当前文件并更新引用',()=>run(()=>api.renew(r.id))):open
+   const action=r.state==='moved'?button('撤销','核对并移回 '+r.output,()=>run(()=>api.relocate(r.id,null,true))):changed?button('更新','核对当前文件并更新引用',()=>run(()=>api.renew(r.id))):open
    const copy=r.state==='done'&&r.output&&r.outputStamp
    const locate=copy?button('定位','定位原件或已投递的副本',()=>fileLocations(r)):
      button('定位','在资源管理器中显示原件',()=>run(()=>api.access(r.id,'locate')))
    locate.disabled=!copy&&r.availability!=='可用'
    row.append(action,locate)
-   if(r.state==='sending')row.append(button('核对','检查中断的投递，恢复或移除记录',()=>run(()=>api.review([r.id]))))
+   if(r.state==='moved')row.append(button('×','移除记录后不能直接撤销移动',()=>{
+     if(confirm('移除记录后不能在这里撤销移动。文件保留在 '+r.path+'。确认移除记录？'))run(()=>api.remove([r.id]))
+   }))
+   else if(r.state==='sending')row.append(button('核对','检查中断的投递，恢复或移除记录',()=>run(()=>api.review([r.id]))))
    else row.append(button('×','仅移除引用',()=>run(()=>api.remove([r.id]))))
    $('items').append(row)
  }
@@ -735,6 +742,10 @@ api.copyProgress?.(progress=>{
  transfer={...progress,stopping:transfer?.id===progress.id&&transfer.stopping}
  paintTransfer()
 })
+$('moveFile').onclick=()=>{
+ const {ids,hidden}=shelfSelection()
+ if(!busy&&target&&!hidden&&ids.length===1)run(()=>api.relocate(ids[0],target))
+}
 $('send').onclick=sendOrStop
 $('resumeBatch').onclick=()=>{
  const rows=unfinished()

@@ -1,4 +1,5 @@
 import {parentPort,workerData} from 'node:worker_threads'
+import * as moves from './relocate.mjs'
 import {Shelf} from '../shelf.mjs'
 import {isAbsolute} from 'node:path'
 import {plan} from './conflicts.mjs'
@@ -10,6 +11,10 @@ const record=shelf.db.prepare("INSERT OR REPLACE INTO delivery_intent SELECT i.i
 const forget=shelf.db.prepare('DELETE FROM delivery_intent WHERE item=?')
 const prune=shelf.db.prepare("DELETE FROM delivery_intent WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id=delivery_intent.item AND i.stamp=delivery_intent.stamp AND i.state IN ('ready','failed','sending'))")
 const remaining=shelf.db.prepare("SELECT i.id,d.destination FROM delivery_intent d JOIN items i ON i.id=d.item AND i.stamp=d.stamp JOIN pins p ON p.path=d.destination AND p.token=d.token WHERE i.state IN ('ready','failed')")
+// Reconcile a completed rename after an unexpected exit, without moving anything.
+for(const row of shelf.db.prepare("SELECT * FROM items WHERE state IN ('moving','returning')").all()){
+  try{moves.finish(shelf,row)}catch{} // uncertain entries stay locked for manual review
+}
 function rows(){
   prune.run()
   const items=shelf.list()
@@ -18,7 +23,7 @@ function rows(){
   return items
 }
 let pending
-function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag,expected}){
+function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag,expected,undo}){
   const errors=[],added=[]
   let appliedDock,pinned,results=[],prompt=null,skipped=0,notice=''
   if(!Array.isArray(ids)||!ids.every(Number.isSafeInteger))throw Error('编号无效')
@@ -28,6 +33,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.availablePin(pin))throw Error('目录不可用或已变化，请重新固定')
     return true
   }
+  if(op==='previewMove')return moves.preview(shelf,ids[0],target,undo===true)
   if(op==='locateCopy')return shelf.locateCopy(ids[0])
   if(op==='interrupted')return shelf.interrupted(ids[0])
   if(op==='changed')return shelf.changed(ids[0])
@@ -86,6 +92,11 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     case 'pin':pinned=shelf.pin(paths[0]);break
     case 'unpin':shelf.db.prepare('DELETE FROM delivery_intent WHERE destination=?').run(target);shelf.db.prepare('DELETE FROM pins WHERE path=?').run(target);break
     case 'remove':for(const id of ids)if(shelf.remove(id))forget.run(id);break
+    case 'relocate':
+      moves.relocate(shelf,expected)
+      forget.run(expected.id)
+      notice=expected.undo?'已移回原目录':'已移动原件，可在文件行撤销'
+      break
     case 'renew':
       shelf.renew(expected)
       notice='已更新引用，请重新勾选后复制'

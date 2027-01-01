@@ -471,6 +471,20 @@ async function handle(event,msg,notify=()=>{},child){
    const copy=await core.request({op,ids})
    shell.showItemInFolder(copy)
    return null
+ }else if(op==='moveFile'||op==='undoFile'){
+   if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请单选一个普通文件')
+   const undo=op==='undoFile'
+   picking=true
+   try{
+     const expected=await core.request({op:'previewMove',ids,target,undo})
+     const result=await dialog.showMessageBox(parent,{
+       type:'warning',title:undo?'撤销移动':'移动原件',
+       message:undo?'将文件移回原目录？':'确认移动这个文件？原路径将不再保留文件。',
+       detail:'从　'+expected.from+'\n到　'+expected.to+'\n同名不会覆盖。文件被修改、移走或移除暂存记录后无法直接撤销。',
+       buttons:['取消',undo?'移回原处':'移动原件'],defaultId:0,cancelId:0})
+     if(result.response!==1||parent.isDestroyed()||event.senderFrame?.detached)return null
+     request={op:'relocate',expected}
+   }finally{picking=false}
  }else if(op==='review'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个中断项')
    picking=true

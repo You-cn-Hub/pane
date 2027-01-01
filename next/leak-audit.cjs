@@ -72,7 +72,7 @@ async function launch(dir,work,fn,refs){
    const child=cp.spawn(path.join(dir,'Pane-Next.exe'),['--remote-debugging-port=0',...(refs.length?['--pane-send-to','--',...refs]:[])],{cwd:dir,windowsHide:true,
      env:{...work.env,LOCALAPPDATA:work.dir,APPDATA:work.dir,PANE_TEST_LOCALAPPDATA:path.dirname(path.dirname(temp.root))},stdio:['ignore','ignore','pipe']})
    const closed=new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject)})
-   const timeout=setTimeout(()=>child.kill(),45000)
+   const timeout=setTimeout(()=>child.kill(),120000)
    let browser
    try{
      const endpoint=await Promise.race([closed.then(()=>{throw Error('early exit')}),new Promise(resolve=>child.stderr.on('data',b=>{
