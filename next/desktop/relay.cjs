@@ -6,13 +6,14 @@ function relay(options={}){
  const agents={A:session({...options,remember:true}),B:session({...options,remember:true})}
  const cards={},replies=new Map()
  const recent=new Set()
- let repeat=null
+ let repeat=null,latest=null
  let active=null
  return async function dispatch(action,input,emit=()=>{}){
    if(action==='disconnect'){
      if(active)active.stopped=true
      active=null
      replies.clear()
+     latest=null
      recent.clear()
      repeat=null
      for(const key of ['A','B']){
@@ -48,6 +49,12 @@ function relay(options={}){
        }
        return result
      }
+     if(action==='checkTask'){
+       const k=job.target
+       if(!latest||input.confirmed!==true||input.route!==latest.route||!latest.slots.has(k)||
+          input.endpoint!==cards[k]?.endpoint)return {status:'请核对最近一次派单与地址'}
+       return await agents[k](action)
+     }
      if(action==='divide'){
        const order=[job.target,other(job.target)]
        const tasks=order.map(k=>input.tasks?.[k])
@@ -66,6 +73,7 @@ function relay(options={}){
        if(recent.size>30)recent.delete(recent.values().next().value)
        const route=randomUUID()
        const results=[]
+       latest={route,slots:new Set()}
        job.report={route,results}
        for(const [i,to] of order.entries()){
          job.remote=undefined
@@ -75,7 +83,7 @@ function relay(options={}){
          emit({route,round,from:'我',to,kind:'分工',value:tasks[i]})
          if(job.stopped)break
          const result=await agents[to]('dispatch',tasks[i],event=>{
-           if(event.kind==='远端任务')job.remote=event.value
+           if(event.kind==='远端任务'&&!job.stopped){job.remote=event.value;latest.slots.add(to)}
            if(!job.stopped)emit({...event,route,round,from:to,to:'我'})
          })
          if(job.stopped)break

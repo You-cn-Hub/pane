@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),http=require('node:http'),{once}=requ
 const {relay}=require('./desktop/relay.cjs')
 const messages=[],errors=[],endpoints={},servers=[],events=[]
 const use=relay({timeout:2000})
-let mode='',cancels=0
+let mode='',cancels=0,checks=0
 async function mock(slot){
  const server=http.createServer((req,res)=>handle(req,res).catch(e=>{errors.push(e);res.destroy()}))
  servers.push(server)
@@ -18,6 +18,13 @@ async function mock(slot){
    for await(const chunk of req)raw+=chunk
    const {id,jsonrpc,params,method}=JSON.parse(raw)
    const contextId='context-'+slot,taskId='task-'+slot
+   if(method==='GetTask'){
+     checks++
+     assert.equal(params.id,taskId)
+     assert(!params.message&&!params.historyLength)
+     return json({id,jsonrpc,result:{id:taskId,contextId:mode==='wrong'?'other':contextId,
+       status:{state:'TASK_STATE_COMPLETED'},metadata:{private:'SECRET'}}})
+   }
    if(method==='CancelTask'){
      assert.equal(params.id,taskId)
      cancels++
@@ -121,6 +128,17 @@ async function run(){
    assert(!JSON.stringify(report).match(/context-|SECRET/))
    console.log('PASS dispatch distinguishes local route, direct replies and remote task identity')
    assert(report.route&&log.every(e=>e.route===report.route))
+   const query={confirmed:true,target:'A',endpoint:endpoints.A,route:report.route}
+   for(const change of [{confirmed:false},{target:'B',endpoint:endpoints.B},{route:'old'},{endpoint:endpoints.B}])
+     await use('checkTask',{...query,...change})
+   assert.equal(checks,0)
+   mode='wrong'
+   assert(!(await use('checkTask',query)).verified)
+   mode=''
+   assert.deepEqual(await use('checkTask',query),{status:'已完成',verified:true})
+   assert.equal(checks,2)
+   assert.equal(messages.length,initial+2)
+   console.log('PASS GetTask is opt-in, route and endpoint bound, context checked and status only')
    const challenge=await use('divide',{...pair,target:'A'})
    assert(challenge.repeat)
    const retry=await use('divide',{...pair,repeat:challenge.repeat})

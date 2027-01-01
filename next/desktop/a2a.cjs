@@ -38,8 +38,8 @@ async function discover(raw,signal){
  const transport=await new JsonRpcTransportFactory({fetchImpl:(url,init)=>{
    if(url!==endpoint.href||init.method!=='POST')throw Error()
    const method=JSON.parse(init.body).method
-   if(!['SendStreamingMessage','CancelTask'].includes(method))throw Error()
-   return local(endpoint,init.signal,init.body,method==='CancelTask'?'application/json':'text/event-stream',524288)
+   if(!['SendStreamingMessage','CancelTask','GetTask'].includes(method))throw Error()
+   return local(endpoint,init.signal,init.body,method!=='SendStreamingMessage'?'application/json':'text/event-stream',524288)
  }}).create(endpoint.href,card)
  return {transport,info:{name,endpoint:endpoint.href,version:clean(card.version,40),
    description:clean(card.description,250),skills:Array.isArray(card.skills)?card.skills.slice(0,8).map(s=>clean(s?.name,60)).filter(Boolean):[]}}
@@ -85,6 +85,7 @@ async function stream(agent,text,job,emit){
       (job.task&&(job.task!==id||job.context!==v.contextId)))throw Error()
    if(!job.task&&job.isolated)post('远端任务',displayTask(id))
    job.task=id;job.context=v.contextId
+   job.track?.(id,v.contextId)
    if(type==='artifactUpdate'){artifact(v.artifact);continue}
    if(type!=='statusUpdate'&&type!=='task')throw Error()
    const key=TaskState[v.status?.state],label=states[key]
@@ -101,10 +102,10 @@ function displayTask(id){
  return /^[A-Za-z0-9_.:-]{1,128}$/.test(id)?id:'标识已隐藏'
 }
 function session({timeout=60000,lookup=8000,remember=false}={}){
- let agent=null,active=null
+ let agent=null,active=null,tracked=null
  return async (action,value,emit=()=>{})=>{
    if(action==='disconnect'){
-     agent=null
+     agent=tracked=null
      active?.controller.abort()
      active?.cancel?.abort()
      active=null
@@ -125,6 +126,21 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      return {status:'已停止接收，未确认代理任务已取消'}
    }
    if(active)return {status:'请等待当前操作完成'}
+   if(action==='checkTask'){
+     if(!agent||!tracked)return {status:'没有可核对的任务'}
+     const {id,context}=tracked
+     const job=active={controller:new AbortController()}
+     try{
+       const {TaskState}=await import('@a2a-js/sdk')
+       if(active!==job)throw Error()
+       const task=await agent.transport.getTask({id,tenant:'',historyLength:0},
+         {signal:AbortSignal.any([job.controller.signal,AbortSignal.timeout(5000)])})
+       const state=states[TaskState[task.status?.state]]
+       if(active!==job||job.controller.signal.aborted||task.id!==id||task.contextId!==context||!state)throw Error()
+       return {status:state,verified:true}
+     }catch{return {status:'核对失败，请到代理端查看，未重发'}}
+     finally{job.controller.abort();if(active===job)active=null}
+   }
    const isolated=action==='dispatch'
    if(!isolated&&action!=='discover'&&action!=='send')return {status:'无效操作'}
    const find=action==='discover'
@@ -139,6 +155,10 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
        if(job.controller.signal.aborted)throw Error()
        agent=found
        return {status:'已发现，请核对地址与身份',card:agent.info}
+     }
+     if(isolated){
+       tracked=null
+       job.track=(id,context)=>{if(active===job)tracked={id,context}}
      }
      const status=await stream(isolated?{...agent,context:undefined}:agent,value,job,emit)
      if(job.controller.signal.aborted)throw Error()

@@ -8,7 +8,7 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
- let approval=null
+ let approval=null,lastReport=null
  function planKey(){
    return JSON.stringify([$('leader').value,...slots.map(k=>[cards[k]?.endpoint,$('task'+k).value])])
  }
@@ -82,6 +82,8 @@
      const role=book.find(p=>p.endpoint===endpoint)
      $('to'+k).textContent=[k,role?.label,role?.role,endpoint||'请先发现'].filter(Boolean).join(' · ')
      $('task'+k).disabled=busy
+     $('checkTask'+k).hidden=!lastReport?.results?.some(r=>r.to===k&&r.task)
+     $('checkTask'+k).disabled=busy
    }
    const first=$('leader').value
    const order=first==='A'?slots:['B','A']
@@ -102,7 +104,7 @@
    trust.disabled=busy
    $('agentShareLine').hidden=!multi
    share.disabled=busy
-   stop.hidden=!busy
+   stop.hidden=!busy||actionInFlight==='checkTask'
    stop.textContent=actionInFlight==='discover'?'停止发现':'停止后续发送'
    $('agentReset').disabled=busy
    $('agentPreview').textContent=(selected?.source||'我')+' → '+target.value+' · '+(cards[target.value]?.endpoint||'请先发现接收方')+
@@ -131,6 +133,8 @@
    $('reviewCount').textContent=''
    $('dispatchHistory').open=$('logDispatch').checked=false
    $('dispatchHint').textContent=$('dispatchRows').textContent=''
+   lastReport=null
+   $('checkedTask').textContent=''
    $('division').open=false
    $('leader').value='A'
    $('taskA').value=$('taskB').value=$('divisionReport').textContent=''
@@ -204,6 +208,11 @@
      if(action==='divide'||(action==='stop'&&result.route))$('divisionReport').textContent=[
        result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+(r.task?'远端任务 '+r.task:'未返回任务编号')+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
      ].filter(Boolean).join('\n\n')
+     if(action==='checkTask')$('checkedTask').textContent=value.target+' · '+new Date().toLocaleString()+' · '+result.status
+     if(result.route&&result.results){
+       lastReport=result
+       $('checkedTask').textContent=''
+     }
      if(record&&result.route&&result.results){
        try{
          dispatchLog.save(localStorage,result,record.first,record.time)
@@ -237,6 +246,11 @@
    url('A').focus()
  }
  for(const k of slots){
+   $('checkTask'+k).onclick=()=>{
+     const endpoint=cards[k]?.endpoint,route=lastReport?.route
+     if(!busy&&route&&endpoint&&confirm('向 '+k+' · '+endpoint+' 查询最近派单的任务状态？仅发送任务编号，不重发正文。费用未知。'))
+       run('checkTask',{target:k,route,endpoint,confirmed:true})
+   }
    url(k).oninput=changed
    find(k).onclick=()=>{
      if(find(k).disabled)return
