@@ -10,7 +10,9 @@ function local(url,signal,body,type,max){
      if(res.statusCode!==200||res.headers['content-type']?.split(';')[0].trim()!==type){
        const code=res.statusCode
        res.destroy()
-       reject(new CardError(code>=300&&code<400?'已拒绝重定向':code===401||code===403?'服务要求认证或拒绝访问':code===404?'未找到 /.well-known/agent-card.json':code===200?'服务未返回 JSON 卡片':'服务返回 HTTP '+code))
+       const problem=new CardError(code>=300&&code<400?'已拒绝重定向':code===401||code===403?'服务要求认证或拒绝访问':code===404?'未找到 /.well-known/agent-card.json':code===200?'服务未返回 JSON 卡片':'服务返回 HTTP '+code)
+       problem.httpStatus=code
+       reject(problem)
        return
      }
      let size=0
@@ -35,13 +37,32 @@ async function discover(raw,signal){
  const name=clean(card.name,80).trim()
  if(!name)throw new CardError('无有效代理名称')
  const {JsonRpcTransportFactory}=await import('@a2a-js/sdk/client')
+ const diagnostic={reason:''}
  const transport=await new JsonRpcTransportFactory({fetchImpl:(url,init)=>{
    if(url!==endpoint.href||init.method!=='POST')throw Error()
    const method=JSON.parse(init.body).method
    if(!['SendStreamingMessage','CancelTask','GetTask'].includes(method))throw Error()
-   return local(endpoint,init.signal,init.body,method!=='SendStreamingMessage'?'application/json':'text/event-stream',524288)
+   const response=local(endpoint,init.signal,init.body,method!=='SendStreamingMessage'?'application/json':'text/event-stream',524288)
+   if(method!=='GetTask')return response
+   return response.then(async res=>{
+     const raw=await res.text(),rpc=JSON.parse(raw)
+     if(rpc.jsonrpc!=='2.0'||rpc.id!==JSON.parse(init.body).id){
+       diagnostic.reason='响应编号不符，请核实服务'
+       throw Error()
+     }
+     if('error' in rpc){
+       diagnostic.reason=rpc.error?.code===-32601?'代理不支持状态查询，请到代理端查看':
+         rpc.error?.code===-32001?'代理找不到任务，请核对服务是否重启':'代理拒绝查询，请到代理端核对'
+       throw Error()
+     }
+     return new Response(raw,{headers:res.headers})
+   },e=>{
+     if(e instanceof CardError)diagnostic.reason=[401,403].includes(e.httpStatus)?'代理要求授权，请在官方客户端核对，勿粘贴密钥':
+       e.httpStatus===429?'查询受限，请稍后手动核对':'查询接口不可用，请核对代理地址'
+     throw e
+   })
  }}).create(endpoint.href,card)
- return {transport,info:{name,endpoint:endpoint.href,version:clean(card.version,40),
+ return {transport,diagnostic,info:{name,endpoint:endpoint.href,version:clean(card.version,40),
    description:clean(card.description,250),skills:Array.isArray(card.skills)?card.skills.slice(0,8).map(s=>clean(s?.name,60)).filter(Boolean):[]}}
 }
 function parts(item){
@@ -129,16 +150,22 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
    if(action==='checkTask'){
      if(!agent||!tracked)return {status:'没有可核对的任务'}
      const {id,context}=tracked
+     const {diagnostic}=agent
+     diagnostic.reason=''
+     const deadline=AbortSignal.timeout(5000)
      const job=active={controller:new AbortController()}
      try{
        const {TaskState}=await import('@a2a-js/sdk')
        if(active!==job)throw Error()
        const task=await agent.transport.getTask({id,tenant:'',historyLength:0},
-         {signal:AbortSignal.any([job.controller.signal,AbortSignal.timeout(5000)])})
+         {signal:AbortSignal.any([job.controller.signal,deadline])})
        const state=states[TaskState[task.status?.state]]
        if(active!==job||job.controller.signal.aborted||task.id!==id||task.contextId!==context||!state)throw Error()
        return {status:state,verified:true}
-     }catch{return {status:'核对失败，请到代理端查看，未重发'}}
+     }catch{
+       const reason=deadline.aborted?'查询超时，请稍后手动核对':diagnostic.reason||'未验证响应，请到代理端查看'
+       return {status:'核对失败 · '+reason+' · 未重发'}
+     }
      finally{job.controller.abort();if(active===job)active=null}
    }
    const isolated=action==='dispatch'

@@ -20,6 +20,9 @@ async function mock(slot){
    const contextId='context-'+slot,taskId='task-'+slot
    if(method==='GetTask'){
      checks++
+     if(mode==='auth'||mode==='limit'){res.writeHead(mode==='auth'?401:429);return res.end('SECRET')}
+     if(mode==='wrongRpc')return json({jsonrpc,id:id+1,result:{}})
+     if(mode==='unsupported')return json({jsonrpc,id,error:{code:-32601,message:'SECRET'}})
      assert.equal(params.id,taskId)
      assert(!params.message&&!params.historyLength)
      return json({id,jsonrpc,result:{id:taskId,contextId:mode==='wrong'?'other':contextId,
@@ -137,6 +140,15 @@ async function run(){
    mode=''
    assert.deepEqual(await use('checkTask',query),{status:'已完成',verified:true})
    assert.equal(checks,2)
+   for(const [kind,label] of [['auth','授权'],['limit','受限'],['unsupported','不支持'],['wrongRpc','编号不符']]){
+     mode=kind
+     const failure=await use('checkTask',query)
+     assert(failure.status.includes(label)&&!failure.status.includes('SECRET'),failure.status)
+   }
+   assert.equal(checks,6)
+   mode=''
+   assert((await use('checkTask',query)).verified)
+   console.log('PASS redacted authorization, rate, method and RPC errors with manual recovery')
    assert.equal(messages.length,initial+2)
    console.log('PASS GetTask is opt-in, route and endpoint bound, context checked and status only')
    const challenge=await use('divide',{...pair,target:'A'})
