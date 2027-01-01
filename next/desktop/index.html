@@ -203,9 +203,14 @@
 <label>先发给<select id="leader"><option>A</option><option>B</option></select></label>
 <label id="toA">A</label><textarea id="taskA" aria-labelledby="toA" maxlength="4000" placeholder="只发给 A 的任务"></textarea>
 <label id="toB">B</label><textarea id="taskB" aria-labelledby="toB" maxlength="4000" placeholder="只发给 B 的任务"></textarea>
+<label><input id="logDispatch" type="checkbox">仅记录本次派单编号、开始时间、顺序和状态到本机，最多 30 条。不存正文、地址或远端编号。</label>
 <label><input id="approveTasks" type="checkbox">核对两份正文和地址，同意各发一次</label>
 <button class="solid" id="divideSend" disabled>按顺序派单</button><button id="divideStop" hidden>停止派单</button>
 <pre id="divisionReport" role="status"></pre></details>
+<details id="dispatchHistory"><summary>本机派单记录</summary>
+<p>仅显示当时状态。重开不会查询代理或重发。断开不删除已保存记录。</p>
+<pre id="dispatchRows"></pre><button id="eraseDispatch">删除本机派单记录…</button></details>
+<p id="dispatchHint" role="status"></p>
 <label>来源<select id="agentSource"><option value="">我输入的内容</option></select></label>
 <div class="line"><label>接收<select id="agentTarget"><option>A</option><option>B</option></select></label>
 <select id="agentRounds" aria-label="最大发送次数"><option value="1">手动单次（默认）</option><option value="2">交替 2 次</option><option value="3">交替 3 次</option><option value="4">交替 4 次</option></select></div>
@@ -289,7 +294,7 @@
 </section>
 <div id="inboxHealth" role="status"></div>
 </dialog>
-<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script>
+<div hidden><button id="openAgent"></button><button id="openQuota"></button><button id="sourceSettings"></button></div><script src="search.js"></script><script src="groups.js"></script><script src="renderer.js"></script><script src="endpoint.js"></script><script src="dispatch-log.js"></script><script src="agent.js"></script><script src="quota.js"></script><script src="motion.js"></script><script src="popup.js"></script><script src="dock.js"></script><script src="bookmarks.js"></script><script src="panel-glass.js"></script><script src="terminal.js"></script><script src="inbox.js"></script><script src="workspace.js"></script>
 <dialog id="clipBox" aria-labelledby="clipTitle">
 <div class="line"><strong id="clipTitle">剪贴板历史</strong><button id="clipClose">完成</button></div>
 <p>仅记录开启后新复制的文字、网址、文件路径和小图。本机加密保存 7 天，最近 200 条，收藏长期保留。文件只记路径。图片最多 16 张，单张 512 KB。</p>

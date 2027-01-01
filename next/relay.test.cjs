@@ -150,3 +150,14 @@ async function run(){
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1})
 module.exports={mock,servers,endpoints,messages,errors,use,setMode:value=>{mode=value}}
+if(require.main===module){
+ const log=require('./desktop/dispatch-log.js')
+ let saved
+ const storage={getItem:()=>saved,setItem:(_,v)=>saved=v}
+ for(let i=1;i<=32;i++)log.save(storage,{route:require('node:crypto').randomUUID(),results:[{to:'A',reply:'private',task:'remote'}]},'A',i)
+ assert.equal(log.read(storage).length,30)
+ assert(!/private|remote/.test(saved))
+ saved='[{}]'
+ assert.throws(()=>log.read(storage))
+ console.log('PASS bounded dispatch metadata without text, task IDs or arbitrary status')
+}

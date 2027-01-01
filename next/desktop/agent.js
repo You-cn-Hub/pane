@@ -8,7 +8,20 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
- let book=[]
+ let book=[],record=null
+ function history(){
+   const out=$('dispatchRows')
+   try{
+     const rows=dispatchLog.read(localStorage)
+     out.textContent=rows.map(r=>new Date(r.time).toLocaleString()+' · '+r.first+' 先发 · '+r.route+'\nA '+r.A+' · B '+r.B).join('\n\n')||'暂无记录'
+   }catch{out.textContent='历史不可读，未覆盖原数据'}
+ }
+ $('dispatchHistory').ontoggle=()=>{if($('dispatchHistory').open)history()}
+ $('eraseDispatch').onclick=()=>{
+   if(busy||!confirm('只删除本机派单记录？不会取消远端任务。'))return
+   try{localStorage.removeItem(dispatchLog.key);history();$('dispatchHint').textContent='已删除本机派单记录'}
+   catch{$('dispatchHint').textContent='删除失败'}
+ }
  function listBook(){
    try{book=paneEndpoint.profiles(JSON.parse(localStorage.getItem(registryKey)||'[]'))}
    catch{book=[];bookNote.textContent='名册不可用，未覆盖已有数据'}
@@ -61,6 +74,7 @@
      $('to'+k).textContent=[k,role?.label,role?.role,endpoint||'请先发现'].filter(Boolean).join(' · ')
      $('task'+k).disabled=busy
    }
+   $('eraseDispatch').disabled=$('logDispatch').disabled=busy
    $('leader').disabled=$('approveTasks').disabled=busy
    $('divideStop').hidden=!busy||actionInFlight!=='divide'
    $('divideSend').disabled=busy||!pair||!$('approveTasks').checked||!$('taskA').value.trim()||!$('taskB').value.trim()
@@ -94,6 +108,9 @@
  }
  function reset(){
    $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
+   record=null
+   $('dispatchHistory').open=$('logDispatch').checked=false
+   $('dispatchHint').textContent=$('dispatchRows').textContent=''
    $('division').open=false
    $('leader').value='A'
    $('taskA').value=$('taskB').value=$('divisionReport').textContent=''
@@ -152,6 +169,13 @@
      if(action==='divide'||(action==='stop'&&result.route))$('divisionReport').textContent=[
        result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+(r.task?'远端任务 '+r.task:'未返回任务编号')+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
      ].filter(Boolean).join('\n\n')
+     if(record&&result.route&&result.results){
+       try{
+         dispatchLog.save(localStorage,result,record.first,record.time)
+         history()
+         $('dispatchHint').textContent='本次派单状态已保存在本机'
+       }catch{$('dispatchHint').textContent='本机记录保存失败，未自动重发'}
+     }
      if(result.card){
        const c=result.card,k=value.target
        cards[k]=c
@@ -167,7 +191,7 @@
        if(actionInFlight==='divide')$('divisionReport').textContent+='\n'+status.textContent
      }
    }finally{
-     if(id===token){busy=false;rounds.value='1';changed()}
+     if(id===token){record=null;busy=false;rounds.value='1';changed()}
    }
  }
  $('openAgent').onclick=()=>{
@@ -216,6 +240,9 @@
  $('divideStop').onclick=()=>stop.click()
  $('divideSend').onclick=()=>{
    if($('divideSend').disabled)return
+   record=$('logDispatch').checked?{first:$('leader').value,time:Date.now()}:null
+   $('logDispatch').checked=false
+   $('dispatchHint').textContent=''
    $('divisionReport').textContent='正在派单…'
    run('divide',{target:$('leader').value,confirmed:$('approveTasks').checked,
      endpoints:{A:cards.A.endpoint,B:cards.B.endpoint},tasks:{A:$('taskA').value,B:$('taskB').value}})
