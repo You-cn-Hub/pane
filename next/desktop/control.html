@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; worker-src blob:; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Pane · 设置终端</title><link rel="stylesheet" href="jelly.css"><link rel="stylesheet" href="control.css"><link rel="stylesheet" href="access-ui.css"></head>
 <body>
 <aside>
@@ -73,6 +73,17 @@
 <option value="off">仅用托盘</option></select><button id="setHotkey">应用快捷键</button></div><div>搜索当前列表<kbd>Ctrl + F</kbd></div><div>打开设置终端<kbd>Ctrl + K</kbd></div></div>
 </article>
 <article id="service" hidden>
+<h2>精选内置插件</h2>
+<div class="group"><div><span>本地文本工具<small>仅处理本次输入，最多 64 KiB。不联网、不读文件或剪贴板、不保存。切换页面清空。</small></span>
+<select id="toolChoice" aria-label="选择内置插件"><option value="">关闭</option><option value="unique">逐行去重</option></select></div></div>
+<section id="toolBody" hidden>
+<p id="toolAbout"></p>
+<textarea id="toolText" rows="5" maxlength="65536" aria-label="插件输入" autocomplete="off" spellcheck="false"></textarea>
+<label><input id="toolAllow" type="checkbox">允许此工具处理本次输入</label>
+<button id="toolRun" disabled>运行一次</button><button id="toolClear">清空并关闭</button>
+<p id="toolStatus" role="status"></p>
+<textarea id="toolResult" rows="5" aria-label="插件输出" readonly hidden></textarea>
+</section>
 <h2>通知</h2><div class="group">
 <div><span>信息中心<small>查看应用通知和邮件摘要</small></span><button data-go="openInbox">查看消息</button></div>
 <div><span>通知与邮箱<small>控制 Windows 通知访问，绑定或移除 IMAP 邮箱</small></span><button data-go="sourceSettings">管理来源</button></div></div>
@@ -143,4 +154,4 @@
 <article id="results" hidden></article>
 <footer><span id="status" role="status">读取设置中…</span><button id="cancel" disabled>还原</button><button id="save" class="primary" disabled>保存更改</button></footer>
 </main>
-<script src="control.js"></script><script src="access-ui.js"></script></body></html>
+<script src="tools-worker.js"></script><script src="tools.js"></script><script src="control.js"></script><script src="access-ui.js"></script></body></html>

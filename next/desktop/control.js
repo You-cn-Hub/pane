@@ -4,7 +4,7 @@ const pages=[
  ['look','外观','果冻玻璃 · 调整 Pane 和 Dock 的通透程度。','M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 3v18 M15 7v10 M18 10v4','果冻玻璃 透明 模糊 磨砂 主题 深色 浅色 跟随系统 配色'],
  ['dock','Dock','调整程序坞的图标、滚动和自动隐藏。','M3 6h18v12H3z M7 10v4 M12 10v4 M17 10v4','程序坞 图标 大小 惯性 滚动 自动隐藏'],
  ['pane','Pane','调整侧栏收起后的线段与唤起方式。','M3 4h18v16H3z M14 4v16 M17 9v6','侧栏 线段 悬浮 吸附 快捷键 收起 延迟 文件入口 选择文件 发送到 右键 暂存架 摇晃 摇动'],
- ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI Codex'],
+ ['service','消息与服务','管理消息来源，打开本机服务面板。','M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20h4','消息 邮箱 通知 额度 AI Codex 精选内置插件 工具 逐行去重'],
  ['tune','AI 辅助配置','根据你的使用习惯调整外观和操作方式。','M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4','调校 提示词 复制 问答 个性化 配置 偏好'],
  ['access','AI 接口','管理本机 MCP 连接。此页更改立即生效。','M9 3v5M15 3v5M5 8h14v3a7 7 0 0 1-14 0z M12 18v3','MCP 权限 密钥 调用记录 客户端'],
  ['quick','快捷操作','选择操作，或在左上角输入命令。','M4 6l6 6-6 6 M12 18h8','命令'],
@@ -58,6 +58,7 @@ function show(page){
  for(const b of $('sections').children)b.setAttribute('aria-pressed',String(b.dataset.id===page))
  $(page).scrollTop=0
  window.showAccess?.(page)
+ if(page!=='service')window.clearTools?.()
 }
 function navigate(id){$('query').value='';show(id)}
 for(const [id,label,_,d] of pages){

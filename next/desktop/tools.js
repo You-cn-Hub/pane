@@ -1,0 +1,56 @@
+'use strict'
+;(()=>{
+ const el=id=>document.getElementById('tool'+id)
+ const choice=el('Choice'),input=el('Text'),allow=el('Allow'),run=el('Run'),out=el('Result'),status=el('Status')
+ const catalog=new Map([
+   ['unique','逐行去重 · 保留首次出现顺序，区分大小写和空格，保留末尾换行。']
+ ])
+ let worker=null,timer,approved=null
+ function refresh(){
+   run.disabled=!!worker||!catalog.has(choice.value)||!input.value||!allow.checked
+ }
+ function reset(){
+   clearTimeout(timer)
+   worker?.terminate()
+   worker=approved=null
+   allow.checked=input.disabled=allow.disabled=false
+   out.value=status.textContent=''
+   out.hidden=true
+   refresh()
+ }
+ choice.onchange=()=>{
+   input.value=''
+   reset()
+   el('Body').hidden=!catalog.has(choice.value)
+   el('About').textContent=catalog.get(choice.value)||''
+ }
+ window.clearTools=el('Clear').onclick=()=>{choice.value='';choice.onchange()}
+ window.addEventListener('pagehide',window.clearTools)
+ input.oninput=reset
+ allow.onchange=()=>{
+   approved=allow.checked?{id:choice.value,text:input.value}:null
+   refresh()
+ }
+ run.onclick=()=>{
+   if(run.disabled||worker)return
+   const job=approved
+   reset()
+   if(!job||job.id!==choice.value||job.text!==input.value||!catalog.has(job.id))return
+   if(new TextEncoder().encode(job.text).length>65536){status.textContent='超过 64 KiB，请缩短输入';return}
+   function finish(message,output){
+     reset()
+     status.textContent=message
+     if(typeof output==='string'){out.value=output;out.hidden=false}
+   }
+   try{
+     const current=worker=window.createToolWorker()
+     input.disabled=allow.disabled=true
+     status.textContent='正在本机处理…'
+     timer=setTimeout(()=>{if(worker===current)finish('处理超时，已停止')},2000)
+     current.onerror=e=>{e.preventDefault();if(worker===current)finish('工具不可用，已停止')}
+     current.onmessage=({data})=>{if(worker===current)finish(data.status,data.output)}
+     current.postMessage(job)
+   }catch{finish('无法启动工具')}
+ }
+ window.clearTools()
+})()

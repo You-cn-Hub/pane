@@ -1,6 +1,6 @@
 {
   "name": "pane-next",
-  "version": "0.2.186-preview.1",
+  "version": "0.2.187-preview.1",
   "main": "desktop/main.cjs",
   "private": true,
   "devDependencies": {
@@ -10,7 +10,7 @@
     "portable": "node portable.cjs",
     "build:helpers": "node build.cjs",
     "start": "npm run build:helpers && electron .",
-    "test": "node relocate.test.cjs && node shake.test.cjs && node sendto.test.cjs && node history.test.cjs && node leak.test.cjs && node releases.test.cjs && node bookmarks.test.cjs && node vault.test.cjs && node note-index.test.cjs && node index-safety.test.cjs && node index-windows.test.cjs && node capture.test.cjs && node scene.test.cjs && node previous.test.cjs && node acceptance.test.cjs && node focus.test.cjs && node dock.test.cjs && node apps.test.cjs && node windows.test.cjs && node sidebar.test.cjs && node floats.test.cjs && node panel.test.cjs && node guide.test.cjs && node quota.test.cjs && node a2a.test.cjs && node relay.test.cjs && node quality.test.cjs && node inbox.test.cjs && node services.test.cjs && node shelf.test.cjs && node publication.test.cjs && node transfer.test.cjs && node part-recovery.test.cjs && node upgrade.test.cjs && node upgrade-apps.test.cjs && node upgrade-shelf.test.cjs && node upgrade-order.test.cjs",
+    "test": "node tools.test.cjs && node relocate.test.cjs && node shake.test.cjs && node sendto.test.cjs && node history.test.cjs && node leak.test.cjs && node releases.test.cjs && node bookmarks.test.cjs && node vault.test.cjs && node note-index.test.cjs && node index-safety.test.cjs && node index-windows.test.cjs && node capture.test.cjs && node scene.test.cjs && node previous.test.cjs && node acceptance.test.cjs && node focus.test.cjs && node dock.test.cjs && node apps.test.cjs && node windows.test.cjs && node sidebar.test.cjs && node floats.test.cjs && node panel.test.cjs && node guide.test.cjs && node quota.test.cjs && node a2a.test.cjs && node relay.test.cjs && node quality.test.cjs && node inbox.test.cjs && node services.test.cjs && node shelf.test.cjs && node publication.test.cjs && node transfer.test.cjs && node part-recovery.test.cjs && node upgrade.test.cjs && node upgrade-apps.test.cjs && node upgrade-shelf.test.cjs && node upgrade-order.test.cjs",
     "installer": "node build.cjs && node installer.cjs",
     "check": "node check.cjs"
   },

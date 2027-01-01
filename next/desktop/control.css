@@ -137,3 +137,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #migrationSelection{font-size:.92em;color:var(--muted);justify-content:space-between}
 #backup section h2{margin-top:1em}
 #groupChoices,#upgradeChoices,#favoriteChoices,#shelfChoices{max-height:16em;overflow:auto}#groupChoices span,#upgradeChoices span,#favoriteChoices span,#shelfChoices span{overflow-wrap:anywhere;min-width:0}
+
+#toolBody{padding:.8em 1em;background:var(--surface);border:thin solid var(--line);border-radius:.8em;line-height:1.6}
+#toolBody textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:var(--surface);border:thin solid var(--line);border-radius:.6em;padding:.6em}
+#toolBody button{margin:.3em}
