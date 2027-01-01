@@ -85,6 +85,40 @@ export class Shelf {
     }catch(error){this.db.exec('ROLLBACK');throw error}
   }
   remove(id){return this.db.prepare('DELETE FROM items WHERE id=? AND state != ?').run(id,'sending').changes}
+  interrupted(id){
+    const item=this.db.prepare("SELECT * FROM items WHERE id=? AND state='sending'").get(id)
+    if(!item)throw Error('中断记录已变化，请刷新')
+    const intent=this.db.prepare('SELECT * FROM delivery_intent WHERE item=?').get(id)
+    const pin=intent&&this.pins().find(p=>p.path===intent.destination&&p.token===intent.token)
+    const info={id,path:item.path,output:item.output,batch:item.batch,stamp:item.stamp,dir:intent?.destination,token:intent?.token}
+    const hold={...info,action:'hold'}
+    if(!pin||intent.stamp!==item.stamp||!this.availablePin(pin)||!item.batch)return hold
+    try{
+      const valid=()=>fs.realpathSync.native(item.path)===item.path&&inspect(item.path).stamp===item.stamp
+      if(!valid())return hold
+      if(item.output){
+        if(dirname(item.output)!==pin.path)return hold
+        try{fs.lstatSync(item.output)}catch(e){if(e.code==='ENOENT')return {...info,action:'ready'};throw e}
+        // A matching name or digest by itself cannot establish publication.
+        const stamp=inspect(item.output).stamp
+        if(!item.outputStamp||fs.realpathSync.native(item.output)!==item.output||
+          stamp.split('/').slice(0,4).join('/')!==item.outputStamp.split('/').slice(0,4).join('/')||
+          digest(item.output)!==digest(item.path)||!valid()||!this.availablePin(pin)||inspect(item.output).stamp!==stamp)return hold
+        return {...info,action:'done',outputStamp:stamp}
+      }
+      return {...info,action:'ready'}
+    }catch{return hold}
+  }
+  recover(expected){
+    const actual=this.interrupted(expected.id)
+    if(actual.action==='hold'||JSON.stringify(expected)!==JSON.stringify(actual))throw Error('文件或目录已变化，请重新核对')
+    const result=this.db.prepare(`UPDATE items SET state=?,reason='',output=?,outputStamp=?
+      WHERE id=? AND state='sending' AND batch=? AND stamp=? AND output=?`).run(
+      actual.action,actual.action==='done'?actual.output:'',actual.outputStamp||null,
+      actual.id,actual.batch,actual.stamp,actual.output)
+    if(result.changes!==1)throw Error('中断记录已变化，请刷新')
+    return actual.action
+  }
   dismissInterrupted(id){
     return this.db.prepare("DELETE FROM items WHERE id=? AND state='sending'").run(id).changes
   }
@@ -152,7 +186,7 @@ export class Shelf {
           const candidate=name+(i===1?'':' ('+i+')')+ext
           if(i>1&&reserved.has(filenameKey(candidate)))continue
           out=join(dir,candidate)
-          this.db.prepare('UPDATE items SET output=? WHERE id=?').run(out,id)
+          this.db.prepare('UPDATE items SET output=?,outputStamp=? WHERE id=?').run(out,staged,id)
           verifyTarget()
           if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
           if(inspect(tmp).stamp!==staged)throw Error('临时文件已变化，已停止投递')

@@ -451,6 +451,23 @@ async function handle(event,msg,notify=()=>{},child){
    const copy=await core.request({op,ids})
    shell.showItemInFolder(copy)
    return null
+ }else if(op==='review'){
+   if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个中断项')
+   picking=true
+   try{
+     const expected=await core.request({op:'interrupted',ids})
+     const ready=expected.action==='ready',done=expected.action==='done'
+     const buttons=['取消','仅移除记录']
+     if(ready||done)buttons.push(done?'确认已完成':'恢复待投递')
+     const result=await dialog.showMessageBox(parent,{
+       type:'question',title:'核对中断的投递',
+       message:done?'已核对副本身份和内容，可确认完成':ready?'没有发现已交付的副本，可恢复待投递':'无法确认原件、目的地或副本，请手动核对',
+       detail:'原件　'+expected.path+'\n目标　'+(expected.output||expected.dir||'未记录')+
+         '\n只更新暂存记录，不自动复制或删除文件。目的地可能留有中断时的 .part 文件。',
+       buttons,defaultId:0,cancelId:0})
+     if(parent.isDestroyed()||event.senderFrame?.detached||![1,2].includes(result.response))return null
+     request=result.response===2?{op:'recover',expected}:{op:'review',ids,expected}
+   }finally{picking=false}
  }else if(op==='renew'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个文件')
    picking=true
@@ -478,7 +495,7 @@ async function handle(event,msg,notify=()=>{},child){
    if(err)throw Error(err)
    notify('recent-use',{type:'dir',path:target})
    return null
- }else if(['list','remove','send','review','unpin','drop','resolve','apply','restore','preview'].includes(op)){
+ }else if(['list','remove','send','unpin','drop','resolve','apply','restore','preview'].includes(op)){
    request={op,ids,target,paths,mode,raw,currentDock:msg.currentDock,token,choice,interactive:true}
  }else throw Error('无效操作')
  if(request.op==='drop'&&!(op==='pick'&&msg.references===true)&&child?.key!=='files'&&!request.target&&Array.isArray(request.paths)){

@@ -319,6 +319,54 @@ async function test(){
  assert.deepEqual(copies.results.map(r=>fs.readFileSync(r.output,'utf8')),['x','xx','third'])
  assert.equal(fs.readFileSync(path.join(numberedTarget,'same (3).txt'),'utf8'),'existing')
  console.log('PASS numbered copies reserve later original names and respect pre-existing numbered targets')
+ const restoreDir=path.join(home,'recovery-target')
+ fs.mkdirSync(restoreDir)
+ await core.request({op:'pin',paths:[restoreDir]})
+ const originals=['ready','done','hold','changed'].map(name=>{
+   const src=path.join(home,name+'.recovery')
+   fs.writeFileSync(src,name)
+   return src
+ })
+ const taskIds=(await core.request({op:'drop',paths:originals})).added
+ await core.close()
+ const fixture=new Shelf(home)
+ try{
+   const {inspect}=await import('./shelf.mjs')
+   const pin=fixture.pins().find(p=>p.path===restoreDir)
+   taskIds.forEach((id,i)=>{
+     const src=originals[i],out=path.join(restoreDir,path.basename(src))
+     let staged=null
+     if(i===1||i===2){
+       const part=path.join(restoreDir,'.test-'+i+'.part')
+       fs.copyFileSync(src,part)
+       staged=inspect(part).stamp
+       if(i===1)fs.linkSync(part,out)
+       else fs.copyFileSync(part,out)
+     }
+     fixture.db.prepare("UPDATE items SET state='sending',batch='interrupted',output=?,outputStamp=? WHERE id=?").run(out,staged,id)
+     fixture.db.prepare('INSERT INTO delivery_intent VALUES(?,?,?,?)').run(id,inspect(src).stamp,restoreDir,pin.token)
+   })
+ }finally{fixture.close()}
+ core=create(home)
+ await core.request({op:'list'})
+ const inspectJob=i=>core.request({op:'interrupted',ids:[taskIds[i]]})
+ const applyJob=expected=>core.request({op:'recover',expected})
+ const readyJob=await inspectJob(0)
+ assert.equal(readyJob.action,'ready')
+ assert.equal((await core.request({op:'list'})).rows.find(r=>r.id===taskIds[0]).state,'sending')
+ assert((await applyJob(readyJob)).rows.some(r=>r.id===taskIds[0]&&r.resumeTo===restoreDir))
+ await assert.rejects(applyJob(readyJob))
+ const completeJob=await inspectJob(1)
+ assert.equal(completeJob.action,'done')
+ assert((await applyJob(completeJob)).rows.some(r=>r.id===taskIds[1]&&r.state==='done'&&!r.resumeTo))
+ assert.equal((await inspectJob(2)).action,'hold')
+ await assert.rejects(applyJob(await inspectJob(2)))
+ const stale=await inspectJob(3)
+ fs.writeFileSync(originals[3],'other')
+ await assert.rejects(applyJob(stale))
+ assert.equal((await inspectJob(3)).action,'hold')
+ assert.equal(fs.readdirSync(restoreDir).length,4)
+ console.log('PASS interrupted review, cancel, recover intent, linked publication, unrelated identical file and stale confirmation')
  console.log('PASS: drop, persistence, cancel, shortcut, document, exe, locate, changed, invalid, removed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>core.close())

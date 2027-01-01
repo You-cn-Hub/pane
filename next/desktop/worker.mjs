@@ -8,7 +8,7 @@ const shelf=new Shelf(workerData.home),prefs=settings(shelf)
 shelf.db.exec('CREATE TABLE IF NOT EXISTS delivery_intent(item INTEGER PRIMARY KEY,stamp TEXT,destination TEXT,token TEXT)')
 const record=shelf.db.prepare("INSERT OR REPLACE INTO delivery_intent SELECT i.id,i.stamp,p.path,p.token FROM items i,pins p WHERE i.id=? AND p.path=? AND i.state IN ('ready','failed')")
 const forget=shelf.db.prepare('DELETE FROM delivery_intent WHERE item=?')
-const prune=shelf.db.prepare("DELETE FROM delivery_intent WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id=delivery_intent.item AND i.stamp=delivery_intent.stamp AND i.state IN ('ready','failed'))")
+const prune=shelf.db.prepare("DELETE FROM delivery_intent WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id=delivery_intent.item AND i.stamp=delivery_intent.stamp AND i.state IN ('ready','failed','sending'))")
 const remaining=shelf.db.prepare("SELECT i.id,d.destination FROM delivery_intent d JOIN items i ON i.id=d.item AND i.stamp=d.stamp JOIN pins p ON p.path=d.destination AND p.token=d.token WHERE i.state IN ('ready','failed')")
 function rows(){
   prune.run()
@@ -29,6 +29,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     return true
   }
   if(op==='locateCopy')return shelf.locateCopy(ids[0])
+  if(op==='interrupted')return shelf.interrupted(ids[0])
   if(op==='changed')return shelf.changed(ids[0])
   if(op==='ai-shelf')return {rows:shelf.list()}
   prefs.init(mode)
@@ -89,7 +90,14 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       shelf.renew(expected)
       notice='已更新引用，请重新勾选后复制'
       break
-    case 'review':for(const id of ids)shelf.dismissInterrupted(id);break
+    case 'review':
+      if(expected&&shelf.interrupted(expected.id).batch!==expected.batch)throw Error('投递已变化')
+      for(const id of ids)shelf.dismissInterrupted(id)
+      notice='已移除中断记录，原件和目标文件保留'
+      break
+    case 'recover':
+      notice=shelf.recover(expected)==='done'?'已核对并标为完成':'已恢复待投递，请在原目的地选择未完成项'
+      break
     case 'send':send(ids);break
     case 'resolve':{
       if(!pending||pending.token!==token||!['keep','skip','cancel'].includes(choice))throw Error('操作已失效')

@@ -537,9 +537,7 @@ function paint(){
      button('定位','在资源管理器中显示原件',()=>run(()=>api.access(r.id,'locate')))
    locate.disabled=!copy&&r.availability!=='可用'
    row.append(action,locate)
-   if(r.state==='sending')row.append(button('核对','仅清理中断记录',()=>{
-     if(confirm('请先核对目标文件：'+(r.output||'尚无文件名')+'。确认后仅移除中断记录，源文件不变。'))run(()=>api.review([r.id]))
-   }))
+   if(r.state==='sending')row.append(button('核对','检查中断的投递，恢复或移除记录',()=>run(()=>api.review([r.id]))))
    else row.append(button('×','仅移除引用',()=>run(()=>api.remove([r.id]))))
    $('items').append(row)
  }

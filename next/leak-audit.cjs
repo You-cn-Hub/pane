@@ -56,12 +56,19 @@ async function online(){
    assert(result.verified&&!result.dir)
  })
 }
-async function normal(source){
- const {chromium}=require('playwright-core')
- if(fs.existsSync(path.join(source,'PaneData')))throw Error('Use a clean portable build')
- for(let i=1;i<=5;i++)await measure('normal #'+i,()=>temp.using('normal',async work=>{
+// Spawn the actual executable directly. A launcher wrapper PID may outlive or
+// precede the real window. Always stop the exact child before returning its lease.
+async function withPortable(source,test){
+ source=path.resolve(source)
+ if(fs.existsSync(path.join(source,'PaneData'))||fs.lstatSync(source).isSymbolicLink())throw Error('Use a clean portable build')
+ return temp.using('normal',async work=>{
    const dir=path.join(work.dir,'portable')
    fs.cpSync(source,dir,{recursive:true,filter:file=>!fs.lstatSync(file).isSymbolicLink()&&path.basename(file).toLowerCase()!=='panedata'})
+   return test({dir,work,launch:fn=>launch(dir,work,fn)})
+ })
+}
+async function launch(dir,work,fn){
+ const {chromium}=require('playwright-core')
    const child=cp.spawn(path.join(dir,'Pane-Next.exe'),['--remote-debugging-port=0'],{cwd:dir,windowsHide:true,
      env:{...work.env,LOCALAPPDATA:work.dir,APPDATA:work.dir,PANE_TEST_LOCALAPPDATA:path.dirname(path.dirname(temp.root))},stdio:['ignore','ignore','pipe']})
    const closed=new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject)})
@@ -78,20 +85,33 @@ async function normal(source){
      for(let n=0;n<80&&!page;n++){page=context.pages().find(p=>p.url().endsWith('/index.html'));await sleep(150)}
      assert(page)
      page.setDefaultTimeout(8000)
+     const result=await fn({page,context,pid:child.pid})
+     await page.evaluate(()=>window.pane.quit()).catch(()=>{})
+     assert.equal(await closed,0)
+     return result
+   }finally{
+     clearTimeout(timeout)
+     const forced=child.exitCode===null&&child.signalCode===null
+     if(forced)child.kill()
+     await closed.catch(()=>{})
+     await browser?.close().catch(()=>{})
+     if(forced)await sleep(1500)
+   }
+}
+async function normal(source){
+ for(let i=1;i<=5;i++)await measure('normal #'+i,()=>withPortable(source,({launch})=>launch(async({page,context})=>{
      await page.click('#guideSkip')
      await page.click('#files')
      await page.waitForFunction(()=>!busy)
      for(let k=0;k<80&&!context.pages().some(p=>p.url().endsWith('#dock'));k++)await sleep(120)
      assert(context.pages().some(p=>p.url().endsWith('#dock')))
-     await page.evaluate(()=>window.pane.quit()).catch(()=>{})
-     assert.equal(await closed,0)
-   }finally{
-     clearTimeout(timeout)
-     if(child.exitCode===null&&child.signalCode===null)child.kill()
-     await closed.catch(()=>{})
-     await browser?.close().catch(()=>{})
-   }
- }))
+ })))
+}
+async function interrupted(source){
+ await measure('failed UI assertion',()=>assert.rejects(withPortable(source,({launch})=>launch(async({page})=>{
+   await page.waitForSelector('#guideSkip')
+   throw Error('deliberate UI failure')
+ })),/deliberate UI failure/))
 }
 async function activateCheck(){
  const {chromium}=require('playwright-core')
@@ -132,9 +152,9 @@ async function activateCheck(){
    }
  }))
 }
-module.exports={asset,measure,snapshot}
+module.exports={asset,measure,snapshot,withPortable}
 if(require.main===module){
  const mode=process.argv[2]
- ;(mode==='activate'?activateCheck():mode==='online'?online():mode==='normal'?normal(path.resolve(process.argv[3])):Promise.reject(Error('Choose online, activate or normal <clean portable>')))
+ ;(mode==='activate'?activateCheck():mode==='online'?online():mode==='interrupt'?interrupted(process.argv[3]):mode==='normal'?normal(path.resolve(process.argv[3])):Promise.reject(Error('Choose online, activate or normal <clean portable>')))
    .catch(e=>{console.error(e.message.slice(0,300));process.exitCode=1})
 }
