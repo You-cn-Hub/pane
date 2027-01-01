@@ -161,3 +161,16 @@ if(require.main===module){
  assert.throws(()=>log.read(storage))
  console.log('PASS bounded dispatch metadata without text, task IDs or arbitrary status')
 }
+if(require.main===module){
+ const log=require('./desktop/dispatch-log.js')
+ const route=require('node:crypto').randomUUID()
+ let raw
+ const db={getItem:()=>raw,setItem:(_,v)=>raw=v}
+ log.save(db,{route,results:[{to:'A'},{to:'B',reply:true}]},'B',1)
+ assert.equal(log.read(db)[0].A,'未确认')
+ log.save(db,{route,results:[{to:'A',status:'任务失败'},{to:'B',reply:'private'}]},'B',1)
+ assert.equal(log.read(db).length,1)
+ assert.equal(log.read(db)[0].A,'失败')
+ assert(!raw.includes('private'))
+ console.log('PASS checkpoint progress and final status replace one local route')
+}

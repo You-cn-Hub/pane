@@ -140,6 +140,16 @@
  }
  api.agentItem((id,item)=>{
    if(!box.open||id!==token||!busy)return
+   if(record&&item.route&&['分工','分工结果'].includes(item.kind)){
+     if(item.kind==='分工结果'){
+       const entry=record.pending.find(r=>r.to===item.from)
+       if(entry){entry.status=item.value;entry.reply=item.hasReply===true}
+     }
+     try{
+       dispatchLog.save(localStorage,{route:item.route,results:record.pending},record.first,record.time)
+       if($('dispatchHistory').open)history()
+     }catch{$('dispatchHint').textContent='进度记录失败，不影响本次派单'}
+   }
    if(item.route)$('divisionReport').textContent='派单 '+item.route+'\n第 '+item.round+' 项 · '+item.from+' → '+item.to+' · '+item.kind
    if(item.kind==='可选回复'){
      replies.set(item.id,{source:item.from,text:item.value})
@@ -240,7 +250,7 @@
  $('divideStop').onclick=()=>stop.click()
  $('divideSend').onclick=()=>{
    if($('divideSend').disabled)return
-   record=$('logDispatch').checked?{first:$('leader').value,time:Date.now()}:null
+   record=$('logDispatch').checked?{first:$('leader').value,time:Date.now(),pending:slots.map(to=>({to}))}:null
    $('logDispatch').checked=false
    $('dispatchHint').textContent=''
    $('divisionReport').textContent='正在派单…'

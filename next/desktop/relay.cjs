@@ -66,7 +66,7 @@ function relay(options={}){
          if(job.stopped)break
          results.push({to,status:result.status,reply:result.reply,task:result.task})
          job.between=true
-         emit({route,round,from:to,to:'我',kind:'分工结果',value:result.status})
+         emit({route,round,from:to,to:'我',kind:'分工结果',value:result.status,hasReply:!!result.reply})
          if(!result.reply||i===1)break
          await new Promise(resolve=>setImmediate(resolve))
          if(job.stopped)break
