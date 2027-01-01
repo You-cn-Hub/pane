@@ -540,6 +540,7 @@ $('groupAll').onclick=()=>{
 $('groupCancel').onclick=()=>$('groupDialog').close()
 $('groupSave').onclick=()=>commitGroup(false)
 $('groupDelete').onclick=()=>commitGroup(true)
+let proofId=null,stopProof=false
 function fileLocations(row){
  if(busy)return
  const box=$('fileLocations')
@@ -548,6 +549,28 @@ function fileLocations(row){
  $('locateOriginal').disabled=row.availability!=='可用'
  for(const [key,op] of [['locateOriginal','locate'],['locateCopy','locateCopy']]){
    $(key).onclick=()=>{box.close();run(()=>api.access(row.id,op))}
+ }
+ const verify=$('verifyPair'),status=$('proofStatus')
+ status.textContent='手动核对将读取两份文件，保留原件与副本。'
+ verify.disabled=row.availability!=='可用'
+ box.oncancel=e=>{if(busy)e.preventDefault()}
+ verify.onclick=async()=>{
+   if(busy){stopProof=true;if(proofId)api.stopCopy(proofId);return}
+   busy=true
+   verify.textContent='停止核对'
+   for(const key of ['locateOriginal','locateCopy','closeLocations'])$(key).disabled=true
+   status.textContent='正在本机读取并核对两份文件…'
+   try{
+     const result=await api.access(row.id,'verifyPair')
+     if(result.source!==row.path||result.copy!==row.output)throw Error('记录已变化，请刷新')
+     status.textContent='本次核对一致 · '+result.bytes+' 字节 · SHA-256 '+result.hash
+   }catch(e){status.textContent='未确认一致，请保留双份。'+e.message.split('Error: ').pop()}
+   finally{
+     busy=false
+     proofId=null;stopProof=false
+     verify.textContent='核对两份 SHA-256'
+     for(const key of ['locateOriginal','locateCopy','closeLocations'])$(key).disabled=false
+   }
  }
  $('closeLocations').onclick=()=>box.close()
  box.showModal()
@@ -804,6 +827,7 @@ $('folder').onclick=()=>run(()=>api.folder(importGroup()))
 $('pin').onclick=()=>run(api.pin)
 $('reload').onclick=()=>{iconCache.clear();return run(api.list)}
 api.copyProgress?.(progress=>{
+ if(progress.proof){proofId=progress.finished?null:progress.id;if(proofId&&stopProof)api.stopCopy(proofId);return}
  if(progress.finished){
    if(transfer?.id===progress.id){transfer=null;summary()}
    return

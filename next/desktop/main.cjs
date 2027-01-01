@@ -497,6 +497,14 @@ async function handle(event,msg,notify=()=>{},child){
      if(op==='pick'&&msg.appsOnly===true&&result.filePaths.some(f=>!/[.](exe|lnk)$/i.test(f)))throw Error('请选择 EXE 程序或 LNK 快捷方式')
      request={op:op==='pin'?'pin':'drop',paths:result.filePaths}
    }finally{picking=false}
+ }else if(op==='verifyPair'){
+   const id=require('node:crypto').randomUUID(),frame=event.senderFrame
+   if(!frame||frame.detached)throw Error('窗口已关闭')
+   frame.send('copy-progress',{id,proof:true})
+   try{
+     const {hash,bytes,source,copy}=await core.request({op,ids},{id,frame})
+     return {hash,bytes,source,copy}
+   }finally{if(!frame.detached)frame.send('copy-progress',{id,proof:true,finished:true})}
  }else if(op==='locateCopy'){
    if(!Array.isArray(ids)||ids.length!==1||!Number.isSafeInteger(ids[0]))throw Error('请选择一个已完成项')
    const copy=await core.request({op,ids})

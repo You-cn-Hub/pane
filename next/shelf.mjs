@@ -148,6 +148,28 @@ export class Shelf {
     }catch{}
     throw Error('副本已移动、修改或被替换，请手动核对目的地')
   }
+  verifyPair(id,signal){
+    const row=this.db.prepare("SELECT * FROM items WHERE id=? AND state='done'").get(id)
+    if(!row?.outputStamp||!row.batch)throw Error('请先完成一次可核对的复制')
+    const source=row.path,copy=this.locateCopy(id)
+    const src=identity(dirname(source)),dst=identity(dirname(copy))
+    const check=()=>{
+      signal?.throwIfAborted()
+      const current=this.db.prepare("SELECT * FROM items WHERE id=? AND state='done'").get(id)
+      if(!current||['path','stamp','bytes','output','outputStamp','batch'].some(k=>current[k]!==row[k])||
+         identity(dirname(source))!==src||identity(dirname(copy))!==dst||this.locateCopy(id)!==copy||
+         fs.realpathSync.native(source)!==source||inspect(source).stamp!==row.stamp||
+         inspect(copy).bytes!==row.bytes||inspect(source).bytes!==row.bytes||
+         fs.lstatSync(source).nlink!==1||fs.lstatSync(copy).nlink!==1||identity(source)===identity(copy))
+        throw Error('原件、副本或目录已变化，或文件包含多个链接')
+    }
+    check()
+    const hash=digest(source,signal,row.stamp)
+    check()
+    if(hash!==digest(copy,signal,row.outputStamp))throw Error('原件与副本内容不同')
+    check()
+    return {source,copy,bytes:row.bytes,hash,batch:row.batch,src,dst}
+  }
   send(dir,ids,signal,skipExisting=false,begin){
     const pin=this.db.prepare('SELECT * FROM pins WHERE path=?').get(dir)
     if(!pin) throw Error('请先固定目的地')

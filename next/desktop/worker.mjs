@@ -23,6 +23,14 @@ function rows(){
   return items
 }
 let pending
+function cancellation(flag){
+  if(!flag)return
+  return {
+    reason:new Error('已停止'),
+    get aborted(){return Atomics.load(flag,0)!==0},
+    throwIfAborted(){if(this.aborted)throw this.reason}
+  }
+}
 function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,interactive=false,flag,expected,undo}){
   const errors=[],added=[]
   let appliedDock,pinned,results=[],prompt=null,skipped=0,notice=''
@@ -34,6 +42,10 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     return true
   }
   if(op==='previewMove')return moves.preview(shelf,ids[0],target,undo===true)
+  if(op==='verifyPair'){
+    if(ids.length!==1)throw Error('请单选一个已完成项')
+    return shelf.verifyPair(ids[0],cancellation(flag))
+  }
   if(op==='locateCopy')return shelf.locateCopy(ids[0])
   if(op==='interrupted')return shelf.interrupted(ids[0])
   if(op==='changed')return shelf.changed(ids[0])
@@ -53,11 +65,7 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     }catch(e){shelf.db.exec('ROLLBACK');throw e}
     if(!flag)return shelf.send(dir,unique,undefined,skipExisting)
     let index=0,last=-Infinity
-    const signal={
-      reason:new Error('已停止'),
-      get aborted(){return Atomics.load(flag,0)!==0},
-      throwIfAborted(){if(this.aborted)throw this.reason}
-    }
+    const signal=cancellation(flag)
     const result=shelf.send(dir,unique,signal,skipExisting,()=>{
       if(Atomics.load(flag,0))return false
       const now=performance.now()
