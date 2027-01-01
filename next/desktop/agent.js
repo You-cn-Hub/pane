@@ -229,7 +229,7 @@
        cards[k]=c
        card(k).hidden=false
        card(k).textContent=[k+' · '+c.endpoint,'自述（未验证）· '+c.name+' '+c.version,c.description,
-         'A2A 1.0 · JSON-RPC · SSE',...c.skills].filter(Boolean).join('\n')
+         'A2A 1.0 · JSON-RPC · SSE',c.policy,...c.skills].filter(Boolean).join('\n')
        if(!cards[target.value])target.value=k
      }
      status.textContent=(action==='stop'&&actionInFlight==='send'?'已停止后续发送 · ':'')+result.status

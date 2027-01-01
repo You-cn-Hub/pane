@@ -22,7 +22,8 @@ async function handler(req,res){
  if(req.method==='GET'){
    assert.equal(req.url,'/.well-known/agent-card.json')
    if(mode==='oversize')return json({name:'X'.repeat(66000)})
-   return json({name:'Test',version:'1',description:'<b>untrusted</b>',skills:[{name:'example'}],
+   return json({name:'Test',version:'1',description:'<b>untrusted</b>',skills:[{name:'example',securityRequirements:mode==='restricted'?[{}]:[]}],
+     defaultInputModes:mode==='image'?['image/png']:['text/plain; charset=UTF-8'],
      capabilities:{streaming:mode!=='no-stream'},securityRequirements:mode==='auth'?[{}]:[],
      supportedInterfaces:[{protocolVersion:'1.0',protocolBinding:'JSONRPC',url:mode==='other'?'http://127.0.0.1:1234/x':root+'/rpc'}]})
  }
@@ -75,6 +76,11 @@ async function test(){
    const {preview}=require('./desktop/endpoint.js')
    const cardText=patch=>JSON.stringify({name:'test',capabilities:{streaming:true},supportedInterfaces:[{protocolVersion:'1.0',protocolBinding:'JSONRPC',url:root+'/rpc'}],...patch})
    assert.match(preview(root,cardText()),/未连接/)
+   assert.match(preview(root,cardText({skills:[{outputModes:['audio/wav']}]})),/技能输出/)
+   assert.match(preview(root,cardText({skills:[{security:[{}]}]})),/技能要求认证/)
+   assert.match(preview(root,cardText({defaultOutputModes:['application/json']})),/默认输出/)
+   assert.match(preview(root,cardText({defaultInputModes:['image/png','TEXT\/PLAIN']})),/输入已声明/)
+   assert.match(preview(root,cardText()),/输入未知/)
    assert.match(preview(root+'/wrong',cardText()),/同源/)
    assert.match(preview(root,cardText({security:{}})),/认证/)
    assert.match(preview(root,cardText({supportedInterfaces:[]})),/JSON-RPC/)
@@ -82,7 +88,7 @@ async function test(){
    assert.match(preview(root,'{"secret":"hidden"'),/JSON/)
    assert.equal(requests.length,0)
    console.log('PASS offline card validation, path binding, malformed auth and byte cap')
-   for(const [key,pattern] of Object.entries({redirect:/重定向/,oversize:/64 KiB/,auth:/认证/,other:/同源/,'no-stream':/SSE/})){
+   for(const [key,pattern] of Object.entries({restricted:/技能要求认证/,image:/默认输入/,redirect:/重定向/,oversize:/64 KiB/,auth:/认证/,other:/同源/,'no-stream':/SSE/})){
      mode=key
      const response=await use('discover',root)
      assert(!response.card)
@@ -92,6 +98,8 @@ async function test(){
    mode=''
    assert(!(await use('discover',root+'/other')).card)
    const {card}=await use('discover',root)
+   assert.match(card.policy,/输入已声明 · 输出未知/)
+   console.log('PASS skill-level authorization and plaintext mode checks before dispatch')
    assert.equal(card.endpoint,root+'/rpc')
    assert.equal(requests.length,0)
    console.log('PASS A2A literal loopback, no redirect, same endpoint, auth and capability checks, discovery without sending')

@@ -60,6 +60,16 @@ async function test(){
      await field('Find'+suffix).click()
      await field('Card'+suffix).waitFor()
    }
+   assert.match(await field('Card').textContent(),/输入未知/)
+   const beforeCard=calls.length
+   await panel.click('#cardCheck summary')
+   await panel.fill('#cardJson',JSON.stringify({name:'local',supportedInterfaces:[],skills:[{securityRequirements:[{}]}]}))
+   assert.match(await panel.textContent('#cardResult'),/技能要求认证/)
+   await panel.fill('#cardJson',JSON.stringify({name:'local',supportedInterfaces:[],defaultInputModes:['image/png']}))
+   assert.match(await panel.textContent('#cardResult'),/默认输入/)
+   await panel.click('#cardCheck summary')
+   assert.equal(calls.length,beforeCard)
+   console.log('PASS Chromium offline skill and media policy checks without agent traffic')
    assert.equal(await field('Rounds').inputValue(),'1')
    await field('Text').fill('草稿')
    await field('Trust').check()

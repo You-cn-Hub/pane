@@ -1,7 +1,7 @@
 const http=require('node:http')
 const {Readable}=require('node:stream')
 const {randomUUID}=require('node:crypto')
-const {address,validate,CardError}=require('./endpoint.js')
+const {address,validate,textPolicy,CardError}=require('./endpoint.js')
 // Use a direct numeric loopback connection with no proxy, cookies or redirects.
 function local(url,signal,body,type,max){
  return new Promise((resolve,reject)=>{
@@ -62,7 +62,7 @@ async function discover(raw,signal){
      throw e
    })
  }}).create(endpoint.href,card)
- return {transport,diagnostic,info:{name,endpoint:endpoint.href,version:clean(card.version,40),
+ return {transport,diagnostic,info:{name,policy:textPolicy(card),endpoint:endpoint.href,version:clean(card.version,40),
    description:clean(card.description,250),skills:Array.isArray(card.skills)?card.skills.slice(0,8).map(s=>clean(s?.name,60)).filter(Boolean):[]}}
 }
 function parts(item){
