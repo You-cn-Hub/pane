@@ -16,7 +16,7 @@
    worker?.terminate()
    worker=approved=null
    allow.checked=input.disabled=false
-   // Keep one extra code unit in the field so native truncation cannot pass as 64 KiB.
+   // Reserve two UTF-16 units. Chromium drops a split surrogate pair at maxlength.
    const overflow=input.value.length>65536||new TextEncoder().encode(input.value).length>65536
    allow.disabled=overflow||!input.value
    out.value=status.textContent=''
