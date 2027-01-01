@@ -4,6 +4,14 @@ const invalid=['http://localhost:1234','https://127.0.0.1:1234','http://127.0.0.
  'http://127.0.0.1:1234/?secret=x','http://127.0.0.1:1234/path/../x','http://user@127.0.0.1:1234',
  'http://127.0.0.1:1234#x','http://127.0.0.1:1234@host','http://127.1:1234','http://192.0.2.1:1234']
 for(const raw of invalid)assert.throws(()=>address(raw))
+const {profiles}=require('./desktop/endpoint.js')
+const record={label:'Agent A',role:'资料检索',endpoint:'http://127.0.0.1:1234/rpc'}
+assert.deepEqual(profiles([{...record,secret:'do not keep',trusted:true}]),[record])
+for(const endpoint of invalid)assert.throws(()=>profiles([{...record,endpoint}]))
+assert.throws(()=>profiles([record,{...record,label:'B'}]))
+assert.throws(()=>profiles([{...record,role:'\u202eRole'}]))
+assert.throws(()=>profiles(Array(25).fill(record)))
+console.log('PASS local agent profiles reject duplicates, secrets in URLs and invalid roles')
 let root,mode='',events=[],errors=[],requests=[]
 async function handler(req,res){
  const json=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}

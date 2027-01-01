@@ -161,7 +161,15 @@
 </dialog>
 <dialog id="agentBox" aria-labelledby="agentHeading">
 <div class="line"><h2 id="agentHeading">AI 互联中心</h2><button id="agentClose">关闭</button></div>
-<p>仅连接可信本机 A2A，代理可能联网或计费。请勿发送秘密。停止会阻止后续发送，远端取消以代理确认为准。关闭仅断开并清空本地记录。</p>
+<p>仅连接可信本机 A2A，代理可能联网或计费。请勿发送秘密。停止会阻止后续发送，远端取消以代理确认为准。关闭断开连接并清除会话，保留手动登记的代理。</p>
+<details id="agentBook"><summary>本机代理名册</summary>
+<p>仅保存自定义名称、角色和本机接口地址。请勿填写密钥或私有路径。角色仅供选择，填入后须重新发现，核对当次能力与身份。</p>
+<select id="agentSaved" aria-label="已登记代理"></select>
+<p class="line"><button id="useAgentA">填入 A</button><button id="useAgentB">填入 B</button><button id="forgetAgent">移除登记</button></p>
+<label>名称<input maxlength="24" id="agentLabel" placeholder="例如 查资料助手" autocomplete="off"></label>
+<label>角色<input maxlength="24" id="agentRole" placeholder="例如 检索或审校" autocomplete="off"></label>
+<p class="line"><button id="saveAgentA">登记已发现的 A</button><button id="saveAgentB">登记已发现的 B</button></p>
+<p id="agentBookStatus" role="status"></p></details>
 <div class="line"><label>A<input id="agentUrl" placeholder="http://127.0.0.1:端口" maxlength="512" autocomplete="off"></label><button id="agentFind">确认发现 A</button></div>
 <section id="agentCard" hidden></section>
 <div class="line"><label>B<input id="agentUrlB" placeholder="第二个本机地址（可选）" maxlength="512" autocomplete="off"></label><button id="agentFindB">确认发现 B</button></div>

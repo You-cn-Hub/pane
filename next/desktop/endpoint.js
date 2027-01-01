@@ -46,6 +46,18 @@ function preview(raw,text){
  try{validate(input,card);return '声明兼容，未连接，未核实身份或流式回复'}
  catch(e){return e instanceof CardError?e.message:'卡片格式无效'}
 }
-return {address,report,validate,preview,CardError}
+function profiles(list){
+ if(!Array.isArray(list)||list.length>24)throw Error('最多登记 24 个代理')
+ const names=new Set(),urls=new Set()
+ return list.map(item=>{
+   const label=item?.label,role=item?.role
+   if(![label,role].every(v=>typeof v==='string'&&v===v.trim()&&/^[\p{L}\p{N} _.-]{1,24}$/u.test(v)))throw Error('名称和角色请填 1–24 个文字、数字、空格或 . - _')
+   const endpoint=address(item.endpoint).href
+   if(names.has(label.toLowerCase())||urls.has(endpoint))throw Error('名称或地址重复，请先移除旧登记')
+   names.add(label.toLowerCase());urls.add(endpoint)
+   return {label,role,endpoint}
+ })
+}
+return {address,report,validate,preview,CardError,profiles}
 })()
 if(typeof module!=='undefined')module.exports=paneEndpoint

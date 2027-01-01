@@ -7,14 +7,54 @@
  const url=k=>$(k==='A'?'agentUrl':'agentUrlB'),find=k=>$(k==='A'?'agentFind':'agentFindB')
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
+ const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
+ let book=[]
+ function listBook(){
+   try{book=paneEndpoint.profiles(JSON.parse(localStorage.getItem(registryKey)||'[]'))}
+   catch{book=[];bookNote.textContent='名册不可用，未覆盖已有数据'}
+   saved.replaceChildren(...book.map(p=>new Option(p.label+' · '+p.role+' · '+p.endpoint,p.endpoint)))
+   if(!book.length)saved.add(new Option('尚未登记',''))
+ }
+ function writeBook(fn){
+   try{
+     const current=paneEndpoint.profiles(JSON.parse(localStorage.getItem(registryKey)||'[]'))
+     localStorage.setItem(registryKey,JSON.stringify(paneEndpoint.profiles(fn(current))))
+     listBook();changed()
+     return true
+   }catch(e){bookNote.textContent=e.message||'无法写入本机名册'}
+ }
+ for(const k of slots){
+   $('saveAgent'+k).onclick=()=>{
+     if(!cards[k]||busy)return
+     const entry={label:$('agentLabel').value.trim(),role:$('agentRole').value.trim(),endpoint:cards[k].endpoint}
+     if(writeBook(rows=>[...rows,entry])){
+       saved.value=entry.endpoint
+       $('agentLabel').value=$('agentRole').value=''
+       bookNote.textContent='已登记。未保存授权、任务或回复。'
+     }
+   }
+   $('useAgent'+k).onclick=()=>{
+     if(cards[k]||busy||!saved.value)return
+     url(k).value=saved.value
+     bookNote.textContent='已填入 '+k+'，请手动发现并核对身份'
+     changed()
+   }
+ }
+ $('forgetAgent').onclick=()=>{
+   const key=saved.value
+   if(!busy&&key&&writeBook(rows=>rows.filter(p=>p.endpoint!==key)))bookNote.textContent='登记已移除。现有连接可用「断开并清空」结束。'
+ }
  function controls(){
    $('agentCheck').textContent=paneEndpoint.report(url('A').value,url('B').value,cards.A,cards.B)
    const pair=!!(cards.A&&cards.B),selected=replies.get(source.value)
    const multi=Number(rounds.value)>1
    for(const k of slots){
+     $('saveAgent'+k).disabled=busy||!cards[k]
+     $('useAgent'+k).disabled=busy||!!cards[k]||!book.length
      url(k).disabled=busy||!!cards[k]
      find(k).disabled=busy||!!cards[k]||!url(k).value.trim()
    }
+   $('forgetAgent').disabled=busy||!book.length
    source.disabled=busy||!pair
    target.disabled=busy||!!selected
    rounds.disabled=busy||!pair
@@ -45,6 +85,8 @@
  }
  function reset(){
    $('cardJson').value='';$('cardCheck').open=false;$('cardSlot').value='A'
+   $('agentBook').open=false
+   $('agentLabel').value=$('agentRole').value=bookNote.textContent=''
    token++
    if(cards.A||cards.B||busy)api.agent('disconnect',null,token).catch(()=>{})
    busy=false
@@ -110,6 +152,7 @@
  }
  $('openAgent').onclick=()=>{
 
+   listBook()
    box.showModal()
    controls()
    url('A').focus()
