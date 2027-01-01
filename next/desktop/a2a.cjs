@@ -43,7 +43,7 @@ async function discover(raw,signal){
    const method=JSON.parse(init.body).method
    if(!['SendStreamingMessage','CancelTask','GetTask'].includes(method))throw Error()
    const response=local(endpoint,init.signal,init.body,method!=='SendStreamingMessage'?'application/json':'text/event-stream',524288)
-   if(method!=='GetTask')return response
+   if(method==='SendStreamingMessage')return response
    return response.then(async res=>{
      const raw=await res.text(),rpc=JSON.parse(raw)
      if(rpc.jsonrpc!=='2.0'||rpc.id!==JSON.parse(init.body).id){
@@ -147,7 +147,8 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      return {status:'已停止接收，未确认代理任务已取消'}
    }
    if(active)return {status:'请等待当前操作完成'}
-   if(action==='checkTask'){
+   if(action==='checkTask'||action==='cancelChecked'){
+     const cancel=action==='cancelChecked'
      if(!agent||!tracked)return {status:'没有可核对的任务'}
      const {id,context}=tracked
      const {diagnostic}=agent
@@ -157,12 +158,17 @@ function session({timeout=60000,lookup=8000,remember=false}={}){
      try{
        const {TaskState}=await import('@a2a-js/sdk')
        if(active!==job)throw Error()
-       const task=await agent.transport.getTask({id,tenant:'',historyLength:0},
+       const task=await agent.transport[cancel?'cancelTask':'getTask'](cancel?{id,tenant:''}:{id,tenant:'',historyLength:0},
          {signal:AbortSignal.any([job.controller.signal,deadline])})
        const state=states[TaskState[task.status?.state]]
        if(active!==job||job.controller.signal.aborted||task.id!==id||task.contextId!==context||!state)throw Error()
+       if(cancel){
+         if(task.status.state!==TaskState.TASK_STATE_CANCELED)throw Error()
+         return {status:'代理已确认取消',verified:true}
+       }
        return {status:state,verified:true}
      }catch{
+       if(cancel)return {status:'未确认取消，请重新核对代理状态'}
        const reason=deadline.aborted?'查询超时，请稍后手动核对':diagnostic.reason||'未验证响应，请到代理端查看'
        return {status:'核对失败 · '+reason+' · 未重发'}
      }

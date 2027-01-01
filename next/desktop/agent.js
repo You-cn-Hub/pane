@@ -8,7 +8,7 @@
  const card=k=>$(k==='A'?'agentCard':'agentCardB')
  let token=0,busy=false,serial=0,actionInFlight=''
  const registryKey='paneAgents.v1',saved=$('agentSaved'),bookNote=$('agentBookStatus')
- let approval=null,lastReport=null
+ let approval=null,lastReport=null,cancelRequest=null
  function planKey(){
    return JSON.stringify([$('leader').value,...slots.map(k=>[cards[k]?.endpoint,$('task'+k).value])])
  }
@@ -104,7 +104,8 @@
    trust.disabled=busy
    $('agentShareLine').hidden=!multi
    share.disabled=busy
-   stop.hidden=!busy||actionInFlight==='checkTask'
+   $('cancelChecked').hidden=busy||!cancelRequest
+   stop.hidden=!busy||['checkTask','cancelChecked'].includes(actionInFlight)
    stop.textContent=actionInFlight==='discover'?'停止发现':'停止后续发送'
    $('agentReset').disabled=busy
    $('agentPreview').textContent=(selected?.source||'我')+' → '+target.value+' · '+(cards[target.value]?.endpoint||'请先发现接收方')+
@@ -133,6 +134,7 @@
    $('reviewCount').textContent=''
    $('dispatchHistory').open=$('logDispatch').checked=false
    $('dispatchHint').textContent=$('dispatchRows').textContent=''
+   cancelRequest=null
    lastReport=null
    $('checkedTask').textContent=''
    $('division').open=false
@@ -192,6 +194,7 @@
    line('第 '+item.round+' 次 · '+item.from+' → '+item.to+' · '+item.kind,item.value)
  })
  async function run(action,value){
+   cancelRequest=null
    const id=++token
    if(action!=='stop')actionInFlight=action
    busy=true
@@ -208,7 +211,8 @@
      if(action==='divide'||(action==='stop'&&result.route))$('divisionReport').textContent=[
        result.route?'派单 '+result.route:'',...(result.results||[]).map(r=>r.to+' · '+(r.task?'远端任务 '+r.task:'未返回任务编号')+' · '+r.status+(r.reply?'\n'+r.reply:'')),result.status
      ].filter(Boolean).join('\n\n')
-     if(action==='checkTask')$('checkedTask').textContent=value.target+' · '+new Date().toLocaleString()+' · '+result.status
+     if(action==='checkTask'&&result.ticket)cancelRequest={...value,ticket:result.ticket}
+     if(action==='checkTask'||action==='cancelChecked')$('checkedTask').textContent=value.target+' · '+new Date().toLocaleString()+' · '+result.status
      if(result.route&&result.results){
        lastReport=result
        $('checkedTask').textContent=''
@@ -237,6 +241,13 @@
    }finally{
      if(id===token){record=null;busy=false;rounds.value='1';changed()}
    }
+ }
+ $('cancelChecked').onclick=()=>{
+   if(!cancelRequest||busy)return
+   const {target,endpoint}=cancelRequest
+   const task=lastReport.results.find(r=>r.to===target)?.task
+   if(task&&confirm('向 '+target+' · '+endpoint+' 请求取消任务 '+task+'？如服务已重启请先重新核对。已产生的费用可能无法退回。'))
+     run('cancelChecked',cancelRequest)
  }
  $('openAgent').onclick=()=>{
 

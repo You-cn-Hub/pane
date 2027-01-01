@@ -49,11 +49,20 @@ function relay(options={}){
        }
        return result
      }
-     if(action==='checkTask'){
+     if(action==='checkTask'||action==='cancelChecked'){
        const k=job.target
        if(!latest||input.confirmed!==true||input.route!==latest.route||!latest.slots.has(k)||
           input.endpoint!==cards[k]?.endpoint)return {status:'请核对最近一次派单与地址'}
-       return await agents[k](action)
+       const ticket=latest.ticket
+       latest.ticket=null
+       if(action==='cancelChecked'&&(!ticket||ticket.target!==k||ticket.id!==input.ticket||performance.now()>ticket.until))
+         return {status:'请重新核对状态，未发送取消请求'}
+       const result=await agents[k](action)
+       if(!job.stopped&&action==='checkTask'&&result.verified&&['已提交','处理中'].includes(result.status)){
+         latest.ticket={target:k,id:randomUUID(),until:performance.now()+30000}
+         result.ticket=latest.ticket.id
+       }
+       return result
      }
      if(action==='divide'){
        const order=[job.target,other(job.target)]

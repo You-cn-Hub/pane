@@ -26,12 +26,12 @@ async function mock(slot){
      assert.equal(params.id,taskId)
      assert(!params.message&&!params.historyLength)
      return json({id,jsonrpc,result:{id:taskId,contextId:mode==='wrong'?'other':contextId,
-       status:{state:'TASK_STATE_COMPLETED'},metadata:{private:'SECRET'}}})
+       status:{state:mode==='running'?'TASK_STATE_WORKING':'TASK_STATE_COMPLETED'},metadata:{private:'SECRET'}}})
    }
    if(method==='CancelTask'){
      assert.equal(params.id,taskId)
      cancels++
-     return json({id,jsonrpc,result:{id:taskId,contextId,status:{state:'TASK_STATE_CANCELED'}}})
+     return json({id,jsonrpc,result:{id:taskId,contextId:mode==='badCancel'?'other':contextId,status:{state:'TASK_STATE_CANCELED'}}})
    }
    assert.equal(method,'SendStreamingMessage')
    const m=params.message
@@ -148,6 +148,23 @@ async function run(){
    assert.equal(checks,6)
    mode=''
    assert((await use('checkTask',query)).verified)
+   const priorCancel=cancels
+   mode='running'
+   const {ticket}=await use('checkTask',query)
+   assert(ticket)
+   await use('cancelChecked',{...query,ticket,confirmed:false})
+   await use('cancelChecked',{...query,ticket,route:'old'})
+   assert.equal(cancels,priorCancel)
+   mode='badCancel'
+   assert.match((await use('cancelChecked',{...query,ticket})).status,/未确认/)
+   await use('cancelChecked',{...query,ticket})
+   assert.equal(cancels,priorCancel+1)
+   mode='running'
+   const fresh=await use('checkTask',query)
+   assert.equal((await use('cancelChecked',{...query,ticket:fresh.ticket})).status,'代理已确认取消')
+   mode=''
+   assert.equal(cancels,priorCancel+2)
+   console.log('PASS one-use cancellation only after verified working state, rejects wrong context')
    console.log('PASS redacted authorization, rate, method and RPC errors with manual recovery')
    assert.equal(messages.length,initial+2)
    console.log('PASS GetTask is opt-in, route and endpoint bound, context checked and status only')
