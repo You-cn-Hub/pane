@@ -384,7 +384,7 @@ $('bodySearch').onclick=async()=>{
  try{
    const data=await api.searchNotes(vaultQuery.value)
    if(data.canceled){filterNotes();$('noteStatus').textContent='搜索已取消'}
-   else{filterNotes(data);$('noteStatus').textContent=(data.excluded?'索引排除 '+data.excluded+' 篇。':'')+'正文缓存关闭清除，磁盘索引单独清除。单篇 1 MiB，候选共 32 MiB。'}
+   else{filterNotes(data);$('noteStatus').textContent=(data.excluded?'索引排除 '+data.excluded+' 篇。':'')+(data.indexed?'候选最多 256 MiB，未索引部分最多 32 MiB。':'按需搜索最多 32 MiB。')+'正文缓存关闭清除，磁盘索引单独清除。'}
  }catch(e){filterNotes();$('noteStatus').textContent=e.message}
  finally{searching=false;setNoteBusy(false);$('bodySearch').textContent='搜索正文'}
 }

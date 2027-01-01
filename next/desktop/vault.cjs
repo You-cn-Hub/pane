@@ -3,6 +3,7 @@ const fs=require('node:fs').promises,path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const {allowed}=require('./capture.cjs')
 const hints=require('./note-index.cjs')
+const fileLimit=1048576n,cacheLimit=32*1024*1024,indexLimit=256*1024*1024
 const safeDir=dir=>allowed(path.join(dir,'note.md'))&&!dir.split(/[\\/]/).some(p=>/^node_modules$/i.test(p))
 module.exports=function vault(){
  let filters=new Map()
@@ -128,7 +129,7 @@ module.exports=function vault(){
      try{
        const {file,s}=await checked(id)
        const version=stamp(s),key=hints.key(identity,file,version)
-       if(s.size>1048576n||bytes+Number(s.size)>268435456){skipped++;continue}
+       if(s.size>fileLimit||bytes+Number(s.size)>indexLimit){skipped++;continue}
        bytes+=Number(s.size)
        if(prior.has(key)){next.set(key,prior.get(key));reused++}
        else next.set(key,hints.summarize((await read(file,s,version)).text))
@@ -154,28 +155,34 @@ module.exports=function vault(){
    if(job)throw Error('请先完成索引任务')
    const token=++generation,query=raw.trim().toLowerCase()
    const matches=[],next=new Map()
-   let skipped=0,bytes=0,reused=0,excluded=0
+   let skipped=0,bytes=0,ordinary=0,retained=0,reused=0,excluded=0
    for(const id of index.keys()){
      if(token!==generation)return {canceled:true}
      try{
        const {file,s}=await checked(id)
        const bits=filters.size&&filters.get(hints.key(identity,file,stamp(s)))
        if(bits&&!hints.possible(bits,query)){excluded++;continue}
-       if(s.size>1048576n||bytes+Number(s.size)>33554432){skipped++;continue}
-       bytes+=Number(s.size)
+       const size=Number(s.size)
+       // Extra read budget applies only to the exact file versions authorized at build.
+       if(s.size>fileLimit||bytes+size>indexLimit||(!bits&&ordinary+size>cacheLimit)){skipped++;continue}
+       bytes+=size
+       if(!bits)ordinary+=size
        const version=stamp(s)
        let entry=contents.get(file)
        if(entry?.version===version)reused++
        else{
          entry=await read(file,s,version)
        }
-       next.set(file,entry)
+       if(retained+size<=cacheLimit){
+         next.set(file,entry)
+         retained+=size
+       }
        if(entry.text.includes(query))matches.push(id)
      }catch{skipped++}
    }
    if(token!==generation)return {canceled:true}
    contents=next
-   return {matches,skipped,reused,excluded}
+   return {matches,skipped,reused,excluded,indexed:filters.size}
  }
  return {pause,progress,build,clear,scan,resolve,refresh,search,cancel,checked}
 }
