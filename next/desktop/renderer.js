@@ -319,16 +319,37 @@ noteBox.addEventListener('note-clip',event=>appendClip(JSON.parse(event.detail))
 $('noteCancel').onclick=()=>noteBox.close()
 noteBox.oncancel=e=>{if(busy)e.preventDefault()}
 const vaultPick=$('vaultPick'),vaultQuery=$('vaultQuery'),vaultResults=$('vaultResults')
-let vaultData
+let vaultData,noteRows=[],notePage=0
+const pageSize=80
+function noteNavigation(locked){
+ $('notesPrev').disabled=locked||notePage===0
+ $('notesNext').disabled=locked||(notePage+1)*pageSize>=noteRows.length
+ $('notesPage').disabled=locked
+}
+function showNotesPage(page){
+ const start=page*pageSize
+ if(!Number.isInteger(page)||page<0||(page&&start>=noteRows.length))return
+ notePage=page
+ $('notesPage').value=String(page)
+ vaultResults.replaceChildren(new Option('未选目标 · 手动选文件',''),...noteRows.slice(start,start+pageSize).map(r=>new Option(r.name,r.id)))
+ vaultResults.onchange()
+ noteNavigation(busy)
+}
+$('notesPrev').onclick=()=>{if(!busy)showNotesPage(notePage-1)}
+$('notesNext').onclick=()=>{if(!busy)showNotesPage(notePage+1)}
+$('notesPage').onchange=()=>{if(!busy)showNotesPage(Number($('notesPage').value))}
 function filterNotes(result){
  if(!vaultData)return
  const query=vaultQuery.value.trim().toLowerCase().replaceAll('/','\\')
  const ids=result?.matches?new Set(result.matches):null
  const found=vaultData.rows.filter(r=>ids?ids.has(r.id):r.name.toLowerCase().includes(query))
- vaultResults.replaceChildren(new Option('未选目标 · 手动选文件',''),...found.slice(0,80).map(r=>new Option(r.name,r.id)))
- $('vaultStatus').textContent=vaultData.label+' · '+found.length+' 篇'+(found.length>80?'，显示前 80 篇':'')+(vaultData.partial?' · 目录未扫全':'')
+ noteRows=found
+ const pages=Math.ceil(found.length/pageSize)
+ $('notePages').hidden=pages<=1
+ $('notesPage').replaceChildren(...Array.from({length:pages},(_,i)=>new Option((i+1)+' / '+pages,String(i))))
+ showNotesPage(0)
+ $('vaultStatus').textContent=vaultData.label+' · '+found.length+' 篇'+(pages>1?'，共 '+pages+' 页':'')+(vaultData.partial?' · 目录未扫全':'')
  if(ids)$('vaultStatus').textContent+=' · 正文命中'+(result.skipped?' · 跳过 '+result.skipped+' 篇':'')
- vaultResults.onchange()
 }
 vaultResults.onchange=()=>{$('openNote').disabled=!vaultResults.value;saveNote.textContent=vaultResults.value?'核对并追加…':'选择笔记…'}
 vaultQuery.oninput=()=>filterNotes()
@@ -400,6 +421,7 @@ $('openNote').onclick=async()=>{
  finally{setNoteBusy(false)}
 }
 function setNoteBusy(value){
+ noteNavigation(value)
  $('openNote').disabled=value||!vaultResults.value
  $('buildIndex').disabled=value&&!indexingNotes
  $('clearIndex').disabled=value
