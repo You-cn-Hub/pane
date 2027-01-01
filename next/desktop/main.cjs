@@ -1,6 +1,16 @@
 const {app,BrowserWindow,ipcMain,dialog,screen,Tray,Menu,nativeImage,globalShortcut,shell}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs')
+const temporary=require('./temp.cjs')
+const selfTest=process.argv.includes('--pane-self-test')
+if(selfTest&&temporary.supervise(__filename,true)){
+ app.exit(process.exitCode||0)
+ return
+}
+if(!selfTest){
+ setImmediate(()=>temporary.collect())
+ app.once('will-quit',()=>temporary.collect())
+}
 const position=require('./position.cjs')
 const bridge=require('./bridge.cjs')
 const launcher=require("./launcher.cjs")
@@ -496,8 +506,8 @@ async function handle(event,msg,notify=()=>{},child){
  if(state.pins)pins=state.pins.filter(p=>!state.disabled.includes(p))
  return state
 }
-if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))||process.argv.includes('--pane-self-test')){
- const data=process.argv.includes('--pane-self-test')?fs.mkdtempSync(path.join(require('os').tmpdir(),'pane-test-')):path.join(path.dirname(process.execPath),'PaneData')
+if(app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'portable.flag'))||selfTest){
+ const data=process.argv.includes('--pane-self-test')?path.join(require('node:os').tmpdir(),'profile'):path.join(path.dirname(process.execPath),'PaneData')
  try{
    fs.mkdirSync(data,{recursive:true})
    fs.accessSync(data,fs.constants.W_OK)
@@ -849,16 +859,19 @@ else{
        if(job.signal.aborted)return
        watcher.record(p.tag,consent.response)
        if(consent.response!==1)return
-       const dir=await release.stage(p,path.dirname(base),job.signal)
-       if(job.signal.aborted)return
-       const result=await ask({message:'新版自检通过，退出并切换？',detail:dir+'\n请先保存草稿。退出后复制 PaneData，启动新版并另建版本快捷方式。旧快捷方式和原数据保留，回退时退出新版再打开旧版。',buttons:['仅暂存','复制配置并切换'],cancelId:0,defaultId:0})
-       if(result.response&&!job.signal.aborted&&!core.busy()){
-         await release.activate(dir,home)
-         restart=true
-       }else if(!job.signal.aborted)shell.showItemInFolder(path.join(dir,'Pane-Next.exe'))
+       const result=await release.stage(p,path.dirname(base),job.signal,async()=>{
+         const answer=await ask({message:'新版自检通过，如何处理？',detail:'切换会在退出后复制 PaneData。请先保存草稿。旧快捷方式和原数据保留。取消将清理本次下载。',buttons:['取消','仅保留新版','复制配置并切换'],cancelId:0,defaultId:0})
+         return ['cancel','keep','activate'][answer.response]
+       })
+       if(result.dir){
+         if(result.choice==='activate'&&!job.signal.aborted&&!core.busy()){
+           await release.activate(result.dir,home)
+           restart=true
+         }else shell.showItemInFolder(path.join(result.dir,'Pane-Next.exe'))
+       }
      }catch(e){
        await ask({type:'warning',message:job.signal.aborted?'更新已取消，原版保留':'更新未完成，原版保留',
-         detail:job.signal.aborted?'没有切换版本，可能保留部分下载。':/^[一-鿿]|^GitHub/.test(e.message)?e.message:'请检查网络连接、磁盘空间和目录权限，稍后重试。'})
+         detail:job.signal.aborted?'没有切换版本。已结束本次更新。':/^[一-鿿]|^GitHub/.test(e.message)?e.message:'请检查网络连接、磁盘空间和目录权限，稍后重试。'})
      }finally{
        updateJob=null;picking=false;trayMenu()
        if(restart)app.quit()

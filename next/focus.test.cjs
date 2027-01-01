@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const {activate}=require('./desktop/focus.cjs')
 const assert=require('node:assert/strict')
 ;(async()=>{

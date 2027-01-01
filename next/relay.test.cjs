@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict'),http=require('node:http'),{once}=require('node:events')
 const {relay}=require('./desktop/relay.cjs')
 const messages=[],errors=[],endpoints={},servers=[],events=[]

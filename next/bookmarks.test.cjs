@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const {DatabaseSync}=require('node:sqlite'),assert=require('node:assert/strict')
 const db=new DatabaseSync(':memory:')
 const {library,webAddress}=require('./desktop/bookmarks.cjs')

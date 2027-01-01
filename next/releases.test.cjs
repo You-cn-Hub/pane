@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict')
 const {catalog,stage,download}=require('./desktop/releases.cjs')
 const repo='https://github.com/You-cn-Hub/pane',name='Pane-Next-P2.100-win-x64.zip'

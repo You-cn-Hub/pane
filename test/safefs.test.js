@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('../next/desktop/temp.cjs').supervise(__filename))return
 /**
  * safefs.js 单元测试 —— 验证原子写入、备份滚动、损坏文件保留。
  * 用系统临时目录，不碰真实数据。

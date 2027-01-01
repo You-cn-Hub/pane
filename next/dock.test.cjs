@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
 const dir='./desktop/'
 const html=fs.readFileSync(dir+'index.html','utf8')

@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const {session,address}=require('./desktop/a2a.cjs')
 const assert=require('node:assert/strict'),http=require('node:http'),{once}=require('node:events')
 const invalid=['http://localhost:1234','https://127.0.0.1:1234','http://127.0.0.1:80',

@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 // Chromium settings entry with the real control-action handler and a simulated native picker.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
 const {chromium}=require('playwright-core')

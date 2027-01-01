@@ -81,23 +81,41 @@ async function command(name){
  const script=await fs.readFile(path.join(__dirname,name+'.ps1'),'utf8')
  return ['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')]
 }
-async function stage(p,parent,signal){
- if(!p?.newer||!p.asset||process.platform!=='win32'||process.arch!=='x64')throw Error('缺少可验证的 Windows x64 新版')
+async function stage(p,parent,signal,choose=async()=>'cancel'){
+ if(!p?.newer||!p.asset||process.platform!=='win32'||process.arch!=='x64'||!/^P2[.]\d{1,5}$/.test(p.label))throw Error('缺少可验证的 Windows x64 新版')
  if(!/^[a-z]:\\/i.test(parent)||(await fs.realpath(parent)).toLowerCase()!==parent.toLowerCase())throw Error('请从本机实际目录运行便携版')
- const work=await fs.mkdtemp(path.join(parent,'_Pane-'+p.label+'-'))
- const file=path.join(work,'release.zip'),dir=path.join(work,p.label)
- await download(p,file,signal)
- try{
-   await run(ps,await command('unpack'),{signal,timeout:120000,windowsHide:true,env:{...process.env,PANE_ARCHIVE:file,PANE_STAGE:dir,PANE_HASH:p.asset.hash}})
-   const pkg=JSON.parse(await fs.readFile(path.join(dir,'resources/app/package.json'),'utf8'))
-   if(pkg.version!==p.version||pkg.name!=='pane-next'||pkg.main!=='desktop/main.cjs')throw Error()
-   await fs.access(path.join(dir,'resources/portable.flag'))
- }catch{throw Error('解包失败，目录、版本或完整性检查未通过')}
- try{
-   await run(path.join(dir,'Pane-Next.exe'),['--pane-self-test'],{cwd:dir,signal,timeout:75000,windowsHide:true})
-   if((await fs.readdir(dir)).some(n=>n.toLowerCase()==='panedata'))throw Error()
- }catch{throw Error('新版启动自检失败，继续使用原版')}
- return dir
+ const temp=require('./temp.cjs')
+ return temp.using('stage',async work=>{
+   const file=path.join(work.dir,'release.zip'),dir=path.join(work.dir,p.label)
+   work.phase='download'
+   try{await download(p,file,signal)}catch(e){if(e.message?.includes('SHA-256'))work.phase='digest';throw e}
+   work.phase='extract'
+   signal.throwIfAborted()
+   try{
+     await run(ps,await command('unpack'),{timeout:120000,windowsHide:true,env:{...work.env,PANE_ARCHIVE:file,PANE_STAGE:dir,PANE_HASH:p.asset.hash}})
+     const pkg=JSON.parse(await fs.readFile(path.join(dir,'resources/app/package.json'),'utf8'))
+     if(pkg.version!==p.version||pkg.name!=='pane-next'||pkg.main!=='desktop/main.cjs')throw Error()
+     await fs.access(path.join(dir,'resources/portable.flag'))
+   }catch{throw Error('解包失败，目录、版本或完整性检查未通过')}
+   signal.throwIfAborted()
+   try{
+     work.phase='self-test'
+     // Old releases create profiles under TEMP. Keep even those under this lease.
+     await run(path.join(dir,'Pane-Next.exe'),['--pane-self-test'],{cwd:dir,timeout:75000,windowsHide:true,
+       env:{...work.env,LOCALAPPDATA:work.dir,APPDATA:work.dir,PANE_TEST_LOCALAPPDATA:work.dir}})
+     if((await fs.readdir(dir)).some(n=>n.toLowerCase()==='panedata'))throw Error()
+   }catch{throw Error('新版启动自检失败，继续使用原版')}
+   signal.throwIfAborted()
+   work.phase='activation'
+   const choice=await choose()
+   signal.throwIfAborted()
+   if(!['keep','activate'].includes(choice))return {verified:true,choice:'cancel'}
+   // Publish only on explicit approval. Recheck the archive before extracting on the target volume.
+   const target=path.join(parent,'Pane-'+p.label+'-'+require('node:crypto').randomUUID())
+   if(path.resolve(target).toLowerCase().startsWith(temp.root.toLowerCase()+path.sep))throw Error('不可激活临时目录中的程序')
+   await run(ps,await command('unpack'),{windowsHide:true,env:{...work.env,PANE_ARCHIVE:file,PANE_STAGE:target,PANE_HASH:p.asset.hash}})
+   return {verified:true,choice,dir:target}
+ })
 }
 async function activate(dir,home){
  const args=await command('activate')

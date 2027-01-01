@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const home=fs.realpathSync.native(fs.mkdtempSync(path.join(require('os').tmpdir(),'pane-')))
 const app='./desktop/'

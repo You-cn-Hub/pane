@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 // Optional browser test using an isolated storage origin and no Electron services.
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')

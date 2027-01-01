@@ -4,6 +4,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root=$env:PANE_STAGE
 if(Test-Path -LiteralPath $root){throw 'exists'}
 [void](New-Item -ItemType Directory -Path $root)
+try{
 $stream=[IO.File]::OpenRead($env:PANE_ARCHIVE)
 try{
  $sha=[Security.Cryptography.SHA256]::Create()
@@ -25,4 +26,17 @@ try{
    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$false)
  }
-}finally{if($archive){$archive.Dispose()};$stream.Dispose()}
+}finally{if($archive){$archive.Dispose()};if($stream){$stream.Dispose()}}
+}catch{
+ # The directory was exclusively created above. Never traverse a redirect on rollback.
+ function Test-ExtractTree([IO.DirectoryInfo]$d){
+  if($d.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "redirect"}
+  foreach($f in $d.EnumerateFileSystemInfos()){
+   if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "redirect"}
+   if($f -is [IO.DirectoryInfo]){Test-ExtractTree $f}
+  }
+ }
+ Test-ExtractTree ([IO.DirectoryInfo]::new($root))
+ [IO.Directory]::Delete($root,$true)
+ throw
+}

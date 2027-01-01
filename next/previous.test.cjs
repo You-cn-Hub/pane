@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const assert=require('node:assert/strict'),previous=require('./desktop/previous.cjs')
 ;(async()=>{

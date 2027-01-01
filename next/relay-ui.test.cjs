@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 // Optional Chromium integration test. Electron IPC is replaced by a bridge to the real relay.
 const assert=require('node:assert/strict')
 

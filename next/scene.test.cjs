@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const scene=require('./desktop/scene.cjs'),assert=require('node:assert/strict')
 function testSceneDraft(){
  const source=require('fs').readFileSync('desktop/renderer.js','utf8')

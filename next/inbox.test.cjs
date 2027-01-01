@@ -1,4 +1,5 @@
 'use strict'
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {create,mail,account}=require('./desktop/inbox.cjs')
 const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pane-inbox-test-'))

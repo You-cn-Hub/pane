@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const {shape,backdrop}=require('./desktop/glass.cjs')
 const assert=require('node:assert/strict')
 const rect={width:368,height:696}

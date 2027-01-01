@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 // Exercise the real Dock picker and Pane shelf with an isolated Electron bridge.
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')

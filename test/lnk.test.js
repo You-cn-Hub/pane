@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('../next/desktop/temp.cjs').supervise(__filename))return
 /**
  * lnk.js 单元测试 —— .lnk 解析必须准确，否则添加的条目指向错误程序。
  */

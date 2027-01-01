@@ -1,4 +1,5 @@
 'use strict'
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict')
 const {create}=require('./desktop/services.cjs')
 async function test(){

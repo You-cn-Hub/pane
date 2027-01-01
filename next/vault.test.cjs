@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const vault=require('./desktop/vault.cjs')()
 ;(async()=>{
@@ -11,7 +12,7 @@ const vault=require('./desktop/vault.cjs')()
  fs.symlinkSync(root,path.join(root,'loop'),'junction')
  await assert.rejects(vault.refresh())
  await new Promise(resolve=>setTimeout(resolve,150))
- const data=await vault.scan(root)
+ const data=await vault.scan(root).finally(()=>fs.unlinkSync(path.join(root,'loop')))
  assert.equal(data.rows.length,2)
  assert.equal(data.partial,false)
  const hit=await vault.search('PRIVATE BODY')

@@ -1,6 +1,7 @@
+if(require.main===module&&require('../next/desktop/temp.cjs').supervise(__filename))return
 /**
  * win32 最小化 / 还原的集成测试。
- * 用记事本做真实窗口验证 —— 这是唯一能证明「最小化真的生效」的方式。
+ * Only control the unique WinForms fixture spawned by this test.
  */
 const assert = require("node:assert");
 const { spawn } = require("child_process");
@@ -19,23 +20,28 @@ async function test(name, fn) {
 
   console.log("最小化 / 还原完整循环");
 
-  const proc = spawn("notepad.exe", [], { detached: true, stdio: "ignore" });
-  proc.unref();
+  const path=require("node:path"),fs=require("node:fs")
+  const name="WindowTest"+require("node:crypto").randomUUID().replaceAll("-","")+".exe"
+  const home=require("node:os").tmpdir(),exe=path.join(home,name),source=path.join(home,"window.cs")
+  fs.writeFileSync(source,'using System.Windows.Forms; class Fixture { [System.STAThread] static void Main(){Application.Run(new Form{Text="Pane integration test"});}}')
+  require("node:child_process").execFileSync(path.join(process.env.WINDIR,"Microsoft.NET/Framework64/v4.0.30319/csc.exe"),["/nologo","/target:winexe","/out:"+exe,source],{windowsHide:true})
+  const proc=spawn(exe,[],{windowsHide:false,stdio:"ignore"})
+  try{
   await sleep(2500);
 
   const findMain = () => {
-    const all = w.listWindows(true).filter((x) => /notepad/i.test(x.exe || ""));
-    return all.find((x) => x.title) || all[0];
+    const all = w.listWindows(true).filter((x) => x.pid===proc.pid);
+    return all.find((x) => x.title==="Pane integration test");
   };
 
-  await test("记事本已启动且有窗口", async () => {
+  await test("测试窗口已启动且有窗口", async () => {
     const m = findMain();
-    assert.ok(m, "找不到记事本窗口");
+    assert.ok(m, "找不到测试窗口");
     assert.strictEqual(w.isOpen(m.hWnd), true);
   });
 
   await test("第一次 toggle 返回 minimize", async () => {
-    const r = await wm.run(["toggle", "--hidden", "--process", "notepad.exe"]);
+    const r = await wm.run(["toggle", "--hidden", "--process", name]);
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.action, "minimize");
   });
@@ -52,7 +58,7 @@ async function test(name, fn) {
   });
 
   await test("第二次 toggle 返回 front（还原）", async () => {
-    const r = await wm.run(["toggle", "--hidden", "--process", "notepad.exe"]);
+    const r = await wm.run(["toggle", "--hidden", "--process", name]);
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.action, "front");
   });
@@ -69,12 +75,17 @@ async function test(name, fn) {
   });
 
   await test("第三次 toggle 又是 minimize（可循环）", async () => {
-    const r = await wm.run(["toggle", "--hidden", "--process", "notepad.exe"]);
+    const r = await wm.run(["toggle", "--hidden", "--process", name]);
     assert.strictEqual(r.action, "minimize");
   });
 
-  // 清理
-  await wm.run(["kill", "--process", "notepad.exe"]);
+  }finally{
+    if(proc.exitCode===null&&proc.signalCode===null){
+      const done=require('node:events').once(proc,'exit')
+      proc.kill()
+      await done
+    }
+  }
 
   console.log("\n结果: " + pass + " 通过 / " + fail + " 失败");
   process.exit(fail > 0 ? 1 : 0);

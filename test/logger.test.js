@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('../next/desktop/temp.cjs').supervise(__filename))return
 /**
  * logger.js 单元测试 —— 验证分级落盘、按天分文件、过期清理。
  */

@@ -1,3 +1,4 @@
+if(!process.versions.electron&&require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
 const side=require('./desktop/sidebar.cjs'),position=require('./desktop/position.cjs')
 const a={id:1,scaleFactor:1,workArea:{x:0,y:38,width:1920,height:1042}}
