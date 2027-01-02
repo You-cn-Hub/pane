@@ -198,6 +198,10 @@
    const opening=!box.open
    sources=pageOpen;notice=''
    if(opening){
+     // The previous dialog close event may still be queued.
+     form.reset()
+     query.value=''
+     filter='all'
      query.autofocus=!sources&&floatKey!=='inbox'
      box.show()
      if(floatKey==='inbox'&&document.activeElement===$('syncInbox'))$('syncInbox').blur()

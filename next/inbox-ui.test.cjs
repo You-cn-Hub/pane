@@ -26,10 +26,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      window.$=id=>document.getElementById(id)
      window.element=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls})
      window.api={layout(){},inboxChanged(){},inbox:window.operate}
-     window.floatKey='inbox'
+     window.floatKey=''
      window.isDock=false
    })
    await page.addScriptTag({path:cwd+'/desktop/inbox.js'})
+   await page.evaluate(()=>$('openInbox').click())
    const card=page.locator('#feedRows button')
    await card.click()
    await page.waitForFunction(()=>$('inboxHealth').textContent==='打开失败')
@@ -51,6 +52,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await card.click()
    await page.waitForFunction(()=>document.querySelector('#feedRows button:not(.unread)'))
    console.log('PASS Chromium inbox launch failure, hidden stale card and restored successful handoff')
+   await page.evaluate(()=>{
+     $('inboxSources').click()
+     $('mailPass').value='synthetic'
+     $('inbox').close()
+     $('openInbox').click()
+   })
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+   assert.equal(await page.inputValue('#mailPass'),'')
+   assert(await page.evaluate(()=>$('inbox').open))
+   console.log('PASS Chromium immediate reopen clears previous authorization draft')
  }finally{await browser.close()}
  }finally{process.chdir(cwd)}
 })()
