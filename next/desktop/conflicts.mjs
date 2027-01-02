@@ -3,7 +3,7 @@ import {lstatSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 const key=name=>process.platform==='win32'?name.toLowerCase():name
 export function plan(shelf,target,ids){
- const rows=new Map(shelf.list().map(r=>[r.id,r]))
+ const rows=new Map(shelf.list(ids).map(r=>[r.id,r]))
  const seen=new Map(),conflicts=[],snapshot=[]
  for(const id of new Set(ids)){
    const row=rows.get(id)

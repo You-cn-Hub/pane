@@ -136,8 +136,18 @@ export class Shelf {
   dismissInterrupted(id){
     return this.db.prepare("DELETE FROM items WHERE id=? AND state='sending'").run(id).changes
   }
-  list(){
-    return this.db.prepare('SELECT * FROM items ORDER BY id').all().map(row=>{
+  list(ids){
+    let rows
+    if(ids===undefined)rows=this.db.prepare('SELECT * FROM items ORDER BY id').all()
+    else{
+      const lookup=this.db.prepare('SELECT * FROM items WHERE id=?')
+      rows=[]
+      for(const id of new Set(ids)){
+        const item=lookup.get(id)
+        if(item)rows.push(item)
+      }
+    }
+    return rows.map(row=>{
       let availability='可用'
       try {if(inspect(row.path).stamp!==row.stamp) availability='已变化'}
       catch {availability='不可用'}

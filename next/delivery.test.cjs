@@ -44,6 +44,17 @@ require('./desktop/temp.cjs').using('suite',async({dir})=>{
      const out=folder('race-target')
      shelf.pin(out)
      const a=shelf.add(original),b=shelf.add(put(src,'B.txt','B'))
+     const {plan}=await import('./desktop/conflicts.mjs')
+     const sample=shelf.db.prepare('INSERT INTO items(path,stamp,bytes) VALUES(?,?,0)')
+     shelf.db.exec('BEGIN')
+     for(let i=0;i<1000;i++)sample.run(path.join(src,'missing-'+i),'unavailable')
+     shelf.db.exec('COMMIT')
+     let checked=0
+     const scoped={list:ids=>{const rows=shelf.list(ids);checked+=rows.length;return rows}}
+     plan(scoped,out,[b,a,b])
+     assert.equal(checked,2)
+     assert.deepEqual(shelf.list([b,a,b]).map(r=>r.id),[b,a])
+     console.log('PASS preflight checks only 2 distinct selected rows out of 1002')
      put(out,'A.txt','old')
      let n=0
      const copied=shelf.send(out,[a,b],undefined,new Set([a]),()=>{
