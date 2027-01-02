@@ -57,7 +57,10 @@ for(let i=0;i<18;i++){
  if(!i)run('star',run().rows[0].id)
 }
 assert.equal(run().rows.filter(r=>r.kind==='image').length,16)
-assert.equal(run().rows[0].text,'iVBORw0KGgo0')
+assert(!JSON.stringify(run().rows).includes('iVBOR'))
+assert.equal(run('previewImage',run().rows[0].id).text,'iVBORw0KGgo0')
+assert.throws(()=>run('previewImage',files.id))
+console.log('PASS SQLite image list omits all payloads, explicit read binds kind and ID')
 assert.equal(run('clear').rows.length,1)
 run('erase');run('off');h.close()
 console.log('PASS path-only references, image retention cap and favorite protection')

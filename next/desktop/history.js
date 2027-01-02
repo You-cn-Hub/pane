@@ -5,7 +5,18 @@
  const box=el('Box'),api=window.pane
  let dirty=false,rows=[],status='off',revision=0
  const hint=msg=>{el('Hint').textContent=msg}
+ const visible=new IntersectionObserver(entries=>{
+   for(const {target:img,isIntersecting} of entries){
+     if(!isIntersecting||!box.open||!img.isConnected)continue
+     visible.unobserve(img)
+     const id=Number(img.dataset.clip)
+     api.history('previewImage',id).then(result=>{
+       if(box.open&&img.isConnected&&result.id===id)img.src='data:image/png;base64,'+result.text
+     }).catch(()=>{if(img.isConnected)img.alt='图片暂不可用'})
+   }
+ },{root:box})
  function draw(){
+   visible.disconnect()
    const query=el('Query').value.trim().toLowerCase()
    const area=el('Rows')
    area.replaceChildren()
@@ -32,8 +43,8 @@
      else if(r.kind==='image'){
        const img=document.createElement('img')
        img.alt='剪贴板图片'
-       img.loading='lazy'
-       img.src='data:image/png;base64,'+r.text
+       img.dataset.clip=r.id
+       visible.observe(img)
        text.append(img)
      }else text.textContent=r.text
      card.append(text,line)
@@ -101,7 +112,7 @@
  el('Off').onclick=()=>run('off')
  el('Clear').onclick=()=>{if(confirm('清空所有未收藏记录？'))run('clear')}
  el('Erase').onclick=()=>{if(confirm('清空包括收藏在内的所有历史？无法撤销。'))run('erase')}
- box.onclose=()=>{revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
+ box.onclose=()=>{visible.disconnect();revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
  api.historyChanged(()=>{if(box.open)run()})
  setInterval(()=>{if(box.open)run()},60000)
 })()

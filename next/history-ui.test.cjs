@@ -103,6 +103,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      assert.equal(actions.at(-1),'list')
      await page.fill('#clipQuery','')
      console.log('PASS failed refresh purges private preview and recovers by read only')
+     const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+     receive('\0image:'+png)
+     for(let i=0;i<30;i++)receive('排在图片前 '+i)
+     await page.evaluate(()=>window.redraw())
+     const img=rows.locator('img')
+     assert.equal(await img.count(),1)
+     assert(!actions.includes('previewImage'))
+     await page.fill('#clipQuery','图片')
+     await img.scrollIntoViewIfNeeded()
+     await page.waitForFunction(()=>document.querySelector('#clipRows img')?.naturalWidth===1)
+     assert.equal(actions.filter(a=>a==='previewImage').length,1)
+     console.log('PASS Chromium offscreen image skipped, visible image fetched and rendered')
      assert.deepEqual(errors,[])
    }finally{history.close()}
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}

@@ -141,6 +141,14 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
      }
    }
    prune()
+   if(op==='previewImage'){
+     if(!Number.isSafeInteger(id))throw Error('invalid id')
+     const image=db?.prepare("SELECT data FROM clips WHERE kind='image' AND id=?").get(id)
+     if(!image)throw Error('expired')
+     const text=reveal(image)
+     if(!decode('\0image:'+text))throw Error('invalid image')
+     return {id,text}
+   }
    if(op==='clear')db?.exec('DELETE FROM clips WHERE star=0')
    else if(op==='erase')db?.exec('DELETE FROM clips')
    else if(['star','dropExpired','delete','copy'].includes(op)){
@@ -161,8 +169,9 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
        prune(cutoff)
      }
    }
-   const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>{
+   const rows=db?db.prepare("SELECT id,kind,star,t,CASE WHEN kind!='image' THEN data END AS data FROM clips ORDER BY star DESC,id DESC").all().map(r=>{
      const meta={id:r.id,kind:r.kind,star:!!r.star,t:r.t}
+     if(r.kind==='image')return meta
      try{return {...meta,text:reveal(r)}}
      catch{return {...meta,text:'',unreadable:true}}
    }):[]
