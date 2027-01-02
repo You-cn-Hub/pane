@@ -130,6 +130,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      await page.fill('#clipQuery','')
      assert.equal(await articles.count(),40)
      console.log('PASS Chromium initial 40 cards, load more and search beyond rendered items')
+     for(let i=0;i<15;i++)receive('\0image:iVBORw0KGgo'+i)
+     const selected=history.run('list').rows
+     for(const item of selected.slice(0,100))history.run('star',item.id)
+     for(const item of selected.slice(100).filter(r=>r.kind==='image')){
+       history.run('star',selected[99].id)
+       history.run('star',item.id)
+     }
+     let encrypted=0
+     const encode=options.storage.encryptString
+     options.storage.encryptString=s=>{encrypted++;return encode(s)}
+     receive('\0image:iVBORw0KGgoNEW')
+     assert.equal(encrypted,0)
+     await page.evaluate(()=>window.redraw())
+     const capacity=page.locator('#clipCapacity')
+     assert.match(await capacity.textContent(),/16 张.*100 条/)
+     await rows.getByText('取消收藏',{exact:true}).first().click()
+     await capacity.waitFor({state:'hidden'})
+     receive('\0image:iVBORw0KGgoNEW')
+     assert.equal(encrypted,1)
+     console.log('PASS protected image capacity avoids encryption and resumes after freeing a slot')
      assert.deepEqual(errors,[])
    }finally{history.close()}
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}

@@ -19,6 +19,12 @@
  },{root:box})
  function draw(){
    visible.disconnect()
+   const stars=rows.filter(r=>r.star)
+   const notices=[]
+   if(stars.filter(r=>r.kind==='image').length>=16)notices.push('16 张图片均已收藏，新图片不会记录。取消一张图片收藏可腾出位置。')
+   if(stars.length>=100)notices.push('收藏已满 100 条，请先取消部分收藏。')
+   el('Capacity').hidden=!notices.length
+   el('Capacity').textContent=notices.join(' ')
    const query=el('Query').value.trim().toLowerCase()
    const area=el('Rows')
    area.replaceChildren()
@@ -40,6 +46,7 @@
        line.append(button)
      }
      action(r.star?'取消收藏':'收藏','star')
+     if(!r.star&&stars.length>=100)line.lastElementChild.disabled=true
      if(!r.unreadable)action(r.kind==='files'?'复制路径':'复制','copy')
      action('删除','delete')
      const text=document.createElement('div')
@@ -124,7 +131,7 @@
  el('Off').onclick=()=>run('off')
  el('Clear').onclick=()=>{if(confirm('清空所有未收藏记录？'))run('clear')}
  el('Erase').onclick=()=>{if(confirm('清空包括收藏在内的所有历史？无法撤销。'))run('erase')}
- box.onclose=()=>{limit=batch;el('More').hidden=true;visible.disconnect();revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
+ box.onclose=()=>{el('Capacity').hidden=true;el('Capacity').textContent='';limit=batch;el('More').hidden=true;visible.disconnect();revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
  api.historyChanged(()=>{if(box.open)run()})
  setInterval(()=>{if(box.open)run()},60000)
 })()

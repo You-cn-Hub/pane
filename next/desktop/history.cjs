@@ -86,6 +86,8 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
        try{if(reveal(row)===text)return}
        catch{if(!storage.isEncryptionAvailable())throw Error('storage unavailable')}
      }
+     // Skip large image encryption when every image slot is protected.
+     if(kind==='image'&&db.prepare("SELECT count(*) AS n FROM clips WHERE kind='image' AND star=1").get().n>=16)return
      const encrypted=storage.encryptString(text)
      db.exec('BEGIN IMMEDIATE')
      try{
