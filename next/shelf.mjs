@@ -188,7 +188,9 @@ export class Shelf {
     const claim=this.db.prepare("UPDATE items SET state='sending', batch=?, attempts=attempts+1, reason='',output='',outputStamp=NULL,partName=NULL WHERE id=? AND state IN ('ready','failed') RETURNING *")
     const selected=new Set(ids),reserved=new Set()
     const filenameKey=name=>process.platform==='win32'?name.toLowerCase():name
-    if(selected.size>1&&!skipExisting){
+    // Interactive keep-both consent applies only to the IDs in the prompt.
+    const approved=skipExisting instanceof Set?skipExisting:null
+    if(selected.size>1&&(!skipExisting||approved?.size)){
       // A numbered fallback must not take another selected file's original name.
       const lookup=this.db.prepare("SELECT path FROM items WHERE id=? AND state IN ('ready','failed')")
       for(const id of selected){
@@ -237,7 +239,7 @@ export class Shelf {
           try {fs.linkSync(tmp,out);published=true;break}
           catch(e){
             if(e.code!=='EEXIST')throw e
-            if(skipExisting)throw Error('目标出现同名文件，已停止该项')
+            if(approved?!approved.has(id):skipExisting)throw Error('目标出现同名文件，已停止该项')
           }
         }
         if(!published) throw Error('重名过多')

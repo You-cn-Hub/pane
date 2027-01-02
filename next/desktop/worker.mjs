@@ -152,7 +152,8 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       const skip=new Set(choice==='skip'?p.conflicts.map(c=>c.id):[])
       for(const id of skip)forget.run(id)
       skipped=skip.size
-      results=copy(p.target,p.ids.filter(i=>!skip.has(i)),choice==='skip')
+      const approved=new Set(p.conflicts.filter(c=>!skip.has(c.id)).map(c=>c.id))
+      results=copy(p.target,p.ids.filter(i=>!skip.has(i)),approved)
       break
     }
     case 'drop':
