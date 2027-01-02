@@ -83,6 +83,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      await first.waitFor({state:'detached'})
      assert.equal(history.run('list').rows.length,0)
      console.log('PASS Chromium expired favorite preserved on dismissal, removed on confirmation')
+     receive('失败前的内容')
+     await page.evaluate(()=>window.redraw())
+     assert.match(await rows.textContent(),/失败前的内容/)
+     await page.evaluate(async()=>{
+       const live=window.pane.history
+       window.pane.history=()=>Promise.reject(Error('private'))
+       await window.redraw()
+       window.pane.history=live
+     })
+     assert.equal(await rows.textContent(),'')
+     assert(await page.isDisabled('#clipToggle'))
+     assert(await page.isVisible('#clipOff'))
+     await page.fill('#clipQuery','失败')
+     assert(!/失败前/.test(await rows.textContent()))
+     await page.click('#clipRetry')
+     await waitStatus('记录中')
+     assert.match(await rows.textContent(),/失败前的内容/)
+     assert.equal(actions.at(-1),'list')
+     await page.fill('#clipQuery','')
+     console.log('PASS failed refresh purges private preview and recovers by read only')
      assert.deepEqual(errors,[])
    }finally{history.close()}
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}

@@ -311,7 +311,7 @@
 <div class="line"><strong id="clipTitle">剪贴板历史</strong><button id="clipClose">完成</button></div>
 <p>仅记录开启后新复制的文字、网址、文件路径和小图。本机加密保存 7 天，最近 200 条，收藏长期保留。文件只记路径。图片最多 16 张，单张 512 KB。</p>
 <p>跳过已识别的密码管理器及禁止记录的内容。浏览器内的密码可能无法识别，复制敏感信息前请暂停。</p>
-<div class="line"><span id="clipStatus"></span><button id="clipToggle">开启</button><button id="clipOff">关闭记录</button></div>
+<div class="line"><span id="clipStatus"></span><button id="clipRetry" hidden>重新读取</button><button id="clipToggle">开启</button><button id="clipOff">关闭记录</button></div>
 <details id="clipPolicy"><summary>排除应用</summary>
 <p>填写任务管理器「详细信息」里的进程名，每行一个，最多 32 个。保存后对新复制生效。内置保护始终有效。</p>
 <textarea id="clipExclude" maxlength="2048" rows="3" spellcheck="false" placeholder="chrome.exe&#10;msedge.exe" aria-label="排除的进程名"></textarea>

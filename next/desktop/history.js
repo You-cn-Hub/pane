@@ -54,16 +54,31 @@
        return
      }
      if(!dirty)el('Exclude').value=data.excluded.map(n=>n+'.exe').join('\n')
+     el('Retry').hidden=true
+     el('Toggle').disabled=false
      rows=data.rows;status=data.status
      el('Status').textContent={on:'记录中',starting:'正在启动',off:'已关闭',paused:'已暂停',error:'记录失败'}[status]
      el('Toggle').textContent={on:'暂停',starting:'暂停',off:'开启',paused:'继续',error:'重试'}[status]
      el('Off').hidden=status==='off'
      hint(op==='copy'?'已复制':status==='error'?'请检查本地存储或监听程序':'')
      draw()
-   }catch{if(key===revision)hint('操作失败，请检查本机加密存储或收藏上限（100 条）')}
+   }catch{
+     if(key!==revision||!box.open)return
+     rows=[]
+     draw()
+     el('Rows').replaceChildren()
+     el('Status').textContent='记录状态未知'
+     el('Toggle').disabled=true
+     el('Off').hidden=el('Retry').hidden=false
+     hint('操作失败，已隐藏旧内容。请重新读取或关闭记录。')
+   }
  }
+ el('Retry').onclick=()=>run()
  el('Open').onclick=()=>{
    document.getElementById('moreActions').hidePopover()
+   el('Status').textContent='正在读取'
+   el('Toggle').disabled=true
+   el('Retry').hidden=true
    box.showModal()
    run()
  }
