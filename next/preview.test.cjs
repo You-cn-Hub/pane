@@ -20,6 +20,13 @@ require('./desktop/temp.cjs').using('suite',async work=>{
  write('resources/app/中文.txt')
  archive('pack')
  archive('verify')
+ const {files,comparePayloads,publishPair}=require('./installer.cjs')
+ const portable=files(root),installed={...portable}
+ installed[path.join('resources','installed.flag')]=installed[path.join('resources','portable.flag')]
+ delete installed[path.join('resources','portable.flag')]
+ comparePayloads(portable,installed)
+ assert.throws(()=>comparePayloads(portable,{...installed,'Pane-Next.exe':'changed'}))
+ assert.throws(()=>comparePayloads(portable,portable))
  const {pair,names}=require('./preview-pair.cjs')
  const dir=path.join(work.dir,'pair'),sha='a'.repeat(40)
  fs.mkdirSync(dir)
@@ -27,7 +34,11 @@ require('./desktop/temp.cjs').using('suite',async work=>{
  const msi=path.join(dir,names[1])
  assert.throws(()=>pair(dir,sha,true))
  fs.writeFileSync(msi,Buffer.from('d0cf11e0a1b11ae100','hex'))
- pair(dir,sha,true)
+ const destination=path.join(work.dir,'verified')
+ assert.equal(publishPair(dir,destination,sha).files.length,2)
+ assert.throws(()=>publishPair(dir,destination,sha))
+ assert.equal(pair(destination,sha).commit,sha)
+ console.log('PASS shared portable and installed payload, drift checks and exclusive handoff')
  const verify=commit=>execFileSync(process.execPath,['preview-pair.cjs',dir,commit],{stdio:'pipe',env:work.env})
  assert.equal(JSON.parse(verify(sha)).commit,sha)
  assert.throws(()=>verify('b'.repeat(40)))
