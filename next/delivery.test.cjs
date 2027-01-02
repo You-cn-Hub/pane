@@ -21,6 +21,23 @@ require('./desktop/temp.cjs').using('suite',async({dir})=>{
    assert.equal(fs.readdirSync(target).length,2)
    await assert.rejects(resolve(first,'keep'),/失效/)
    console.log('PASS stale conflict rejects replaced target and token replay without copying')
+   const second=put(src,'second.txt','new')
+   put(target,'second.txt','original')
+   const clean=put(src,'clean.txt','no conflict')
+   const mixed=[original,second,clean]
+   for(const choice of [[999999],[1,1],[]]){
+     const invalid=await drop(mixed)
+     await assert.rejects(resolve(invalid,choice),/无效/)
+   }
+   const chosen=await drop(mixed)
+   const answer=await resolve(chosen,[chosen.prompt.conflicts[1].id])
+   assert.equal(answer.skipped,1)
+   assert.equal(answer.results.length,2)
+   assert.equal(read(path.join(target,'second (2).txt')),'new')
+   assert.equal(read(path.join(target,'second.txt')),'original')
+   assert.equal(read(path.join(target,'clean.txt')),'no conflict')
+   assert(!fs.existsSync(path.join(target,'A (2).txt')))
+   console.log('PASS per-conflict selection, unchanged originals and non-conflicting delivery')
    const {Shelf}=await import('./shelf.mjs')
    const shelf=new Shelf(folder('race-db'))
    try{

@@ -143,13 +143,19 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       break
     case 'send':send(ids);break
     case 'resolve':{
-      if(!pending||pending.token!==token||!['keep','skip','cancel'].includes(choice))throw Error('操作已失效')
+      if(!pending||pending.token!==token)throw Error('操作已失效')
       const p=pending;pending=null
+      const selected=Array.isArray(choice)?new Set(choice):null
+      if(selected){
+        const allowed=new Set(p.conflicts.map(c=>c.id))
+        if(!selected.size||selected.size>=allowed.size||selected.size!==choice.length||choice.some(id=>!allowed.has(id)))
+          throw Error('重名选择无效')
+      }else if(!['keep','skip','cancel'].includes(choice))throw Error('操作已失效')
       if(choice==='cancel'){notice='已取消，文件仍在暂存架';break}
       const pin=shelf.pins().find(row=>row.path===p.target)
       if(!shelf.availablePin(pin)||plan(shelf,p.target,p.ids).snapshot!==p.snapshot)
         throw Error('源文件或目的地已变化，请重新选择并核对重名项')
-      const skip=new Set(choice==='skip'?p.conflicts.map(c=>c.id):[])
+      const skip=new Set(p.conflicts.filter(c=>selected?!selected.has(c.id):choice==='skip').map(c=>c.id))
       for(const id of skip)forget.run(id)
       skipped=skip.size
       const approved=new Set(p.conflicts.filter(c=>!skip.has(c.id)).map(c=>c.id))

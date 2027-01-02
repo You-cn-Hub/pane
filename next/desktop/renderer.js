@@ -1097,12 +1097,28 @@ function askConflict({conflicts,target}){
    const bytes=Number.isSafeInteger(f.bytes)?f.bytes.toLocaleString()+' 字节 · ':''
    return f.path+'\n'+bytes+new Date(f.time).toLocaleString()
  }
+ const keepIds=new Set(),mixed=$('mixedKeep')
+ mixed.hidden=true
  for(const c of conflicts){
    const origin=c.other.kind?'目标已有'+c.other.kind:'本批先选的文件'
-   $('pairs').append(element('div',origin+'\n'+description(c.other)+'\n\n选择跳过时将保留在暂存架\n'+description(c.current)))
+   const pair=element('div',origin+'\n'+description(c.other)+'\n\n选择跳过时将保留在暂存架\n'+description(c.current))
+   if(conflicts.length>1){
+     const label=element('label'),check=element('input')
+     check.type='checkbox'
+     check.onchange=()=>{
+       if(check.checked)keepIds.add(c.id)
+       else keepIds.delete(c.id)
+       mixed.hidden=!keepIds.size||keepIds.size===conflicts.length
+       mixed.textContent='保留勾选的 '+keepIds.size+' 项，跳过其余 '+(conflicts.length-keepIds.size)+' 项'
+     }
+     label.append(check,' 此项保留两份')
+     pair.append('\n',label)
+   }
+   $('pairs').append(pair)
  }
  return new Promise(resolve=>{
-   modal.onclose=()=>resolve(modal.returnValue||'cancel')
+   mixed.onclick=()=>modal.close('mixed')
+   modal.onclose=()=>resolve(modal.returnValue==='mixed'?[...keepIds]:modal.returnValue||'cancel')
    modal.returnValue=''
    for(const id of ['keep','skip','cancel'])$(id).onclick=()=>modal.close(id)
    modal.showModal()
