@@ -1,0 +1,44 @@
+if(require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+;(async()=>{
+ const cwd=process.cwd(),home=fs.realpathSync.native(require('node:os').tmpdir())
+ process.chdir(home)
+ let browser
+ try{
+   browser=await require('playwright-core').chromium.launch({executablePath:'/usr/bin/chromium',env:{...process.env,HOME:home,TMPDIR:'/proc/'+process.pid+'/cwd'}})
+   const context=await browser.newContext({viewport:{width:380,height:690}})
+   const errors=[]
+   await context.route('**/*',route=>{
+     const name=new URL(route.request().url()).pathname.slice(1)
+     if(/^(index\.html|quota\.js|[a-z-]+\.css)$/.test(name))return route.fulfill({path:path.join(cwd,'desktop',name)})
+     return route.fulfill({body:'',contentType:'text/javascript'})
+   })
+   const page=await context.newPage()
+   page.setDefaultTimeout(4000)
+   page.on('pageerror',e=>errors.push(e.message))
+   const actions=[]
+   const {snapshot}=require('./desktop/codex.cjs')
+   const primary={windowDurationMins:300,usedPercent:25,resetsAt:Math.floor(Date.now()/1000)+600}
+   let payload
+   await page.exposeFunction('queryQuota',action=>{
+     actions.push(action)
+     return action==='disconnect'?{status:'offline'}:{...snapshot(payload),connected:true}
+   })
+   await page.addInitScript(()=>{window.$=id=>document.getElementById(id);window.api={quota:window.queryQuota}})
+   await page.goto('https://pane.invalid/index.html')
+   await page.evaluate(()=>$('openQuota').click())
+   assert.deepEqual(actions,[])
+   async function load(fields,extra={}){
+     payload={rateLimits:{primary,...fields},...extra}
+     await page.evaluate(()=>$('quotaStart').onclick())
+   }
+   const line=id=>page.textContent('#'+id)
+   await load({credits:{hasCredits:true,unlimited:false,balance:'12.3400'}})
+   assert.match(await line('codexCredits'),/12\.3400/)
+   await load({})
+   assert.match(await line('codexCredits'),/未知/)
+   assert.equal(await page.evaluate(()=>localStorage.length),0)
+   console.log('PASS Chromium explicit credit read, unknown refresh, no persistence')
+   assert.deepEqual(errors,[])
+ }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
+})()

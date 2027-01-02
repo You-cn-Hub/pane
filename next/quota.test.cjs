@@ -62,6 +62,15 @@ console.log('PASS manual quota validation, zero balance and expiration without g
 const short={windowDurationMins:300,usedPercent:90,resetsAt:now/1000+3600}
 const week={windowDurationMins:10080,usedPercent:75,resetsAt:now/1000+86401}
 const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secondary:short},other:{primary:short}}}
+{
+ const credits={hasCredits:true,unlimited:false,balance:'12.3400',private:'secret'}
+ const check=patch=>snapshot({rateLimits:{credits:{...credits,...patch}}},now)
+ assert.equal(check({}).credits,'12.3400')
+ assert.equal(check({unlimited:true}).credits,'不限量')
+ assert.equal(check({balance:null,hasCredits:false}).credits,'无可用余额')
+ assert(!JSON.stringify(check({balance:'secret'})).includes('secret'))
+ console.log('PASS Codex credit balance is independent, decimal and redacted')
+}
 const data=snapshot(result,now)
 assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
 assert(!JSON.stringify(data).includes('private'))

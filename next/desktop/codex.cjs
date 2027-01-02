@@ -1,5 +1,6 @@
 const {spawn}=require('node:child_process')
 const path=require('node:path')
+const decimal=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/.test(s)
 const minutes=[300,10080]
 function snapshot(result,now=Date.now()){
  const buckets=result?.rateLimitsByLimitId
@@ -15,8 +16,13 @@ function snapshot(result,now=Date.now()){
    if(!Number.isSafeInteger(resetsAt)||resetsAt<=0||resetsAt>=1e11)continue
    windows[length]={remaining:Math.round((100-usedPercent)*100)/100,reset:resetsAt*1000}
  }
- if(!Object.keys(windows).length)return {status:'unavailable'}
- return {status:'ok',updatedAt:now,windows,restricted:result.ordinaryUsageAllowed===false}
+ const extra={}
+ const c=data.credits
+ if(typeof c?.hasCredits==='boolean'&&typeof c.unlimited==='boolean'){
+   extra.credits=c.unlimited?'不限量':decimal(c.balance)?c.balance:c.hasCredits?'有余额，数值未知':'无可用余额'
+ }
+ if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
+ return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }
 function read(file,signal,{launch=spawn,timeout=30000}={}){
  if(signal.aborted)return Promise.resolve({status:'cancelled'})
