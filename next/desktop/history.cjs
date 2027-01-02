@@ -83,16 +83,24 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
      prune()
      const row=db.prepare('SELECT data,kind FROM clips ORDER BY id DESC LIMIT 1').get()
      if(row&&row.kind===kind&&reveal(row)===text)return
-     if(kind==='image'){
-       const n=db.prepare("SELECT COUNT(*) AS n FROM clips WHERE kind='image'").get().n
-       if(n>=16){
-         const slot=db.prepare("SELECT id FROM clips WHERE kind='image' AND star=0 ORDER BY id LIMIT 1").get()
-         if(!slot)return
-         db.prepare('DELETE FROM clips WHERE id=?').run(slot.id)
+     const encrypted=storage.encryptString(text)
+     db.exec('BEGIN IMMEDIATE')
+     try{
+       if(kind==='image'){
+         const n=db.prepare("SELECT COUNT(*) AS n FROM clips WHERE kind='image'").get().n
+         if(n>=16){
+           const slot=db.prepare("SELECT id FROM clips WHERE kind='image' AND star=0 ORDER BY id LIMIT 1").get()
+           if(!slot){db.exec('ROLLBACK');return}
+           db.prepare('DELETE FROM clips WHERE id=?').run(slot.id)
+         }
        }
+       db.prepare('INSERT INTO clips(t,data,kind) VALUES(?,?,?)').run(now(),encrypted,kind)
+       db.exec('DELETE FROM clips WHERE star=0 AND id NOT IN (SELECT id FROM clips WHERE star=0 ORDER BY id DESC LIMIT 200)')
+       db.exec('COMMIT')
+     }catch(e){
+       if(db.isTransaction!==false)db.exec('ROLLBACK')
+       throw e
      }
-     db.prepare('INSERT INTO clips(t,data,kind) VALUES(?,?,?)').run(now(),storage.encryptString(text),kind)
-     db.exec('DELETE FROM clips WHERE star=0 AND id NOT IN (SELECT id FROM clips WHERE star=0 ORDER BY id DESC LIMIT 200)')
      notify()
    }catch{fault()}
  }

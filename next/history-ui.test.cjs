@@ -1,0 +1,56 @@
+if(require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+;(async()=>{
+ const cwd=process.cwd(),home=fs.realpathSync.native(require('node:os').tmpdir())
+ process.chdir(home)
+ let browser
+ try{
+   browser=await require('playwright-core').chromium.launch({executablePath:'/usr/bin/chromium',env:{...process.env,HOME:home,TMPDIR:'/proc/'+process.pid+'/cwd'}})
+   const context=await browser.newContext({viewport:{width:380,height:690}})
+   const errors=[]
+   await context.route('**/*',route=>{
+     const name=new URL(route.request().url()).pathname.slice(1)
+     if(/^(index\.html|history\.js|[a-z-]+\.css)$/.test(name))return route.fulfill({path:path.join(cwd,'desktop',name)})
+     return route.fulfill({body:'',contentType:'text/javascript'})
+   })
+   const page=await context.newPage()
+   page.setDefaultTimeout(4000)
+   page.on('pageerror',e=>errors.push(e.message))
+   let receive,ready,history,copied,clock=Date.now()
+   const actions=[]
+   const options={base:home,profile:'ui',now:()=>clock,
+     storage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse(),decryptString:b=>b.reverse().toString()},
+     copy:s=>{copied=s},notify(){},listen:(fn,ok)=>{receive=fn;ready=ok;return ()=>{}}}
+   history=require('./desktop/history.cjs').create(options)
+   try{
+     await page.exposeFunction('invokeHistory',(op,id)=>{
+       actions.push(op)
+       const data=history.run(op,id)
+       if(op==='on')ready()
+       return data
+     })
+     await page.addInitScript(()=>{window.pane={history:window.invokeHistory,historyChanged:cb=>{window.redraw=cb}}})
+     await page.goto('https://pane.invalid/index.html')
+     assert.equal(actions.length,0)
+     await page.evaluate(()=>document.querySelector('#clipOpen').click())
+     const waitStatus=text=>page.waitForFunction(t=>document.querySelector('#clipStatus').textContent===t,text)
+     await waitStatus('已关闭')
+     await page.click('#clipToggle')
+     await waitStatus('正在启动')
+     receive('合成记录')
+     await page.evaluate(()=>window.redraw())
+     await waitStatus('记录中')
+     const rows=page.locator('#clipRows')
+     assert.match(await rows.textContent(),/合成记录/)
+     await rows.getByText('复制',{exact:true}).click()
+     await page.waitForFunction(()=>document.querySelector('#clipHint').textContent==='已复制')
+     assert.equal(copied,'合成记录')
+     await page.click('#clipToggle')
+     await waitStatus('已暂停')
+     receive('暂停期间')
+     assert.equal(history.run('list').rows.length,1)
+     console.log('PASS Chromium history entry, opt-in, SQLite, copy and pause')
+     assert.deepEqual(errors,[])
+   }finally{history.close()}
+ }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
+})()

@@ -74,6 +74,30 @@ assert.equal(run().status,'paused')
 assert.deepEqual(run().excluded,[])
 run('off');h.close()
 console.log('PASS encrypted exclusion preferences, reload, reject paths, restart monitor and ignore old events')
+{
+ const fixture={...options,profile:'rollback',storage:{...options.storage,encryptString:value=>{
+   if(value.endsWith('FAIL'))throw Error('injected')
+   return options.storage.encryptString(value)
+ }}}
+ h=create(fixture);run('on');ready()
+ for(let i=0;i<16;i++)send('\0image:iVBORw0KGgo'+i)
+ const before=run().rows
+ send('\0image:iVBORw0KGgoFAIL')
+ assert.equal(run().status,'error')
+ assert.equal(run().rows.length,16)
+ h.close()
+ h=create(fixture)
+ assert.deepEqual(run().rows,before)
+ const file=path.join(base,'Pane','History',require('node:crypto').createHash('sha256').update(fixture.profile).digest('hex')+'.db')
+ const db=new (require('node:sqlite').DatabaseSync)(file)
+ db.exec("CREATE TRIGGER reject_new BEFORE INSERT ON clips BEGIN SELECT RAISE(ABORT,'test'); END")
+ db.close()
+ ready();send('\0image:iVBORw0KGgoTEST')
+ assert.equal(run().status,'error')
+ assert.deepEqual(run().rows,before)
+ h.close()
+ console.log('PASS image eviction and capture fail together, restart retains 16 originals')
+}
 if(process.platform==='win32'){
  const source=path.join(base,'Station.cs'),exe=path.join(base,'Station.exe')
  fs.writeFileSync(source,`using System;
