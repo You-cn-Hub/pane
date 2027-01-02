@@ -215,7 +215,15 @@ module.exports=function vault(){
        if(!bits)ordinary+=size
        const version=stamp(s)
        let entry=contents.get(file)
-       if(entry?.version===version)reused++
+       if(entry?.version===version){
+         // Batch metadata may predate an edit while another candidate was processed.
+         if(filters.size){
+           const fresh=await inspectFile(file)
+           if(token!==generation)return {canceled:true}
+           if(stamp(fresh.s)!==version){skipped++;continue}
+         }
+         reused++
+       }
        else{
          entry=await read(file,s,version,token)
        }

@@ -179,3 +179,29 @@ const yes=()=>true
  assert.equal((await scoped.search('窗')).matches.length,32)
  console.log('PASS 34 MiB Chinese single-character coverage and 32 MiB source cache limit')
 })
+.then(async()=>{
+ const raceDir=fs.realpathSync.native(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'batch-')))
+ const files=['a.md','b.md'].map(name=>path.join(raceDir,name))
+ for(const file of files)fs.writeFileSync(file,'旧内容')
+ const scoped=vault(),disk=store(raceDir,codec)
+ await scoped.scan(raceDir)
+ await scoped.build(disk,yes)
+ assert.equal((await scoped.search('旧内容')).matches.length,2)
+ const real=fs.promises.realpath
+ let checks=0
+ try{
+   fs.promises.realpath=async(...args)=>{
+     if(args[0]===raceDir&&++checks===3){
+       fs.unlinkSync(files[0])
+       fs.writeFileSync(files[1],'已经修改')
+     }
+     return real(...args)
+   }
+   const result=await scoped.search('旧内容')
+   assert(checks>=3)
+   assert.equal(result.matches.length,0)
+   assert.equal(result.reused,0)
+ }finally{fs.promises.realpath=real}
+ assert.equal((await scoped.search('已经修改')).matches.length,1)
+ console.log('PASS batch-time deletion and edit cannot return stale cached matches')
+})
