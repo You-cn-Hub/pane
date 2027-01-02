@@ -175,7 +175,10 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
        const current=find()
        if(closed||!current||targets.get(current)!==appId||prefs.accounts.find(a=>a.id===item.origin)?.host!==host)
          throw Error('来源已变化，未更新已读状态')
-       if(!prefs.read.includes(value))return await action('read',[value])
+       if(!prefs.read.includes(value)){
+         try{return await action('read',[value])}
+         catch{throw Error('已请求打开来源，但未保存已读状态。请检查本机存储后筛选目标消息再标为已读')}
+       }
        return snapshot()
      }finally{opening.delete(value)}
    }

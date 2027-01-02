@@ -10,10 +10,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  try{
    const page=await browser.newPage({viewport:{width:390,height:620}})
    page.setDefaultTimeout(5000)
+   let writable=true,launches=0
    const service=require('./desktop/inbox.cjs').create({dir:root,
-     safeStorage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse()},
+     safeStorage:{isEncryptionAvailable:()=>writable,encryptString:s=>Buffer.from(s).reverse()},
      local:async()=>[{key:1,time:10,appId:'Synthetic!App',title:'测试通知'}],
-     launch:async()=>{if(blocked)throw Error('打开失败')}})
+     launch:async()=>{if(blocked)throw Error('打开失败');launches++}})
    let blocked=true
    const state=await service.action('local',true)
    await page.exposeFunction('operate',async(op,value)=>{
@@ -38,6 +39,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await card.click()
    await page.waitForFunction(()=>$('inboxHealth').textContent.includes('失效'))
    await service.action('resetSources')
+   writable=false
+   await card.click()
+   await page.waitForFunction(()=>$('inboxHealth').textContent.includes('未保存已读'))
+   assert(await card.evaluate(b=>b.classList.contains('unread')))
+   writable=true
+   await page.locator('#markVisible').click()
+   await page.waitForFunction(()=>document.querySelector('#feedRows button:not(.unread)'))
+   assert.equal(launches,1)
+   console.log('PASS Chromium failed read save, manual recovery without relaunch')
    await card.click()
    await page.waitForFunction(()=>document.querySelector('#feedRows button:not(.unread)'))
    console.log('PASS Chromium inbox launch failure, hidden stale card and restored successful handoff')
