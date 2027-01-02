@@ -146,6 +146,9 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       if(!pending||pending.token!==token||!['keep','skip','cancel'].includes(choice))throw Error('操作已失效')
       const p=pending;pending=null
       if(choice==='cancel'){notice='已取消，文件仍在暂存架';break}
+      const pin=shelf.pins().find(row=>row.path===p.target)
+      if(!shelf.availablePin(pin)||plan(shelf,p.target,p.ids).snapshot!==p.snapshot)
+        throw Error('源文件或目的地已变化，请重新选择并核对重名项')
       const skip=new Set(choice==='skip'?p.conflicts.map(c=>c.id):[])
       for(const id of skip)forget.run(id)
       skipped=skip.size
