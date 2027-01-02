@@ -1005,7 +1005,11 @@ else{
        const detail=['当前预览 '+require('../package.json').version,'公开预览 '+(p?.tag||'未找到'),'独立稳定版 '+(stable?.tag||'未找到')+'（仅展示，保留原通道）'].join('\n')
        if(!p?.newer)return await ask({message:p?'没有更新的预览 Release':'未找到可比较的预览 Release',detail})
        if(installed){
-         const choice=await release.offerInstaller(p,detail,ask,url=>shell.openExternal(url),job.signal)
+         const choice=await release.offerInstaller(p,detail,ask,url=>shell.openExternal(url),job.signal,async()=>{
+           const selected=await dialog.showOpenDialog(owner&&!owner.isDestroyed()?owner:win,{
+             title:'只读核验 '+p.installerName,properties:['openFile'],filters:[{name:'Windows Installer',extensions:['msi']}]})
+           return selected.canceled?null:selected.filePaths[0]
+         })
          if(choice!==undefined)watcher.record(p.tag,choice)
          return
        }

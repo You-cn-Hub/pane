@@ -42,16 +42,51 @@ function catalog(rows,version){
  }
  return {stable,preview}
 }
-async function offerInstaller(p,detail,ask,open,signal){
+async function matchInstaller(file,p,signal){
+ signal.throwIfAborted()
+ if(!path.isAbsolute(file)||path.basename(file)!==p.installerName||
+    (process.platform==='win32'&&!/^[A-Za-z]:\\/.test(file)))return false
+ const first=await fs.lstat(file,{bigint:true})
+ if(!first.isFile()||first.nlink!==1n||first.size!==BigInt(p.installer.size))return false
+ if(path.relative(file,await fs.realpath(file))!=='')return false
+ const identical=s=>s.dev===first.dev&&s.ino===first.ino&&s.size===first.size&&s.mtimeNs===first.mtimeNs&&s.ctimeNs===first.ctimeNs&&s.nlink===1n&&s.isFile()
+ const handle=await fs.open(file,'r')
+ try{
+   if(!identical(await handle.stat({bigint:true})))return false
+   const hash=createHash('sha256'),buf=Buffer.alloc(1024*1024)
+   let left=p.installer.size
+   while(left){
+     signal.throwIfAborted()
+     const {bytesRead}=await handle.read(buf,0,Math.min(left,buf.length))
+     if(!bytesRead)return false
+     hash.update(buf.subarray(0,bytesRead))
+     left-=bytesRead
+   }
+   signal.throwIfAborted()
+   return hash.digest('hex')===p.installer.hash&&identical(await handle.stat({bigint:true}))&&identical(await fs.lstat(file,{bigint:true}))
+ }finally{await handle.close()}
+}
+async function offerInstaller(p,detail,ask,open,signal,pick){
  if(!p?.newer||signal.aborted||!/^next-p2\.\d{1,5}-preview\.\d{1,5}$/.test(p.tag))return
  if(!p.installer){
    await ask({message:'新版没有可核验的 Windows x64 安装包',detail:detail+'\n保留当前安装，不使用便携版替换。'})
    return
  }
  const {response}=await ask({message:'发现安装版 '+p.label,detail:detail+'\n'+p.installerName+' · '+Math.ceil(p.installer.size/1048576)+' MB\nGitHub SHA-256 · '+p.installer.hash+
-   '\n请核对下载摘要。此处只打开官方发布页，不下载或执行安装包。新版本使用独立资料目录。',
-   buttons:['稍后','打开发布页','忽略此版'],defaultId:0,cancelId:0})
+   '\n请核对下载摘要。可打开发布页或选择原名 MSI 核验，不上传或运行。新版本使用独立资料目录。',
+   buttons:['稍后','打开发布页','忽略此版','核验已下载的 MSI'],defaultId:0,cancelId:0})
  if(signal.aborted)return
+ if(response===3){
+   const file=await pick()
+   if(!file||signal.aborted)return
+   let ok=false
+   try{ok=await matchInstaller(file,p,signal)}catch{}
+   if(!signal.aborted)await ask({type:ok?'info':'warning',
+     message:ok?'所选 MSI 与 GitHub 摘要一致':'未通过核验，请勿运行',
+     detail:ok?p.installerName+'\nSHA-256 · '+p.installer.hash+'\n只核对了当前文件内容，未验证签名或安装。':
+       '请检查文件名、大小、下载完整性及本机文件权限。没有修改任何文件。'})
+   return
+ }
  if(response===1)await open(repo+'/releases/tag/'+p.tag)
  return response
 }

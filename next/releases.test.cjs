@@ -46,6 +46,29 @@ console.log('PASS separate preview and stable releases, numeric sorting, asset i
  const watch=require('./desktop/update-watch.cjs')
  const fs=require('node:fs'),path=require('node:path')
  const temp=()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pane-release-watch-'))
+ {
+   const bytes=Buffer.alloc(1024*1024+19,42)
+   const digest='sha256:'+require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+   const candidate=evaluate([{...msi,size:bytes.length,digest}]).preview
+   const file=path.join(temp(),msi.name)
+   const verify=async selected=>{
+     const seen=[]
+     await offerInstaller(candidate,'',async options=>{seen.push(options);return {response:3}},
+       ()=>assert.fail('no browser'),new AbortController().signal,async()=>selected)
+     return seen
+   }
+   assert.equal((await verify(null)).length,1)
+   fs.writeFileSync(file,bytes)
+   assert.match((await verify(file))[1].message,/摘要一致/)
+   assert.deepEqual(fs.readFileSync(file),bytes)
+   bytes[0]++
+   fs.writeFileSync(file,bytes)
+   assert.match((await verify(file))[1].message,/未通过/)
+   fs.truncateSync(file,12)
+   assert.match((await verify(file))[1].message,/未通过/)
+   assert.match((await verify(file+'.zip'))[1].message,/未通过/)
+   console.log('PASS user-selected MSI read-only checks, chunked digest, cancel, wrong file and corruption')
+ }
  const dir=temp(),hour=3600000
  let time=0,calls=0,shown=0,choice=0,blocked=false,info={preview:p,etag:'"1234"'}
  const opts={now:()=>time,busy:()=>blocked,check:async()=>{calls++;return info},
