@@ -10,6 +10,7 @@ const shelf=new Shelf(workerData.home),prefs=settings(shelf)
 shelf.db.exec('CREATE TABLE IF NOT EXISTS delivery_intent(item INTEGER PRIMARY KEY,stamp TEXT,destination TEXT,token TEXT)')
 const record=shelf.db.prepare("INSERT OR REPLACE INTO delivery_intent SELECT i.id,i.stamp,p.path,p.token FROM items i,pins p WHERE i.id=? AND p.path=? AND i.state IN ('ready','failed')")
 const forget=shelf.db.prepare('DELETE FROM delivery_intent WHERE item=?')
+const forgetAt=shelf.db.prepare('DELETE FROM delivery_intent WHERE item=? AND destination=?')
 const prune=shelf.db.prepare("DELETE FROM delivery_intent WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id=delivery_intent.item AND i.stamp=delivery_intent.stamp AND i.state IN ('ready','failed','sending'))")
 const remaining=shelf.db.prepare("SELECT i.id,d.destination FROM delivery_intent d JOIN items i ON i.id=d.item AND i.stamp=d.stamp JOIN pins p ON p.path=d.destination AND p.token=d.token WHERE i.state IN ('ready','failed')")
 // Reconcile a completed rename after an unexpected exit, without moving anything.
@@ -68,10 +69,11 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
     if(!shelf.pins().some(p=>p.path===target&&shelf.availablePin(p)))throw Error('请先固定有效目的地')
     return target
   }
-  function copy(dir,batch,skipExisting){
+  function copy(dir,batch,skipExisting,skippedIds=[]){
     const unique=[...new Set(batch)]
     shelf.db.exec('BEGIN IMMEDIATE')
     try{
+      for(const id of skippedIds)forgetAt.run(id,dir)
       for(const id of unique)record.run(id,dir)
       shelf.db.exec('COMMIT')
     }catch(e){shelf.db.exec('ROLLBACK');throw e}
@@ -156,10 +158,9 @@ function execute({op,paths=[],target,ids=[],mode,raw,currentDock,token,choice,in
       if(!shelf.availablePin(pin)||plan(shelf,p.target,p.ids).snapshot!==p.snapshot)
         throw Error('源文件或目的地已变化，请重新选择并核对重名项')
       const skip=new Set(p.conflicts.filter(c=>selected?!selected.has(c.id):choice==='skip').map(c=>c.id))
-      for(const id of skip)forget.run(id)
       skipped=skip.size
       const approved=new Set(p.conflicts.filter(c=>!skip.has(c.id)).map(c=>c.id))
-      results=copy(p.target,p.ids.filter(i=>!skip.has(i)),approved)
+      results=copy(p.target,p.ids.filter(i=>!skip.has(i)),approved,skip)
       break
     }
     case 'drop':
