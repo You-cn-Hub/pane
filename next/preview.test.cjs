@@ -4,13 +4,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {execFileSync}=require('node:child_process')
 const win=process.platform==='win32'
 require('./desktop/temp.cjs').using('suite',async work=>{
+ const flow=fs.readFileSync(path.join(__dirname,'../.github/workflows/preview-verify.yml'),'utf8')
+ assert(!/contents: write|secrets[.]|gh release|git push|release-action|workflow_call|pull_request|push:/i.test(flow))
+ for(const token of ['workflow_dispatch:',"github.ref == 'refs/heads/pane-next'",'contents: read','persist-credentials: false','ref: ${{ github.sha }}','npm run check','npm test','npm run preview:pair','node preview-pair.cjs','actions/upload-artifact@v4'])assert(flow.includes(token),token)
+ console.log('PASS static dispatch branch, checkout, read permission and build-only checks')
  const root=path.join(work.dir,'portable'),zip=path.join(work.dir,'test.zip')
  const write=(file,body='fixture')=>{
    const target=path.join(root,file)
    fs.mkdirSync(path.dirname(target),{recursive:true})
    fs.writeFileSync(target,body)
  }
- const python=(...args)=>execFileSync(win?'py.exe':'python3',[...(win?['-3.12']:[]),'-B',...args],{env:work.env,stdio:'pipe',timeout:30000})
+ const ciPython=win&&process.env.GITHUB_ACTIONS==='true'&&process.env.pythonLocation
+ const python=(...args)=>execFileSync(ciPython?path.join(ciPython,'python.exe'):win?'py.exe':'python3',[...(win&&!ciPython?['-3.12']:[]),'-B',...args],{env:work.env,stdio:'pipe',timeout:30000})
  const archive=(mode,output=zip)=>python('preview_zip.py',mode,root,output)
  write('Pane-Next.exe')
  write('resources/app/package.json',JSON.stringify(require('./package.json')))

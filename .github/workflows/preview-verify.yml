@@ -1,0 +1,51 @@
+name: Verify Windows preview (no release)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/pane-next'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: next
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify checkout and build tools
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected checkout' }
+          node portable.cjs --metadata
+          if ($LASTEXITCODE) { throw 'Missing version notes' }
+          python -B -c "import msilib,sys; assert msilib.AMD64 and sys.version_info[:2] == (3,12)"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: npm run build:helpers
+      - run: npm run check
+      - run: npm test
+      - run: node preview.test.cjs
+      - name: Build both formats and verify the administrative image
+        run: npm run preview:pair -- "$env:RUNNER_TEMP\pane-pair"
+      - name: Verify final outputs against the dispatch commit
+        run: node preview-pair.cjs "$env:RUNNER_TEMP\pane-pair" "$env:GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pane-validation-${{ github.sha }}
+          path: ${{ runner.temp }}/pane-pair/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
