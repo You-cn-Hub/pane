@@ -317,9 +317,10 @@ const paneQuota=(()=>{
        node.hidden=!node.textContent
      }
      show('codexCredits','Codex Credits · '+(data.credits??'未知')+'（独立于订阅百分比和 API 账单）')
+     show('codexLimits',data.limitNotice?'服务限制 · '+data.limitNotice+'。请到 Codex 核对，剩余百分比不保证可调用。':'')
      const count=rows.filter(r=>r.label!=='未知').length
      $('quotaStatus').textContent=data.status==='ok'?
-       (count===2?'已更新':count?'部分窗口未知':fresh?'常规窗口未知或已重置':'数据已过期')+(data.restricted?' · 常规用量受限':''):
+       (count===2?'已更新':count?'部分窗口未知':fresh?'常规窗口未知或已重置':'数据已过期')+(fresh&&data.restricted?' · 常规用量受限':''):
        messages[data.status]||'额度未知'
      if(history&&count)$('quotaStatus').textContent+=' · 历史读数，非实时'
      const updated=history&&count?last.updatedAt:data.updatedAt

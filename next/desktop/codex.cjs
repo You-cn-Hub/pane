@@ -21,6 +21,18 @@ function snapshot(result,now=Date.now()){
  if(typeof c?.hasCredits==='boolean'&&typeof c.unlimited==='boolean'){
    extra.credits=c.unlimited?'不限量':decimal(c.balance)?c.balance:c.hasCredits?'有余额，数值未知':'无可用余额'
  }
+ const reason=new Map([
+   ['rate_limit_reached','已达速率上限'],
+   ['workspace_owner_credits_depleted','工作区所有者余额已耗尽'],
+   ['workspace_member_credits_depleted','工作区成员余额已耗尽'],
+   ['workspace_owner_usage_limit_reached','工作区所有者用量已达上限'],
+   ['workspace_member_usage_limit_reached','工作区成员用量已达上限']
+ ]).get(data.rateLimitReachedType)
+ const limits=[]
+ if(reason)limits.push(reason)
+ if(data.spendControlReached===true)limits.push('已达支出上限')
+ if(result.ordinaryUsageAllowed===false&&!limits.length)limits.push('常规用量受限，具体原因未知')
+ if(limits.length)extra.limitNotice=limits.join(' · ')
  if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
  return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }

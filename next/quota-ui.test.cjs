@@ -39,6 +39,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    assert.match(await line('codexCredits'),/未知/)
    assert.equal(await page.evaluate(()=>localStorage.length),0)
    console.log('PASS Chromium explicit credit read, unknown refresh, no persistence')
+   await load({rateLimitReachedType:'workspace_member_usage_limit_reached',spendControlReached:true})
+   assert.match(await line('codexLimits'),/成员用量.*支出上限/)
+   assert.match(await line('quotaValue0'),/75%/)
+   await load({})
+   assert(await page.isHidden('#codexLimits'))
+   console.log('PASS Chromium service limits alongside positive balance, cleared on refresh')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()

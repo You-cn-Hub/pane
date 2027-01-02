@@ -71,6 +71,14 @@ const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secon
  assert(!JSON.stringify(check({balance:'secret'})).includes('secret'))
  console.log('PASS Codex credit balance is independent, decimal and redacted')
 }
+{
+ const limits=fields=>snapshot({rateLimits:fields,ordinaryUsageAllowed:false},now)
+ assert.match(limits({rateLimitReachedType:'workspace_owner_credits_depleted'}).limitNotice,/所有者余额/)
+ assert.match(limits({rateLimitReachedType:'secret'}).limitNotice,/原因未知/)
+ assert(!JSON.stringify(limits({rateLimitReachedType:'secret'})).includes('secret'))
+ assert.match(limits({spendControlReached:true,rateLimitReachedType:'rate_limit_reached'}).limitNotice,/速率.*支出/)
+ console.log('PASS allowlisted workspace, spend and rate limits with unknown fallback')
+}
 const data=snapshot(result,now)
 assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
 assert(!JSON.stringify(data).includes('private'))
