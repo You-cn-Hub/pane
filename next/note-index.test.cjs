@@ -12,6 +12,33 @@ const yes=()=>true
    for(let i=0;i<text.length;i++)for(let j=i+1;j<=text.length;j++)assert(possible(summarize(text),text.slice(i,j)))
  }
  const note=i=>path.join(root,i+'.md')
+ const large=path.join(root,'cancel.md')
+ fs.writeFileSync(large,'a'.repeat(1048576))
+ const probe=vault(),nativeOpen=fs.promises.open
+ await probe.scan(root)
+ try{
+   for(const start of [()=>probe.search('aaa'),()=>probe.build(disk,yes)]){
+     let reads=0,bytes=0,handle
+     fs.promises.open=async(...args)=>{
+       handle=await nativeOpen(...args)
+       const read=handle.read.bind(handle)
+       handle.read=async(...params)=>{
+         const part=await read(...params)
+         reads++
+         bytes+=part.bytesRead
+         probe.cancel(true)
+         return part
+       }
+       return handle
+     }
+     assert((await start()).canceled)
+     assert.equal(reads,1)
+     assert.equal(bytes,65536)
+     assert.equal(handle.fd,-1)
+     assert(!fs.existsSync(file))
+   }
+ }finally{fs.promises.open=nativeOpen;fs.unlinkSync(large)}
+ console.log('PASS search and build cancel after first 64 KiB with closed handle and no index')
  const count=Number(process.env.PANE_INDEX_SCALE||120)
  for(let i=0;i<count;i++)fs.writeFileSync(note(i),'示例文档 '+i+' '+('正文 abc '.repeat(800)))
  fs.writeFileSync(note(count-1),'唯一关键字😀')

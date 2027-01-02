@@ -97,18 +97,23 @@ module.exports=function vault(){
    await verify(current,identity)
    return {file,s}
  }
- async function read(file,s,version){
+ async function read(file,s,version,token){
+   const check=()=>{if(generation!==token)throw Error('已取消')}
+   check()
    const handle=await fs.open(file,'r')
    try{
      if(stamp(await handle.stat({bigint:true}))!==version)throw Error()
+     check()
      const buf=Buffer.alloc(Number(s.size))
      let pos=0
      while(pos<buf.length){
-       const {bytesRead}=await handle.read(buf,pos,buf.length-pos,pos)
+       const {bytesRead}=await handle.read(buf,pos,Math.min(65536,buf.length-pos),pos)
+       check()
        if(!bytesRead)throw Error()
        pos+=bytesRead
      }
      if(stamp(await handle.stat({bigint:true}))!==version||buf.includes(0))throw Error()
+     check()
      return {version,text:new TextDecoder('utf-8',{fatal:true}).decode(buf).toLowerCase()}
    }finally{await handle.close()}
  }
@@ -148,7 +153,7 @@ module.exports=function vault(){
        if(s.size>fileLimit||bytes+Number(s.size)>indexLimit){skipped++;continue}
        bytes+=Number(s.size)
        if(prior.has(key)){next.set(key,prior.get(key));reused++}
-       else next.set(key,hints.summarize((await read(file,s,version)).text))
+       else next.set(key,hints.summarize((await read(file,s,version,token)).text))
      }catch{skipped++}finally{job.done++}
    }
    do{
@@ -212,7 +217,7 @@ module.exports=function vault(){
        let entry=contents.get(file)
        if(entry?.version===version)reused++
        else{
-         entry=await read(file,s,version)
+         entry=await read(file,s,version,token)
        }
        if(retained+size<=cacheLimit){
          next.set(file,entry)
