@@ -33,7 +33,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      await page.evaluate(()=>$('quotaStart').onclick())
    }
    const line=id=>page.textContent('#'+id)
-   await load({credits:{hasCredits:true,unlimited:false,balance:'12.3400'}})
+   await load({planType:'plus',credits:{hasCredits:true,unlimited:false,balance:'12.3400'}})
+   assert.match(await line('codexPlan'),/Plus/)
    assert.match(await line('codexCredits'),/12\.3400/)
    await load({})
    assert.match(await line('codexCredits'),/未知/)
@@ -90,6 +91,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    await page.click('#quotaClose')
    await page.waitForFunction(()=>$('codexCredits').hidden)
    assert.equal(actions.at(-1),'disconnect')
+   assert.equal(await line('codexPlan'),'')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()

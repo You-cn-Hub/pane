@@ -321,6 +321,7 @@ const paneQuota=(()=>{
        node.textContent=fresh?text:''
        node.hidden=!node.textContent
      }
+     show('codexPlan','当前套餐 · '+(data.plan??'未知')+'（Codex CLI）')
      show('codexCredits','Codex Credits · '+(data.credits??'未知')+'（独立于订阅百分比和 API 账单）')
      show('codexLimits',data.limitNotice?'服务限制 · '+data.limitNotice+'。请到 Codex 核对，剩余百分比不保证可调用。':'')
      const cap=data.spend

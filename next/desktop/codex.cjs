@@ -70,6 +70,9 @@ function snapshot(result,now=Date.now()){
  }
  if(models.length)extra.models=models
  if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
+ const plan=new Map([['free','Free'],['plus','Plus'],['pro','Pro'],['team','Team'],
+   ['business','Business'],['enterprise','Enterprise'],['edu','Edu']]).get(data.planType)
+ if(plan)extra.plan=plan
  return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }
 function read(file,signal,{launch=spawn,timeout=30000}={}){
@@ -102,8 +105,9 @@ function read(file,signal,{launch=spawn,timeout=30000}={}){
      if(reply.method!==undefined||reply.id!==expected)return
      if(reply.error!=null){
        const message=typeof reply.error.message==='string'?reply.error.message:''
-       if(/not logged in|unauthenticated|sign in|login required|401/i.test(message))return fail('auth')
-       return fail(reply.error.code===-32601?'unsupported':'unavailable')
+       if(reply.error.code===-32601)return fail('unsupported')
+       if(reply.error.code===401||/\b(?:not logged in|unauthenticated|sign in|login required|401 unauthorized)\b|^401$|\b(?:http(?:\/[0-9.]+)?|status(?: code)?)[: ]+401\b/i.test(message))return fail('auth')
+       return fail('unavailable')
      }
      if(!reply.result||typeof reply.result!=='object'||Array.isArray(reply.result))return fail('protocol')
      if(expected===2)return finish(snapshot(reply.result))

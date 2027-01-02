@@ -144,6 +144,14 @@ const exe='C:\\Program Files\\Codex\\codex.exe'
 for(const invalid of ['codex.exe','C:\\codex.cmd','C:\\x.exe','\\\\host\\share\\codex.exe'])assert(!valid(invalid))
 assert(valid(exe))
 // Real child process, synthetic stdio server. The fake rejects any methods outside the read handshake.
+assert.equal(snapshot({rateLimits:{primary:short,planType:'plus'}}).plan,'Plus')
+for(const planType of ['private','constructor',null,['plus']]){
+ const sample=snapshot({accountId:'private',rateLimits:{primary:short,planType}})
+ assert.equal(sample.plan,undefined)
+ assert(!JSON.stringify(sample).includes('private'))
+}
+assert.equal(snapshot({rateLimits:{planType:'plus'}}).status,'unavailable')
+console.log('PASS allowlisted CLI plan, no raw identity or plan-only success')
 const fake=String.raw`
 const readline=require('node:readline')
 const send=o=>console.log(JSON.stringify(o))
@@ -167,6 +175,8 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    if(mode==='oversize')return process.stdout.write('x'.repeat(1100000))
    if(mode==='exit')return process.exit(6)
    if(mode==='auth')return send({id:r.id,error:{message:'not logged in private info'}})
+   if(mode==='ticket')return send({id:r.id,error:{message:'private incident 40102'}})
+   if(mode==='http')return send({id:r.id,error:{message:'HTTP 401 private'}})
    if(mode==='old')return send({id:r.id,error:{code:-32601}})
    send({id:r.id,method:'request',params:{}})
    send({id:r.id,result:{accountId:'private',rateLimits:{limitId:'codex',primary:{windowDurationMins:300,resetsAt:1900000000,usedPercent:35}}}})
@@ -248,7 +258,7 @@ async function testPanel(){
 }
 async function run(){
  await testPanel()
- for(const [mode,status] of Object.entries({ok:'ok',auth:'auth',old:'unsupported',bad:'protocol',exit:'failed',oversize:'protocol',hang:'timeout',abort:'cancelled'}))await exercise(mode,status)
+ for(const [mode,status] of Object.entries({ok:'ok',auth:'auth',ticket:'unavailable',http:'auth',old:'unsupported',bad:'protocol',exit:'failed',oversize:'protocol',hang:'timeout',abort:'cancelled'}))await exercise(mode,status)
  const missing=await read(exe,new AbortController().signal,{launch:()=>spawn(require('node:path').join(__dirname,'test-missing-codex.exe'))})
  assert.equal(missing.status,'missing')
  console.log('PASS local stdio handshake, split JSON, notifications, auth, unsupported, exit, size limit, timeout, cancellation and child cleanup')
