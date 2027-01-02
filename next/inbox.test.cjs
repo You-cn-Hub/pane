@@ -32,6 +32,24 @@ async function test(){
    return [{time:200,key:2,title:'项目邮件',source:'样例'}]
  }}
  {
+   const folder=fs.mkdtempSync(path.join(dir,'save-'))
+   const instance=create({dir:folder,safeStorage,local:async()=>[{time:1,key:1,title:'test'}]})
+   const row=(await instance.action('local',true)).items[0]
+   const file=path.join(folder,'sources.bin'),before=fs.readFileSync(file)
+   for(const method of ['fsyncSync','renameSync']){
+     const original=fs[method]
+     try{
+       fs[method]=()=>{throw Error('disk failure')}
+       await assert.rejects(instance.action('read',[row.id]),/disk failure/)
+     }finally{fs[method]=original}
+     assert.deepEqual(fs.readdirSync(folder),['sources.bin'])
+     assert.deepEqual(fs.readFileSync(file),before)
+     assert(!(await instance.action('list')).items[0].read)
+   }
+   assert((await instance.action('read',[row.id])).items[0].read)
+   console.log('PASS inbox flush and replacement failures leave no staging file or false read')
+ }
+ {
    const opened=[]
    let failOpen=true
    const testInbox=create({...opts,dir:fs.mkdtempSync(path.join(dir,'launch-')),

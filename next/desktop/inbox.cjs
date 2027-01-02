@@ -85,8 +85,15 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
    if(locked||!safeStorage.isEncryptionAvailable())throw Error('无法使用本机加密存储，未保存更改')
    fs.mkdirSync(dir,{recursive:true})
    const tmp=file+'.'+crypto.randomUUID()+'.new'
-   fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify(next)),{flag:'wx'})
-   fs.renameSync(tmp,file)
+   const encrypted=safeStorage.encryptString(JSON.stringify(next))
+   const fd=fs.openSync(tmp,'wx',0o600)
+   try{
+     try{fs.writeFileSync(fd,encrypted);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+     fs.renameSync(tmp,file)
+   }catch(error){
+     fs.unlinkSync(tmp)
+     throw error
+   }
    prefs=next
  }
  // Upgrade only after the old profile successfully opened and validated the source.
