@@ -52,11 +52,15 @@ function store(home,storage){
    const st=inspect()
    if(!st)return new Map()
    try{
-     const data=Buffer.from(storage.decryptString(fs.readFileSync(file).subarray(magic.length)),'base64')
+     const encoded=storage.decryptString(fs.readFileSync(file).subarray(magic.length))
+     if(typeof encoded!=='string'||encoded.length>4*Math.ceil(5000*2080/3))throw Error()
+     const data=Buffer.from(encoded,'base64')
+     if(data.toString('base64')!==encoded)throw Error()
      unchanged(expected)
      if(data.length%2080||data.length>5000*2080)throw Error()
      const result=new Map()
      for(let i=0;i<data.length;i+=2080)result.set(data.toString('hex',i,i+32),data.subarray(i+32,i+2080))
+     if(result.size!==data.length/2080)throw Error()
      return result
    }catch{throw Error('无法解密或校验旧索引，请先清除')}
  }

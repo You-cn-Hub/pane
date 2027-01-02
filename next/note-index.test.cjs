@@ -116,6 +116,14 @@ const yes=()=>true
  assert.equal((await second.search('recent')).matches.length,1)
  console.log('PASS atomic listing and index refresh, addition, removal and old-ID invalidation')
  assert.equal((await second.search('关键字')).matches.length,1)
+ const pair=Buffer.alloc(4160)
+ for(const invalid of ['!!!',pair.toString('base64'),pair.subarray(0,2080).toString('base64')+'?']){
+   const bytes=Buffer.from('PaneNoteIndex-v1\0'+invalid)
+   fs.writeFileSync(file,bytes)
+   await assert.rejects(second.build(disk,yes),/校验旧索引/)
+   assert.deepEqual(fs.readFileSync(file),bytes)
+ }
+ console.log('PASS malformed payload, trailing garbage and duplicate index keys preserved for explicit clear')
  fs.writeFileSync(file,Buffer.from('PaneNoteIndex-v1\0broken'))
  await assert.rejects(second.build(disk,yes))
  second.clear(disk)
