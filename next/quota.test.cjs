@@ -99,6 +99,16 @@ const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secon
  assert.deepEqual(get(1,[{expiresAt:'secret'}]),{count:1})
  console.log('PASS reset credits count, partial expiry details and stripped metadata')
 }
+{
+ const other={limitId:'spark',primary:week,limitName:'secret',credits:{balance:'secret'}}
+ const separate=snapshot({rateLimitsByLimitId:{codex:{primary:short},spark:other,wrong:other}},now)
+ assert.deepEqual(separate.models,[{id:'spark',windows:{10080:{remaining:25,reset:week.resetsAt*1000}}}])
+ assert(!JSON.stringify(separate).includes('secret'))
+ assert.equal(separate.windows[10080],undefined)
+ const many=Object.fromEntries(Array.from({length:12},(_,i)=>['m'+i,{...other,limitId:'m'+i}]))
+ assert.equal(snapshot({rateLimitsByLimitId:{codex:{primary:short},...many}},now).models.length,8)
+ console.log('PASS independent named buckets require matching IDs and bounded display fields')
+}
 const data=snapshot(result,now)
 assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
 assert(!JSON.stringify(data).includes('private'))

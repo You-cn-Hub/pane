@@ -335,6 +335,11 @@ const paneQuota=(()=>{
        if(grants.count&&!grants.complete)resetInfo+=' · 明细不完整'
      }
      show('codexResetCredits',resetInfo)
+     const others=(data.models||[]).map(model=>{
+       const readings=view({status:data.status,updatedAt:data.updatedAt,windows:model.windows},now)
+       return model.id+' · '+readings.filter(r=>r.label!=='未知').map(r=>r.title+' '+r.label+'（'+r.detail+'）').join(' · ')
+     }).filter(row=>!row.endsWith(' · '))
+     show('codexBuckets',others.length?'其他独立额度（最多 8 项，不合计）\n'+others.join('\n'):'')
      const count=rows.filter(r=>r.label!=='未知').length
      $('quotaStatus').textContent=data.status==='ok'?
        (count===2?'已更新':count?'部分窗口未知':fresh?'常规窗口未知或已重置':'数据已过期')+(fresh&&data.restricted?' · 常规用量受限':''):

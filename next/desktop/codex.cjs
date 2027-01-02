@@ -2,11 +2,7 @@ const {spawn}=require('node:child_process')
 const path=require('node:path')
 const decimal=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/.test(s)
 const minutes=[300,10080]
-function snapshot(result,now=Date.now()){
- const buckets=result?.rateLimitsByLimitId
- const legacy=result?.rateLimits
- const data=buckets?.codex??(buckets==null||legacy?.limitId==='codex'?legacy:null)
- if(!data||(data.limitId!=null&&data.limitId!=='codex'))return {status:'unavailable'}
+function readWindows(data){
  const windows={}
  for(const length of minutes){
    const rows=[data.primary,data.secondary].filter(w=>w?.windowDurationMins===length)
@@ -16,6 +12,14 @@ function snapshot(result,now=Date.now()){
    if(!Number.isSafeInteger(resetsAt)||resetsAt<=0||resetsAt>=1e11)continue
    windows[length]={remaining:Math.round((100-usedPercent)*100)/100,reset:resetsAt*1000}
  }
+ return windows
+}
+function snapshot(result,now=Date.now()){
+ const buckets=result?.rateLimitsByLimitId
+ const legacy=result?.rateLimits
+ const data=buckets?.codex??(buckets==null||legacy?.limitId==='codex'?legacy:null)
+ if(!data||(data.limitId!=null&&data.limitId!=='codex'))return {status:'unavailable'}
+ const windows=readWindows(data)
  const extra={}
  const c=data.credits
  if(typeof c?.hasCredits==='boolean'&&typeof c.unlimited==='boolean'){
@@ -55,6 +59,16 @@ function snapshot(result,now=Date.now()){
      }
    }
  }
+ const models=[]
+ if(buckets&&typeof buckets==='object'&&!Array.isArray(buckets)){
+   for(const [id,bucket] of Object.entries(buckets)){
+     if(id==='codex'||bucket?.limitId!==id||!/^[a-z0-9][a-z0-9_.-]{0,47}$/i.test(id))continue
+     const separate=readWindows(bucket)
+     if(Object.keys(separate).length)models.push({id,windows:separate})
+     if(models.length===8)break
+   }
+ }
+ if(models.length)extra.models=models
  if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
  return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }

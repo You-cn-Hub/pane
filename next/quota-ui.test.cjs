@@ -63,6 +63,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    assert.match(await line('codexResetCredits'),/次数 · 0/)
    assert(actions.every(a=>['connect','refresh'].includes(a)))
    console.log('PASS Chromium reset count and expiry without redemption')
+   await load({},{rateLimitsByLimitId:{codex:{primary},spark:{limitId:'spark',primary:{...primary,usedPercent:98}}}})
+   assert.match(await line('codexBuckets'),/spark.*剩余 2%/)
+   assert.match(await line('quotaValue0'),/75%/)
+   await load({})
+   assert(await page.isHidden('#codexBuckets'))
+   console.log('PASS Chromium independent bucket does not replace Codex window')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()
