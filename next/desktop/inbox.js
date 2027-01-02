@@ -30,7 +30,10 @@
  mark.title='仅在 Pane 中标记当前筛选结果为已读'
  $('inboxCount').setAttribute('role','status')
  let draftVersion=0
- form.addEventListener('input',()=>{draftVersion++})
+ form.addEventListener('input',event=>{
+   draftVersion++
+   if(event.target===$('mailUser')||event.target===$('mailHost'))$('mailPass').value=''
+ })
  let data={items:[],accounts:[],windows:{}},ready=false,filter='all',sources=false,rows=[],pending='',notice=''
  function label(node,text){
    if(node.textContent!==text)node.textContent=text
