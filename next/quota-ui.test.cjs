@@ -45,6 +45,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    await load({})
    assert(await page.isHidden('#codexLimits'))
    console.log('PASS Chromium service limits alongside positive balance, cleared on refresh')
+   const individualLimit={used:'0.05',limit:'1',unit:'usd',remainingPercent:95,resetsAt:primary.resetsAt}
+   await load({individualLimit})
+   assert.match(await line('codexSpend'),/0.05 USD.*1 USD.*95%/)
+   await load({individualLimit:{...individualLimit,limit:'unlimited',remainingPercent:100}})
+   assert.match(await line('codexSpend'),/未设上限/)
+   assert(!/100%/.test(await line('codexSpend')))
+   await load({individualLimit:{...individualLimit,resetsAt:1}})
+   assert.match(await line('codexSpend'),/周期已结束/)
+   console.log('PASS Chromium capped, uncapped and expired spend displays')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()

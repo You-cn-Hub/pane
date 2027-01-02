@@ -33,6 +33,14 @@ function snapshot(result,now=Date.now()){
  if(data.spendControlReached===true)limits.push('已达支出上限')
  if(result.ordinaryUsageAllowed===false&&!limits.length)limits.push('常规用量受限，具体原因未知')
  if(limits.length)extra.limitNotice=limits.join(' · ')
+ const cap=data.individualLimit
+ if(cap&&decimal(cap.used)&&(decimal(cap.limit)||cap.limit==='unlimited')&&
+    [undefined,'credit','usd'].includes(cap.unit)&&Number.isSafeInteger(cap.resetsAt)&&cap.resetsAt>0&&cap.resetsAt<1e11){
+   const unit=cap.unit==='usd'?'USD':'Credits'
+   extra.spend={unit,used:cap.used,limit:cap.limit,reset:cap.resetsAt*1000}
+   if(cap.limit!=='unlimited'&&Number.isFinite(cap.remainingPercent)&&cap.remainingPercent>=0&&cap.remainingPercent<=100)
+     extra.spend.left=cap.remainingPercent
+ }
  if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
  return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }

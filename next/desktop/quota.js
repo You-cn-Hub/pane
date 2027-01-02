@@ -318,6 +318,13 @@ const paneQuota=(()=>{
      }
      show('codexCredits','Codex Credits · '+(data.credits??'未知')+'（独立于订阅百分比和 API 账单）')
      show('codexLimits',data.limitNotice?'服务限制 · '+data.limitNotice+'。请到 Codex 核对，剩余百分比不保证可调用。':'')
+     const cap=data.spend
+     let spend=''
+     if(cap){
+       const limit=cap.limit==='unlimited'?'未设上限':'上限 '+cap.limit+' '+cap.unit+' · 剩余 '+(cap.left==null?'未知':cap.left+'%')
+       spend=cap.reset<=now?'个人支出周期已结束，请刷新':'个人支出 · 已用 '+cap.used+' '+cap.unit+' · '+limit+' · '+new Date(cap.reset).toLocaleString()+' 重置'
+     }
+     show('codexSpend',spend)
      const count=rows.filter(r=>r.label!=='未知').length
      $('quotaStatus').textContent=data.status==='ok'?
        (count===2?'已更新':count?'部分窗口未知':fresh?'常规窗口未知或已重置':'数据已过期')+(fresh&&data.restricted?' · 常规用量受限':''):

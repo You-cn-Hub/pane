@@ -79,6 +79,16 @@ const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secon
  assert.match(limits({spendControlReached:true,rateLimitReachedType:'rate_limit_reached'}).limitNotice,/速率.*支出/)
  console.log('PASS allowlisted workspace, spend and rate limits with unknown fallback')
 }
+{
+ const individualLimit={used:'0.000001',limit:'unlimited',remainingPercent:100,resetsAt:short.resetsAt,private:'secret'}
+ const cap=patch=>snapshot({rateLimits:{individualLimit:{...individualLimit,...patch}}},now).spend
+ assert.equal(cap({}).unit,'Credits')
+ assert(!('left' in cap({})))
+ assert.equal(cap({unit:'usd',limit:'10',remainingPercent:0}).left,0)
+ for(const bad of [{unit:'other'},{used:'secret'},{resetsAt:0},{limit:'NaN'}])assert.equal(cap(bad),undefined)
+ assert(!JSON.stringify(cap({})).includes('secret'))
+ console.log('PASS spend controls preserve units, reject invalid data and ignore uncapped percentage')
+}
 const data=snapshot(result,now)
 assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
 assert(!JSON.stringify(data).includes('private'))
