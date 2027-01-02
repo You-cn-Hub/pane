@@ -3,6 +3,8 @@
  const el=id=>document.getElementById('clip'+id)
  if(location.hash){el('Open').hidden=true;return}
  const box=el('Box'),api=window.pane
+ const batch=40
+ let limit=batch
  let dirty=false,rows=[],status='off',revision=0
  const hint=msg=>{el('Hint').textContent=msg}
  const visible=new IntersectionObserver(entries=>{
@@ -20,9 +22,11 @@
    const query=el('Query').value.trim().toLowerCase()
    const area=el('Rows')
    area.replaceChildren()
+   let matches=0
    for(const r of rows){
      const type=r.unreadable?'无法解密':r.kind==='image'?'图片':r.kind==='files'?'文件':/^https?:\/\//i.test(r.text)?'网址':'文字'
      if(!type.includes(query)&&(r.kind==='image'||!r.text.toLowerCase().includes(query)))continue
+     if(++matches>limit)continue
      const card=document.createElement('article')
      const line=document.createElement('div')
      line.className='line'
@@ -50,6 +54,8 @@
      card.append(text,line)
      area.append(card)
    }
+   el('More').hidden=matches<=limit
+   el('More').textContent='显示更多 · 已显示 '+Math.min(limit,matches)+' / '+matches
    if(!area.childElementCount)area.textContent=query?'没有匹配项':'暂无历史'
    el('Clear').disabled=!rows.some(r=>!r.star)
    el('Erase').disabled=!rows.length
@@ -106,13 +112,19 @@
    }catch{el('Saved').textContent='保存失败，请检查名称和数量'}
    finally{el('Save').disabled=false}
  }
- el('Query').oninput=draw
+ el('Query').oninput=()=>{limit=batch;draw()}
+ el('More').onclick=()=>{
+   const index=limit
+   limit+=batch
+   draw()
+   el('Rows').children[index]?.querySelector('button')?.focus()
+ }
  el('Close').onclick=()=>box.close()
  el('Toggle').onclick=()=>run(['on','starting'].includes(status)?'paused':'on')
  el('Off').onclick=()=>run('off')
  el('Clear').onclick=()=>{if(confirm('清空所有未收藏记录？'))run('clear')}
  el('Erase').onclick=()=>{if(confirm('清空包括收藏在内的所有历史？无法撤销。'))run('erase')}
- box.onclose=()=>{visible.disconnect();revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
+ box.onclose=()=>{limit=batch;el('More').hidden=true;visible.disconnect();revision++;dirty=false;el('Exclude').value='';el('Saved').textContent='';el('Policy').open=false;rows=[];el('Rows').replaceChildren();el('Query').value='';hint('')}
  api.historyChanged(()=>{if(box.open)run()})
  setInterval(()=>{if(box.open)run()},60000)
 })()
