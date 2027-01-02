@@ -19,6 +19,24 @@ for(const list of [[asset,asset],[],...[{size:-1},{digest:null},{state:'new'},{n
 console.log('PASS separate preview and stable releases, numeric sorting, asset identity and digest policy')
 ;(async()=>{
  await assert.rejects(stage({...p,newer:false},'.',new AbortController().signal))
+ const {offerInstaller}=require('./desktop/releases.cjs')
+ const msi={...asset,name:name.replace('.zip','.msi'),browser_download_url:asset.browser_download_url.replace('.zip','.msi')}
+ const setup=evaluate([msi]).preview
+ assert(!setup.asset&&setup.installer.hash===p.asset.hash)
+ for(const bad of [[msi,{...msi,digest:null}],[{...msi,browser_download_url:asset.browser_download_url}],[asset]])
+   assert.equal(evaluate(bad).preview.installer,null)
+ const opened=[],askLog=[],job=new AbortController()
+ const offer=(candidate,response)=>offerInstaller(candidate,'test',async options=>{askLog.push(options);return {response}},url=>opened.push(url),job.signal)
+ await offer(p,1)
+ assert.match(askLog.at(-1).message,/没有可核验/)
+ await offer(setup,0)
+ await offer(setup,2)
+ assert.equal(opened.length,0)
+ await offer(setup,1)
+ assert(askLog.at(-1).detail.includes(msi.name)&&askLog.at(-1).detail.includes(p.asset.hash))
+ await offerInstaller(setup,'',async()=>{job.abort();return {response:1}},url=>opened.push(url),job.signal)
+ assert.deepEqual(opened,[preview.html_url])
+ console.log('PASS installed preview checks MSI identity, missing asset and explicit release page consent')
  const original=global.fetch
  try{
    global.fetch=async()=>new Response('',{status:302,headers:{Location:'https://example.org'}})

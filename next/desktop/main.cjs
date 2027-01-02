@@ -1003,7 +1003,11 @@ else{
        if(job.signal.aborted)return
        const detail=['当前预览 '+require('../package.json').version,'公开预览 '+(p?.tag||'未找到'),'独立稳定版 '+(stable?.tag||'未找到')+'（仅展示，保留原通道）'].join('\n')
        if(!p?.newer)return await ask({message:p?'没有更新的预览 Release':'未找到可比较的预览 Release',detail})
-       if(installed)return await ask({message:'检测到新版，请使用对应的安装包',detail:detail+'\n本机安装版不会被便携包替换。请从官方发布页获取可用的 MSI。'})
+       if(installed){
+         const choice=await release.offerInstaller(p,detail,ask,url=>shell.openExternal(url),job.signal)
+         if(choice!==undefined)watcher.record(p.tag,choice)
+         return
+       }
        if(!p.asset)return await ask({message:'新版缺少带 SHA-256 的 Windows x64 便携包',detail})
        const home=app.getPath('userData'),base=path.dirname(process.execPath)
        if(!app.isPackaged||home!==path.join(base,'PaneData'))return await ask({message:'请使用便携版进行更新',detail})

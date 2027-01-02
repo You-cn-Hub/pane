@@ -28,13 +28,32 @@ function catalog(rows,version){
    if(preview&&compare(nums,preview.nums)<=0)continue
    const label='P2.'+nums[1],name='Pane-Next-'+label+'-win-x64.zip'
    const url=repo+'/releases/download/'+tag+'/'+name
-   const assets=(r.assets||[]).filter(a=>a.name===name&&a.browser_download_url===url&&a.state==='uploaded'&&
-     Number.isSafeInteger(a.size)&&a.size>0&&a.size<=350*1024*1024&&/^sha256:[0-9a-f]{64}$/.test(a.digest))
-   const a=assets.length===1?assets[0]:null
+   function assetFor(filename){
+     const matches=Array.isArray(r.assets)?r.assets.filter(a=>a?.name===filename):[]
+     if(matches.length!==1)return null
+     const a=matches[0]
+     if(a.browser_download_url!==repo+'/releases/download/'+tag+'/'+filename||a.state!=='uploaded'||
+       !Number.isSafeInteger(a.size)||a.size<=0||a.size>350*1024*1024||typeof a.digest!=='string'||!/^sha256:[0-9a-f]{64}$/.test(a.digest))return null
+     return {size:a.size,hash:a.digest.slice(7)}
+   }
+   const installerName=name.replace(/zip$/,'msi')
    preview={tag,nums,label,url,version:'0.2.'+nums[1]+'-preview.'+nums[2],
-     newer:compare(nums,current.slice(1).map(Number))>0,asset:a&&{size:a.size,hash:a.digest.slice(7)}}
+     newer:compare(nums,current.slice(1).map(Number))>0,asset:assetFor(name),installer:assetFor(installerName),installerName}
  }
  return {stable,preview}
+}
+async function offerInstaller(p,detail,ask,open,signal){
+ if(!p?.newer||signal.aborted||!/^next-p2\.\d{1,5}-preview\.\d{1,5}$/.test(p.tag))return
+ if(!p.installer){
+   await ask({message:'新版没有可核验的 Windows x64 安装包',detail:detail+'\n保留当前安装，不使用便携版替换。'})
+   return
+ }
+ const {response}=await ask({message:'发现安装版 '+p.label,detail:detail+'\n'+p.installerName+' · '+Math.ceil(p.installer.size/1048576)+' MB\nGitHub SHA-256 · '+p.installer.hash+
+   '\n请核对下载摘要。此处只打开官方发布页，不下载或执行安装包。新版本使用独立资料目录。',
+   buttons:['稍后','打开发布页','忽略此版'],defaultId:0,cancelId:0})
+ if(signal.aborted)return
+ if(response===1)await open(repo+'/releases/tag/'+p.tag)
+ return response
 }
 async function check(signal,etag=''){
  const headers={'User-Agent':'Pane-Next'}
@@ -124,4 +143,4 @@ async function activate(dir,home){
  await require('node:events').once(child,'spawn')
  child.unref()
 }
-module.exports={catalog,check,download,stage,command,ps,activate}
+module.exports={offerInstaller,catalog,check,download,stage,command,ps,activate}
