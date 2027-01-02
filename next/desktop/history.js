@@ -10,7 +10,7 @@
    const area=el('Rows')
    area.replaceChildren()
    for(const r of rows){
-     const type=r.kind==='image'?'图片':r.kind==='files'?'文件':/^https?:\/\//i.test(r.text)?'网址':'文字'
+     const type=r.unreadable?'无法解密':r.kind==='image'?'图片':r.kind==='files'?'文件':/^https?:\/\//i.test(r.text)?'网址':'文字'
      if(!type.includes(query)&&(r.kind==='image'||!r.text.toLowerCase().includes(query)))continue
      const card=document.createElement('article')
      const line=document.createElement('div')
@@ -25,10 +25,11 @@
        line.append(button)
      }
      action(r.star?'取消收藏':'收藏','star')
-     action(r.kind==='files'?'复制路径':'复制','copy')
+     if(!r.unreadable)action(r.kind==='files'?'复制路径':'复制','copy')
      action('删除','delete')
      const text=document.createElement('div')
-     if(r.kind==='image'){
+     if(r.unreadable)text.textContent='此条暂时无法解密，可稍后重试。'
+     else if(r.kind==='image'){
        const img=document.createElement('img')
        img.alt='剪贴板图片'
        img.loading='lazy'

@@ -82,7 +82,10 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    try{
      prune()
      const row=db.prepare('SELECT data,kind FROM clips ORDER BY id DESC LIMIT 1').get()
-     if(row&&row.kind===kind&&reveal(row)===text)return
+     if(row&&row.kind===kind){
+       try{if(reveal(row)===text)return}
+       catch{if(!storage.isEncryptionAvailable())throw Error('storage unavailable')}
+     }
      const encrypted=storage.encryptString(text)
      db.exec('BEGIN IMMEDIATE')
      try{
@@ -152,7 +155,11 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
        prune()
      }
    }
-   const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>({id:r.id,kind:r.kind,star:!!r.star,t:r.t,text:reveal(r)})):[]
+   const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>{
+     const meta={id:r.id,kind:r.kind,star:!!r.star,t:r.t}
+     try{return {...meta,text:reveal(r)}}
+     catch{return {...meta,text:'',unreadable:true}}
+   }):[]
    return {status,rows,excluded:excluded.slice()}
  }
  return {run,close(){halt();clearInterval(timer);db?.close();db=null}}

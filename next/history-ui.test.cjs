@@ -50,6 +50,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      receive('暂停期间')
      assert.equal(history.run('list').rows.length,1)
      console.log('PASS Chromium history entry, opt-in, SQLite, copy and pause')
+     const decrypt=options.storage.decryptString
+     options.storage.decryptString=b=>{
+       const s=decrypt(b)
+       if(s==='合成记录')throw Error('private')
+       return s
+     }
+     await page.click('#clipToggle')
+     await waitStatus('正在启动')
+     receive('新记录')
+     await page.evaluate(()=>window.redraw())
+     await waitStatus('记录中')
+     assert.match(await rows.textContent(),/新记录/)
+     const bad=rows.locator('article').filter({hasText:'无法解密'})
+     assert.equal(await bad.count(),1)
+     assert.equal(await bad.getByText('复制',{exact:true}).count(),0)
+     assert(!/private|合成记录/.test(await rows.textContent()))
+     options.storage.decryptString=decrypt
+     await page.evaluate(()=>window.redraw())
+     assert.match(await rows.textContent(),/合成记录/)
+     console.log('PASS unreadable newest row isolated, other records visible, retry recovers')
      assert.deepEqual(errors,[])
    }finally{history.close()}
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
