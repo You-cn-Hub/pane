@@ -83,6 +83,16 @@ require('./desktop/temp.cjs').using('suite',async({dir})=>{
      assert(!fs.existsSync(path.join(out,'B (2).txt')))
      assert.equal(read(path.join(src,'B.txt')),'B')
      console.log('PASS late unrelated collision cannot inherit keep-both authorization')
+     const copies=shelf.add(put(src,'report.md','fresh'))
+     put(out,'report.md','old')
+     for(let i=2;i<=64;i++)put(out,'report ('+i+').md','saved')
+     shelf.db.exec("CREATE TEMP TABLE writes(n INTEGER); INSERT INTO writes VALUES(0); CREATE TEMP TRIGGER count_output AFTER UPDATE OF output ON items WHEN NEW.output!='' BEGIN UPDATE writes SET n=n+1; END")
+     const [done]=shelf.send(out,[copies],undefined,new Set([copies]))
+     assert.equal(path.basename(done.output),'report (65).md')
+     assert.equal(read(done.output),'fresh')
+     assert.equal(read(path.join(out,'report (64).md')),'saved')
+     assert.equal(shelf.db.prepare('SELECT n FROM writes').get().n,2)
+     console.log('PASS 64 occupied names need only 2 nonempty output updates including final state')
    }finally{shelf.close()}
  }finally{await core.close()}
 }).catch(e=>{console.error(e);process.exitCode=1})

@@ -235,11 +235,18 @@ export class Shelf {
         staged=inspect(tmp).stamp
         if(digest(tmp,signal,staged)!==digest(item.path,signal,item.stamp)||inspect(item.path).stamp!==item.stamp) throw Error('内容校验失败')
         const {name,ext}=parse(item.path)
+        const mayNumber=approved?approved.has(id):!skipExisting
         for(let i=1;i<=10000;i++){
           signal?.throwIfAborted()
           const candidate=name+(i===1?'':' ('+i+')')+ext
           if(i>1&&reserved.has(filenameKey(candidate)))continue
           out=join(dir,candidate)
+          // Avoid durable publication intents for names known to be occupied.
+          // A free probe never authorizes replacement: linkSync stays exclusive.
+          if(mayNumber){
+            verifyTarget()
+            if(fs.lstatSync(out,{throwIfNoEntry:false}))continue
+          }
           this.db.prepare('UPDATE items SET output=?,outputStamp=? WHERE id=?').run(out,staged,id)
           verifyTarget()
           if(inspect(item.path).stamp!==item.stamp)throw Error('源文件已变化，请核对并更新引用')
@@ -249,7 +256,7 @@ export class Shelf {
           try {fs.linkSync(tmp,out);published=true;break}
           catch(e){
             if(e.code!=='EEXIST')throw e
-            if(approved?!approved.has(id):skipExisting)throw Error('目标出现同名文件，已停止该项')
+            if(!mayNumber)throw Error('目标出现同名文件，已停止该项')
           }
         }
         if(!published) throw Error('重名过多')
