@@ -73,7 +73,7 @@ async function test(){
    const context={floatKey:'',api:{list:async()=>refreshed},state:{pins:[local]},target:local,busy:false,applications:true,
      selected:new Set(),summary(){},note(){},paint(){},importGroup(){},pruneIcons(){},section(){throw Error('unexpected section change')},
      localStorage:{setItem(k,v){context.saved=v}}}
-   const run=require('node:vm').runInNewContext(renderer.slice(renderer.indexOf('async function run(fn)'),renderer.indexOf('function describeDockDrop'))+';run',context)
+   const run=require('node:vm').runInNewContext(renderer.slice(renderer.indexOf('async function run(fn,'),renderer.indexOf('function describeDockDrop'))+';run',context)
    await run(context.api.list)
    assert.equal(context.target,local)
    assert.equal(context.saved,local)
@@ -82,6 +82,24 @@ async function test(){
    await run(context.api.list)
    assert.equal(context.target,pin)
    assert.equal(context.saved,local)
+   context.floatKey=''
+   context.writable=r=>r.state==='ready'
+   context.selected.add(9)
+   context.api.list=async()=>({...refreshed,disabled:[pin],rows:[{id:9,state:'ready'}]})
+   context.note=value=>{context.message=value}
+   const fail=async()=>{throw Error('stale destination')}
+   await run(fail,true)
+   assert.equal(context.target,'')
+   assert.equal(context.saved,'')
+   assert.equal(context.message,'stale destination')
+   assert(context.selected.has(9))
+   assert.deepEqual(context.state.disabled,[pin])
+   context.target=local
+   context.api.list=fail
+   await run(fail,true)
+   assert.equal(context.target,'')
+   assert.match(context.message,/无法刷新/)
+   console.log('PASS failed delivery invalidates stale target without fallback, retains ready selection and error')
    assert.deepEqual(fs.readdirSync(pin),[])
    assert.equal(fs.readFileSync(first,'utf8'),'fixture first')
    assert.equal(fs.readFileSync(second,'utf8'),'fixture second')

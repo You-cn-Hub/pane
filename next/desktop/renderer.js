@@ -121,7 +121,7 @@ function sendSelection(){
  const destination=target
  if(busy||!destination||!ids.length)return
  if(hidden&&!confirm('已选 '+ids.length+' 项，其中 '+hidden+' 项被搜索条件隐藏。\n全部复制到 '+destination+'？\n取消后可清空搜索并调整选择。'))return
- return run(()=>api.send(ids,destination))
+ return run(()=>api.send(ids,destination),true)
 }
 function summary(){
 
@@ -730,7 +730,7 @@ function chooseScan({scan,audit=false,catalog},initialGroup=groupFilter){
    draw();box.showModal();$('scanRows').scrollTop=0
  })
 }
-async function run(fn){
+async function run(fn,delivery=false){
  if(busy)return
  busy=true;summary();note('正在处理，请稍候…')
  try{
@@ -742,6 +742,7 @@ async function run(fn){
      next=await api.commitScan(next.token,choice.ids,choice.group)
    }
    if(next?.prompt){
+     delivery=true
      const first=next
      const choice=await askConflict(first.prompt)
      next=await api.resolve(first.prompt.token,choice)
@@ -764,7 +765,23 @@ async function run(fn){
    const prior=new Set(state.rows.filter(r=>!writable(r)&&!completed.has(r.id)).map(r=>r.id))
    const skipped=state.added.filter(id=>prior.has(id)).length
    note([state.notice,state.skipped?'跳过重名 '+state.skipped+' 项':'',state.results.length?'已复制 '+done+' 项':'',errors.length?'异常 '+errors.length+' 项 · '+errors[0]:'',skipped?'已处理或待核对 '+skipped+' 项':''].filter(Boolean).join(' / '))
- }catch(e){note(e.message.split("Error: ").pop())}
+ }catch(e){
+   let reason=e.message.split("Error: ").pop()
+   if(delivery){
+     try{
+       const fresh=await api.list()
+       const nextTarget=deliveryTarget(target,fresh.pins,fresh.disabled)
+       for(const id of selected)if(!fresh.rows.some(r=>r.id===id&&writable(r)))selected.delete(id)
+       state=fresh
+       target=nextTarget
+     }catch{
+       target=''
+       reason+=' · 无法刷新，请重新核对目的地'
+     }
+     if(!floatKey&&target==='')localStorage.setItem('target','')
+   }
+   note(reason)
+ }
  finally{busy=false;paint()}
 }
 function deliveryTarget(previous,pins,disabled=[],chosen){
@@ -808,7 +825,7 @@ function dropZone(el,dir,dockGroup){
        if(dockGroup)window.dockFeedback('拖放失败，请检查文件是否仍可访问',false)
        throw e
      }
-   })
+   },!!dir)
  }
 }
 document.ondragover=e=>e.preventDefault()

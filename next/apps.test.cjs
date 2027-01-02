@@ -362,7 +362,7 @@ const src=fs.readFileSync('./desktop/renderer.js','utf8')
    $,busy:false,summary(){},paint(){},note(){},api:{cancelScan(){}},chooseScan:(_,id)=>{seen.push(id);return null}})
  $('search').value=''
  vm.runInContext(src.slice(src.indexOf('function importGroup'),src.indexOf('function chooseScan'))+
-   src.slice(src.indexOf('async function run(fn)'),src.indexOf('function dropZone')),context)
+   src.slice(src.indexOf('async function run(fn,'),src.indexOf('function dropZone')),context)
  const pending=context.run(async()=>{context.groupFilter=3;return {scan:[]}})
  pending.then(()=>assert.deepEqual(seen,[2]))
  for(const id of [0,-1,-2,99]){
