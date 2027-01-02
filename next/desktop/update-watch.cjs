@@ -1,9 +1,9 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const hour=3600000
-function watch(home,{check=require('./releases.cjs').check,now=Date.now,busy,offer}){
- const file=path.join(home,'release-watch.json')
- let state={enabled:true},timer,request,stopped=false
+function watch(home,{installed=false,check=require('./releases.cjs').check,now=Date.now,busy,offer}){
+ const file=path.join(home,installed?'installer-release-watch.json':'release-watch.json')
+ let state={enabled:!installed},timer,request,stopped=false
  try{
    const data=JSON.parse(fs.readFileSync(file,'utf8'))
    if(typeof data?.enabled!=='boolean')throw Error()
@@ -41,7 +41,7 @@ function watch(home,{check=require('./releases.cjs').check,now=Date.now,busy,off
      }
      if(job.signal.aborted||stopped||!state.enabled||busy())return
      const p=info.preview
-     const show=p?.newer&&p.asset&&p.tag!==state.ignored&&
+     const show=p?.newer&&(installed?p.installer:p.asset)&&p.tag!==state.ignored&&
        (p.tag!==state.seen||(due&&state.later===p.tag))
      save({next:now()+12*hour,failures:0,etag:info.etag||''})
      if(!show)return

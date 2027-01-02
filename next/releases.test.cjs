@@ -72,6 +72,34 @@ console.log('PASS separate preview and stable releases, numeric sorting, asset i
    await watch(temp(),opts).tick()
  }
  assert.equal(shown,3)
+ {
+   const folder=temp()
+   let current=p,reads=0,offers=0
+   const config={installed:true,now:()=>time,busy:()=>false,
+     check:async()=>{reads++;return {preview:current}},
+     offer:async candidate=>{assert.equal(candidate.preview,setup);offers++}}
+   watch(folder,opts).enable(true)
+   let monitor=watch(folder,config)
+   assert.equal(monitor.enabled,false)
+   await monitor.tick()
+   assert.equal(reads,0)
+   monitor.enable(true)
+   await monitor.tick()
+   assert.deepEqual([reads,offers],[1,0])
+   time+=12*hour
+   current=setup
+   monitor=watch(folder,config)
+   await Promise.all([monitor.tick(),monitor.tick()])
+   assert.deepEqual([reads,offers],[2,1])
+   monitor.record(setup.tag,2)
+   time+=24*hour
+   await watch(folder,config).tick()
+   assert.equal(offers,1)
+   monitor.enable(false)
+   assert(!watch(folder,config).enabled)
+   assert(watch(folder,opts).enabled)
+   console.log('PASS installer watcher opt-in, persisted independent channel and MSI-only reminders')
+ }
  let attempts=0
  const failing=watch(temp(),{...opts,check:async()=>{
    attempts++;throw Object.assign(Error(),{retryMs:attempts===1?0:4*hour})

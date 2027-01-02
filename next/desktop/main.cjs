@@ -985,8 +985,9 @@ else{
    }
    let updateJob
    const watcher=require('./update-watch.cjs')(app.getPath('userData'),{
+     installed,
      busy:()=>quitting||picking||!!updateJob||core.busy()||!app.isPackaged||process.platform!=='win32'||process.arch!=='x64'||
-       app.getPath('userData')!==path.join(path.dirname(process.execPath),'PaneData'),
+       (!installed&&app.getPath('userData')!==path.join(path.dirname(process.execPath),'PaneData')),
      offer:info=>checkUpdate(win,info)
    })
    app.once('will-quit',()=>watcher.stop())
@@ -1044,7 +1045,7 @@ else{
        {label:'设置终端',click:controls.open},{label:'显示 Pane',click:reveal},{label:'收起',click:()=>layout(true)},
        {label:'Pane 所在屏幕',submenu:options('pane')},
        {label:'Dock 所在屏幕',submenu:[...options('dock'),{type:'separator'},{label:'启动时跟随鼠标',click:()=>chooseScreen('dock',null)}]},
-       {label:'自动检查 GitHub 更新',type:'checkbox',checked:watcher.enabled,enabled:!updateJob,
+       {label:installed?'自动检查 GitHub 安装版更新':'自动检查 GitHub 更新',type:'checkbox',checked:watcher.enabled,enabled:!updateJob,
          click:item=>{
            try{watcher.enable(item.checked)}
            catch{dialog.showErrorBox('Pane','未能保存更新偏好，请检查配置目录权限');trayMenu()}
