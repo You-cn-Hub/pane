@@ -1,0 +1,46 @@
+// Optional Linux smoke test: playwright-core on NODE_PATH and system Chromium.
+if(require.main===module&&require('./desktop/temp.cjs').supervise(__filename))return
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+;(async()=>{
+ const home=fs.realpathSync.native(require('node:os').tmpdir()),root=path.join(home,'synthetic')
+ const cwd=process.cwd(),alias='/proc/'+process.pid+'/cwd'
+ process.chdir(home)
+ try{
+ const browser=await require('playwright-core').chromium.launch({executablePath:'/usr/bin/chromium',env:{...process.env,HOME:home,TMPDIR:alias},args:['--no-sandbox','--disable-crash-reporter']})
+ try{
+   const page=await browser.newPage({viewport:{width:390,height:620}})
+   page.setDefaultTimeout(5000)
+   const service=require('./desktop/inbox.cjs').create({dir:root,
+     safeStorage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse()},
+     local:async()=>[{key:1,time:10,appId:'Synthetic!App',title:'测试通知'}],
+     launch:async()=>{if(blocked)throw Error('打开失败')}})
+   let blocked=true
+   const state=await service.action('local',true)
+   await page.exposeFunction('operate',async(op,value)=>{
+     try{return await service.action(op,value)}catch(e){return {failure:e.message}}
+   })
+   const html=fs.readFileSync(cwd+'/desktop/index.html','utf8')
+   await page.setContent(html.replace(/<script[^>]*>[\s\S]*?<\/script>|<meta[^>]*Content-Security-Policy[^>]*>/gi,''))
+   await page.evaluate(()=>{
+     window.$=id=>document.getElementById(id)
+     window.element=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls})
+     window.api={layout(){},inboxChanged(){},inbox:window.operate}
+     window.floatKey='inbox'
+     window.isDock=false
+   })
+   await page.addScriptTag({path:cwd+'/desktop/inbox.js'})
+   const card=page.locator('#feedRows button')
+   await card.click()
+   await page.waitForFunction(()=>$('inboxHealth').textContent==='打开失败')
+   assert(await card.evaluate(b=>b.classList.contains('unread')))
+   await service.action('source',{id:state.sources[0].id,enabled:false})
+   blocked=false
+   await card.click()
+   await page.waitForFunction(()=>$('inboxHealth').textContent.includes('失效'))
+   await service.action('resetSources')
+   await card.click()
+   await page.waitForFunction(()=>document.querySelector('#feedRows button:not(.unread)'))
+   console.log('PASS Chromium inbox launch failure, hidden stale card and restored successful handoff')
+ }finally{await browser.close()}
+ }finally{process.chdir(cwd)}
+})()

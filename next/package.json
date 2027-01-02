@@ -1,6 +1,6 @@
 {
   "name": "pane-next",
-  "version": "0.2.221-preview.1",
+  "version": "0.2.222-preview.1",
   "main": "desktop/main.cjs",
   "private": true,
   "devDependencies": {

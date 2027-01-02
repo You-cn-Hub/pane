@@ -54,6 +54,9 @@ async function test(){
    await assert.rejects(testInbox.action('source',{id:'fake',enabled:false}))
    const muted=await testInbox.action('source',{id,enabled:false})
    assert(!muted.items.length&&!muted.sources[0].enabled)
+   const calls=opened.length
+   await assert.rejects(testInbox.action('open',local.id),/失效/)
+   assert.equal(opened.length,calls)
    assert((await testInbox.action('resetSources')).items[0].read)
    console.log('PASS reversible per-source filtering preserves local read state')
    assert.deepEqual(opened[0],{appId:'Example.Test_abcdefghijklm!App'})

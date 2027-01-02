@@ -159,7 +159,11 @@ function create({dir,safeStorage,legacy,launch=openSource,onChange=()=>{},local=
    }
    if(op==='open'){
      if(closed||typeof value!=='string'||opening.has(value))throw Error('消息不可用或正在打开')
-     const find=()=>[...feeds.values()].flatMap(f=>f.items).find(r=>r.id===value)
+     const find=()=>{
+       const row=[...feeds.values()].flatMap(f=>f.items).find(r=>r.id===value)
+       const target=targets.get(row)
+       return target&&prefs.excluded?.includes(hash(target))?undefined:row
+     }
      const item=find()
      if(!item)throw Error('消息已失效，请刷新')
      const host=prefs.accounts.find(a=>a.id===item.origin)?.host
