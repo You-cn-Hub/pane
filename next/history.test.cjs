@@ -28,6 +28,12 @@ assert.equal(run().status,'paused')
 clock+=7*86400000
 assert.equal(run().rows.length,1)
 assert.equal(run('clear').rows.length,1)
+assert.deepEqual(run('star',id),{confirmDrop:id})
+assert(run().rows[0].star)
+clock--
+assert.throws(()=>run('dropExpired',id))
+clock++
+console.log('PASS expired unstar requires confirmation and rechecks age')
 run('on');ready();send('new')
 assert.equal(run('delete',run().rows[1].id).rows.length,1)
 assert.equal(run('erase').rows.length,0)

@@ -48,6 +48,11 @@
    try{
      const data=await api.history(op,id)
      if(!box.open||revision!==key)return
+     if(op==='star'&&data.confirmDrop===id){
+       if(confirm('这条收藏已满 7 天，取消收藏将立即删除记录。确定删除？'))return run('dropExpired',id)
+       hint('已保留收藏')
+       return
+     }
      if(!dirty)el('Exclude').value=data.excluded.map(n=>n+'.exe').join('\n')
      rows=data.rows;status=data.status
      el('Status').textContent={on:'记录中',starting:'正在启动',off:'已关闭',paused:'已暂停',error:'记录失败'}[status]

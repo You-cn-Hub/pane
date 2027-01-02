@@ -70,6 +70,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
      await page.evaluate(()=>window.redraw())
      assert.match(await rows.textContent(),/合成记录/)
      console.log('PASS unreadable newest row isolated, other records visible, retry recovers')
+     const first=rows.locator('article').filter({hasText:'合成记录'})
+     await first.getByText('收藏',{exact:true}).click()
+     await first.getByText('取消收藏').waitFor()
+     clock+=7*86400000
+     page.once('dialog',d=>d.dismiss())
+     await first.getByText('取消收藏').click()
+     await page.waitForFunction(()=>document.querySelector('#clipHint').textContent==='已保留收藏')
+     assert(history.run('list').rows[0].star)
+     page.once('dialog',d=>d.accept())
+     await first.getByText('取消收藏').click()
+     await first.waitFor({state:'detached'})
+     assert.equal(history.run('list').rows.length,0)
+     console.log('PASS Chromium expired favorite preserved on dismissal, removed on confirmation')
      assert.deepEqual(errors,[])
    }finally{history.close()}
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}

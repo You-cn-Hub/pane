@@ -70,7 +70,7 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    timer=setInterval(()=>{try{prune()}catch{fault()}},60000)
    timer.unref()
  }
- function prune(){db?.prepare('DELETE FROM clips WHERE star=0 AND t<=?').run(now()-7*86400000)}
+ function prune(cutoff=now()-7*86400000){db?.prepare('DELETE FROM clips WHERE star=0 AND t<=?').run(cutoff)}
  function halt(){generation++;stop?.();stop=null}
  function fault(){halt();status='error';notify()}
  function reveal(row){return storage.decryptString(Buffer.from(row.data))}
@@ -143,16 +143,22 @@ function create({base,profile,storage,copy,notify,listen=watch,now=Date.now}){
    prune()
    if(op==='clear')db?.exec('DELETE FROM clips WHERE star=0')
    else if(op==='erase')db?.exec('DELETE FROM clips')
-   else if(['star','delete','copy'].includes(op)){
+   else if(['star','dropExpired','delete','copy'].includes(op)){
      if(!Number.isSafeInteger(id))throw Error('invalid id')
      const row=db.prepare('SELECT * FROM clips WHERE id=?').get(id)
      if(!row)throw Error('expired')
      if(op==='copy')copy(reveal(row),row.kind)
      if(op==='delete')db.prepare('DELETE FROM clips WHERE id=?').run(id)
+     const cutoff=now()-7*86400000
+     if(op==='dropExpired'){
+       if(!row.star||row.t>cutoff)throw Error('stale')
+       db.prepare('DELETE FROM clips WHERE id=? AND star=1 AND t<=?').run(id,cutoff)
+     }
      if(op==='star'){
+       if(row.star&&row.t<=cutoff)return {confirmDrop:id}
        if(!row.star&&db.prepare('SELECT count(*) AS n FROM clips WHERE star=1').get().n>=100)throw Error('full')
        db.prepare('UPDATE clips SET star=1-star WHERE id=?').run(id)
-       prune()
+       prune(cutoff)
      }
    }
    const rows=db?db.prepare('SELECT * FROM clips ORDER BY star DESC,id DESC').all().map(r=>{
