@@ -11,8 +11,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const page=await browser.newPage({viewport:{width:390,height:620}})
    page.setDefaultTimeout(5000)
    let writable=true,launches=0
+   const gate=Promise.withResolvers(),started=Promise.withResolvers()
    const service=require('./desktop/inbox.cjs').create({dir:root,
      safeStorage:{isEncryptionAvailable:()=>writable,encryptString:s=>Buffer.from(s).reverse()},
+     fetchMail:async()=>{started.resolve();await gate.promise;return []},
      local:async()=>[{key:1,time:10,appId:'Synthetic!App',title:'测试通知'}],
      launch:async()=>{if(blocked)throw Error('打开失败');launches++}})
    let blocked=true
@@ -62,6 +64,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.inputValue('#mailPass'),'')
    assert(await page.evaluate(()=>$('inbox').open))
    console.log('PASS Chromium immediate reopen clears previous authorization draft')
+   await page.evaluate(()=>$('inboxSources').click())
+   await page.fill('#mailUser','first@example.test')
+   await page.fill('#mailHost','imap.example.test')
+   await page.fill('#mailPass','fixture')
+   await page.click('#mailBind')
+   await started.promise
+   await page.fill('#mailUser','next@example.test')
+   await page.fill('#mailHost','next.example.test')
+   gate.resolve()
+   await page.waitForFunction(()=>$('boundAccounts').textContent.includes('first@example.test')&&!$('inbox').hasAttribute('aria-busy'))
+   assert.equal(await page.inputValue('#mailUser'),'next@example.test')
+   assert.equal(await page.inputValue('#mailHost'),'next.example.test')
+   assert.equal(await page.inputValue('#mailPass'),'')
+   console.log('PASS Chromium delayed binding preserves next draft')
  }finally{await browser.close()}
  }finally{process.chdir(cwd)}
 })()

@@ -29,6 +29,8 @@
  tabs.setAttribute('role','group')
  mark.title='仅在 Pane 中标记当前筛选结果为已读'
  $('inboxCount').setAttribute('role','status')
+ let draftVersion=0
+ form.addEventListener('input',()=>{draftVersion++})
  let data={items:[],accounts:[],windows:{}},ready=false,filter='all',sources=false,rows=[],pending='',notice=''
  function label(node,text){
    if(node.textContent!==text)node.textContent=text
@@ -199,6 +201,7 @@
    sources=pageOpen;notice=''
    if(opening){
      // The previous dialog close event may still be queued.
+     draftVersion++
      form.reset()
      query.value=''
      filter='all'
@@ -248,7 +251,12 @@
    if(pending)return
    const value={email:$('mailUser').value,host:$('mailHost').value,pass:$('mailPass').value}
    $('mailPass').value=''
-   if(await call('bind',value)){form.reset();notice='绑定成功';renderStatus()}
+   const submitted=draftVersion
+   if(await call('bind',value)&&submitted===draftVersion&&box.open){
+     form.reset()
+     notice='绑定成功'
+     renderStatus()
+   }
  }
  function dismiss(){
    if(!box.classList.contains('fromDock'))return
