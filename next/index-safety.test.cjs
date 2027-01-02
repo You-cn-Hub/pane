@@ -21,6 +21,7 @@ const codec={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decr
  await assert.rejects(a.build(disk,replace),/索引已变化/)
  assert.equal(disk.load().size,2)
  const before=fs.readFileSync(file)
+ fs.writeFileSync(path.join(root,'c.md'),'触发加密写入')
  const late=store(home,{...codec,encryptString(s){
    fs.renameSync(file,file+'.old')
    fs.writeFileSync(file,before)

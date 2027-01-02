@@ -64,6 +64,12 @@ const yes=()=>true
    assert((await task).canceled)
  }finally{fs.promises.lstat=stat}
  console.log('PASS bounded progress, concurrent job guard, cancel while paused and resume')
+ const stable=disk.snapshot()
+ assert.equal((await second.build({...disk,save(){throw Error('unexpected write')}},yes)).reused,count-2)
+ assert.equal(disk.snapshot(),stable)
+ let checks=0
+ await assert.rejects(second.build({...disk,snapshot:()=>++checks===1?stable:'changed'},yes),/索引已变化/)
+ console.log('PASS unchanged rebuild skips encryption and replacement but still checks disk generation')
  const now=Date.now()
  assert.equal((await second.build(disk,yes)).reused,count-2)
  console.log('PASS opt-in encrypted-store interface, bounds, restart reuse',count,elapsed,Date.now()-now,original.length)

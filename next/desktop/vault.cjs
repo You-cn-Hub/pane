@@ -157,7 +157,9 @@ module.exports=function vault(){
      await verify(current,identity)
      if(generation!==token)return {canceled:true}
    }while(job.paused)
-   store.save(next,expected)
+   if(expected!==null&&reused===prior.size&&reused===next.size){
+     if(store.snapshot()!==expected)throw Error('索引已变化，请重新确认')
+   }else store.save(next,expected)
    filters=next
    contents.clear()
    return {indexed:next.size,reused,skipped,listing:listing.commit()}
