@@ -89,6 +89,16 @@ const result={accountId:'private',rateLimitsByLimitId:{codex:{primary:week,secon
  assert(!JSON.stringify(cap({})).includes('secret'))
  console.log('PASS spend controls preserve units, reject invalid data and ignore uncapped percentage')
 }
+{
+ const grant={expiresAt:short.resetsAt,title:'secret',description:'private'}
+ const get=(availableCount,credits)=>snapshot({rateLimits:{},rateLimitResetCredits:{availableCount,credits}},now).resets
+ assert.deepEqual(get(3,[grant]),{count:3,expiry:short.resetsAt*1000,complete:false})
+ assert.deepEqual(get(1,[{expiresAt:null}]),{count:1,complete:true})
+ assert.deepEqual(get(0,null),{count:0})
+ assert.equal(get(-1,[]),undefined)
+ assert.deepEqual(get(1,[{expiresAt:'secret'}]),{count:1})
+ console.log('PASS reset credits count, partial expiry details and stripped metadata')
+}
 const data=snapshot(result,now)
 assert.deepEqual(data,{status:'ok',updatedAt:now,windows:{300:{remaining:10,reset:now+3600000},10080:{remaining:25,reset:now+86401000}},restricted:false})
 assert(!JSON.stringify(data).includes('private'))

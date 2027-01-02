@@ -41,6 +41,20 @@ function snapshot(result,now=Date.now()){
    if(cap.limit!=='unlimited'&&Number.isFinite(cap.remainingPercent)&&cap.remainingPercent>=0&&cap.remainingPercent<=100)
      extra.spend.left=cap.remainingPercent
  }
+ const resets=result.rateLimitResetCredits
+ if(Number.isSafeInteger(resets?.availableCount)&&resets.availableCount>=0){
+   const count=resets.availableCount
+   extra.resets={count}
+   const rows=resets.credits
+   if(count&&Array.isArray(rows)&&rows.length<=count&&rows.length<=500){
+     const dates=rows.map(r=>r?.expiresAt)
+     if(dates.every(t=>t===null||(Number.isSafeInteger(t)&&t>0&&t<1e11))){
+       const finite=dates.filter(t=>t!==null)
+       if(finite.length)extra.resets.expiry=Math.min(...finite)*1000
+       extra.resets.complete=rows.length===count
+     }
+   }
+ }
  if(!Object.keys(windows).length&&!Object.keys(extra).length)return {status:'unavailable'}
  return {status:'ok',updatedAt:now,windows,...extra,restricted:result.ordinaryUsageAllowed===false}
 }

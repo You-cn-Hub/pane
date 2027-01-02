@@ -325,6 +325,16 @@ const paneQuota=(()=>{
        spend=cap.reset<=now?'个人支出周期已结束，请刷新':'个人支出 · 已用 '+cap.used+' '+cap.unit+' · '+limit+' · '+new Date(cap.reset).toLocaleString()+' 重置'
      }
      show('codexSpend',spend)
+     const grants=data.resets
+     let resetInfo=''
+     if(grants){
+       resetInfo='可用重置次数 · '+grants.count+'（只读）'
+       if(grants.expiry&&grants.expiry<=now)resetInfo='重置次数明细已过期，请刷新'
+       else if(grants.expiry)resetInfo+=' · 已知最早到期 '+new Date(grants.expiry).toLocaleString()
+       else if(grants.complete)resetInfo+=' · 无到期日'
+       if(grants.count&&!grants.complete)resetInfo+=' · 明细不完整'
+     }
+     show('codexResetCredits',resetInfo)
      const count=rows.filter(r=>r.label!=='未知').length
      $('quotaStatus').textContent=data.status==='ok'?
        (count===2?'已更新':count?'部分窗口未知':fresh?'常规窗口未知或已重置':'数据已过期')+(fresh&&data.restricted?' · 常规用量受限':''):
