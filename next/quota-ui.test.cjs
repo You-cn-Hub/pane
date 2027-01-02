@@ -69,6 +69,27 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    await load({})
    assert(await page.isHidden('#codexBuckets'))
    console.log('PASS Chromium independent bucket does not replace Codex window')
+   await page.click('#quotaBox details:last-of-type > summary')
+   const upload=async written=>{
+     const row={object:'organization.usage.completions.result',input_tokens:10,input_cached_tokens:4,input_cache_write_tokens:written,output_tokens:5,num_model_requests:1,project_id:'secret'}
+     const data=[{object:'bucket',start_time:1000,end_time:2000,results:[row]}]
+     await page.setInputFiles('#costFile',{name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({object:'page',has_more:false,data}))})
+   }
+   await upload(7)
+   await page.waitForFunction(()=>$('costStatus').textContent.includes('不能超过'))
+   assert(await page.isHidden('#costSave'))
+   await upload(2)
+   await page.waitForSelector('#costSave:visible')
+   assert.match(await line('costStatus'),/输入 10.*已含缓存读取 4、写入 2/)
+   assert.equal(await page.evaluate(()=>localStorage.length),0)
+   await page.click('#costSave')
+   const saved=await page.evaluate(()=>localStorage.getItem('usageLedger.v1'))
+   assert.match(saved,/写入 2/)
+   assert(!saved.includes('secret'))
+   console.log('PASS Chromium synthetic API JSON validation, preview and explicit save')
+   await page.click('#quotaClose')
+   await page.waitForFunction(()=>$('codexCredits').hidden)
+   assert.equal(actions.at(-1),'disconnect')
    assert.deepEqual(errors,[])
  }finally{try{await browser?.close()}finally{process.chdir(cwd)}}
 })()

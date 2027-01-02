@@ -42,6 +42,16 @@ page.data[0].results=[usage,fee]
 assert.throws(()=>importPage(page))
 page.data[0].results=[usage]
 assert.match(importPage(page).rows[0].value,/输入 11/)
+{
+ const usageLine=(read,write)=>importPage({...page,data:[{...page.data[0],results:[{...usage,input_cached_tokens:read,input_cache_write_tokens:write,project_id:'secret'}]}]})
+ assert.deepEqual(usageLine(null,null),importPage(page))
+ assert.match(usageLine(0,undefined).rows[0].value,/读取 0、写入 未知/)
+ assert.match(usageLine(9,2).rows[0].value,/输入 11.*已含缓存读取 9、写入 2/)
+ assert(!JSON.stringify(usageLine(3,1)).includes('secret'))
+ for(const pair of [[-1,1],[10,2],[1,0.1],['2',0],[null,12]])assert.throws(()=>usageLine(...pair))
+ assert.equal(conflicts(usageLine(9,2),[importPage(page)]),'overlap')
+ console.log('PASS API cache read and write subsets, unknowns and legacy overlap protection')
+}
 assert.throws(()=>manual({title:'Plan',cycle:'每月',amount:'-1',currency:'USD'}))
 assert.equal(manual({title:'Plan',cycle:'每月',amount:'0',currency:'USD'}).rows[0].value,'USD 0')
 console.log('PASS separate subscription, costs and usage, no identifiers, pagination and overlap validation')

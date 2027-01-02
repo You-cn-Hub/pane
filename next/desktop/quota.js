@@ -68,7 +68,12 @@ const paneQuota=(()=>{
          value=r.amount.currency.toUpperCase()+' '+r.amount.value
        }else if(type==='organization.usage.completions.result'){
          if(![r.input_tokens,r.output_tokens,r.num_model_requests].every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('缺少用量字段')
+         const cached=r.input_cached_tokens,written=r.input_cache_write_tokens
+         if([cached,written].some(n=>n!=null&&(!Number.isSafeInteger(n)||n<0||n>r.input_tokens))||
+            (cached??0)>r.input_tokens-(written??0))throw Error('缓存读取与写入须为非负整数，合计不能超过输入总量')
          value='输入 '+r.input_tokens+' · 输出 '+r.output_tokens+' tokens · '+r.num_model_requests+' 次请求'
+         if(cached!=null||written!=null)
+           value+=' · 输入已含缓存读取 '+(cached??'未知')+'、写入 '+(written??'未知')+' tokens'
        }else throw Error('仅支持 Costs 或 Completions Usage')
        rows.push({period,value})
        if(rows.length>200)throw Error('每页最多 200 条，请缩短查询范围')
